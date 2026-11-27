@@ -198,7 +198,7 @@ Generated at load time from the `openAPIV3Schema` of CRDs listed in `crds.instal
 
 ### `@std`: standard library
 
-The standard library is plain Starlark embedded in the piri binary and versioned with it. Packages can read it, and it follows the recommended practices.
+The standard library is embedded in the piri binary and versioned with it. Helper modules are plain Starlark: packages can read them, and they follow the recommended practices. `@std//schema` and `@std//lifecycle` are native, because they build values the Go pipeline consumes (compiled schemas and phases) rather than Kubernetes objects; their arguments are documented here and in [05](05-values-and-schema.md) and [07](07-releases-and-apply.md#lifecycle-phases).
 
 | Module | Contents |
 |--------|----------|
@@ -210,8 +210,8 @@ The standard library is plain Starlark embedded in the piri binary and versioned
 | `@std//security` | `restricted_pod_security_context()`, `restricted_container_security_context()` (Pod Security "restricted" profile) |
 | `@std//resources` | Helpers for building and comparing resource requirements |
 | `@std//secrets` | `generated(name, keys)`: Secret whose data is generated once by the applier ([07](07-releases-and-apply.md#generated-secrets)) |
-| `@std//lifecycle` | `phase(name, objects, order=, when=, wait=, cleanup=)` |
-| `@std//schema` | Schema DSL (`s.object`, `s.string`, ...) used in `schema.star` ([05](05-values-and-schema.md)) |
+| `@std//lifecycle` | `phase(name, objects, order=, when=, wait=, cleanup=)` (native) |
+| `@std//schema` | Schema DSL (`s.object`, `s.string`, ...) used in `schema.star` ([05](05-values-and-schema.md)) (native) |
 | `@std//objects` | `find(objs, kind=, name=)`, `ref(obj)`, `with_namespace(objs, ns)` |
 
 ## Resource limits

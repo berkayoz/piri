@@ -135,7 +135,7 @@ pkg/
   k8s/
     types/                # GENERATED constructors per kube minor
     profile/              # kube profiles (version + API resources)
-  stdlib/                 # @std Starlark modules (embedded .star files)
+  stdlib/                 # @std Starlark helper modules (embedded .star files); schema and lifecycle are native
   values/                 # merge, schema DSL, JSON Schema export
   transform/
   policy/
