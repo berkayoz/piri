@@ -1,0 +1,9 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: __NAME__
+  version: 0.1.0
+  description: A piri library package
+spec:
+  type: library
+  piriVersion: ">=0.1.0"

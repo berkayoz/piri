@@ -1,0 +1,228 @@
+package cli
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/Masterminds/semver/v3"
+	"github.com/spf13/cobra"
+
+	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/k8s/kubedata"
+	"piri.dev/piri/pkg/k8s/profile"
+	"piri.dev/piri/pkg/pkgsrc"
+	"piri.dev/piri/pkg/render"
+	"piri.dev/piri/pkg/schema"
+	"piri.dev/piri/pkg/testcase"
+)
+
+type lintReport struct {
+	errors, warnings []*diag.Diagnostic
+}
+
+func (r *lintReport) add(d *diag.Diagnostic, note string) {
+	if note != "" {
+		c := *d
+		c.Notes = append(append([]string(nil), d.Notes...), note)
+		d = &c
+	}
+	if d.Severity == diag.Warning {
+		r.warnings = append(r.warnings, d)
+	} else {
+		r.errors = append(r.errors, d)
+	}
+}
+
+func (r *lintReport) errorf(format string, args ...any) {
+	r.add(diag.New("lint", fmt.Sprintf(format, args...)), "")
+}
+
+func (r *lintReport) warnf(format string, args ...any) {
+	d := diag.New("lint", fmt.Sprintf(format, args...))
+	d.Severity = diag.Warning
+	r.add(d, "")
+}
+
+func newLintCmd(g *globals) *cobra.Command {
+	var (
+		f      renderFlags
+		strict bool
+	)
+	cmd := &cobra.Command{
+		Use:   "lint [package-dir]",
+		Short: "Check a package: manifest, schema, formatting, and renders of every values case",
+		Long: `lint renders the package with its defaults and with every tests/values/*.yaml case,
+against each bundled Kubernetes version within spec.kube.versions.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir := "."
+			if len(args) == 1 {
+				dir = args[0]
+			}
+			r := lintPackage(g, &f, dir)
+			for _, d := range append(r.errors, r.warnings...) {
+				fmt.Fprintln(g.out, d.Format())
+			}
+			fmt.Fprintf(g.out, "lint: %d error(s), %d warning(s)\n", len(r.errors), len(r.warnings))
+			if len(r.errors) > 0 || (strict && len(r.warnings) > 0) {
+				return &exitError{code: ExitError, err: fmt.Errorf("lint failed")}
+			}
+			return nil
+		},
+	}
+	f.register(cmd.Flags(), false)
+	cmd.Flags().BoolVar(&strict, "strict", false, "treat warnings as errors")
+	return cmd
+}
+
+func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
+	r := &lintReport{}
+	pkg, err := pkgsrc.Open(dir)
+	if err != nil {
+		r.errorf("%v", err)
+		return r
+	}
+	m := pkg.Manifest
+	if !pkg.Exists("README.md") {
+		r.warnf("README.md is missing")
+	}
+	if m.Spec.Values.Schema == "" && !pkg.Exists("schema.star") && m.Spec.Type == "application" {
+		r.warnf("no values schema (schema.star); values are not validated")
+	}
+	files, _ := pkg.Walk()
+	pkg.Close()
+	for _, file := range files {
+		format := formatFile
+		switch {
+		case file == "piri.yaml":
+			format = formatManifestFile
+		case !strings.HasSuffix(file, ".star"):
+			continue
+		}
+		changed, err := format(filepath.Join(dir, file), false)
+		if err != nil {
+			r.errorf("%s: %v", file, err)
+		} else if changed {
+			r.warnf("%s is not formatted (run piri fmt)", file)
+		}
+	}
+	if m.Spec.Type != "application" {
+		return r
+	}
+
+	versions := []string{f.kubeVersion}
+	if f.kubeVersion == "" && f.profileFile == "" {
+		versions = lintKubeVersions(m.Spec.Kube.Versions, m.Spec.Kube.DefaultProfile, r)
+	}
+	cases, err := testcase.Discover(dir)
+	if err != nil {
+		r.errorf("%v", err)
+	}
+	for _, kv := range versions {
+		base := f.request(g, dir)
+		base.Debug = nil
+		base.KubeVersion = kv
+		label := "defaults"
+		if kv != "" {
+			label += " @ Kubernetes " + kv
+		}
+		if res := lintRender(r, base, label, ""); res != nil && res.Schema != nil && kv == versions[0] {
+			for _, p := range schema.AnyPaths(res.Schema) {
+				r.warnf("schema: %s is s.any(), so its values are not validated; prefer a specific type", p)
+			}
+		}
+		for _, c := range cases {
+			req := base
+			req.ValuesFiles = []string{c.Path}
+			if c.Release != "" {
+				req.ReleaseName = c.Release
+			}
+			if c.Namespace != "" {
+				req.Namespace = c.Namespace
+			}
+			if c.Kube != "" {
+				if c.Kube != kv && kv != "" {
+					continue
+				}
+				req.KubeVersion = c.Kube
+			}
+			label := filepath.Join(testcase.Dir, c.Name+".yaml")
+			if kv != "" {
+				label += " @ Kubernetes " + req.KubeVersion
+			}
+			lintRender(r, req, label, c.ExpectError)
+		}
+	}
+	return r
+}
+
+func lintRender(r *lintReport, req render.Request, label, expectError string) *render.Result {
+	res, err := render.Render(req)
+	note := "while rendering " + label
+	switch {
+	case expectError != "" && err == nil:
+		r.errorf("%s: expected an error containing %q, but the render succeeded", label, expectError)
+	case expectError != "" && !strings.Contains(err.Error(), expectError):
+		r.errorf("%s: expected an error containing %q, got:\n%v", label, expectError, err)
+	case expectError == "" && err != nil:
+		for _, d := range diag.Wrap("render", err) {
+			r.add(d, note)
+		}
+	case err == nil:
+		for _, w := range res.Warnings {
+			// Generated-Secret warnings are for whoever applies the output,
+			// not the package author; using the feature isn't a lint finding.
+			if w.Stage == "render" {
+				continue
+			}
+			r.add(w, note)
+		}
+		// Render again with every values map iterated in reverse to find
+		// output that depends on map order (docs/04 "Determinism guarantees").
+		rreq := req
+		rreq.ReverseMapOrder = true
+		if rev, rerr := render.Render(rreq); rerr == nil {
+			for _, w := range render.OrderDependence(res, rev) {
+				r.add(w, note)
+			}
+		}
+	}
+	return res
+}
+
+// lintKubeVersions returns the bundled Kubernetes versions inside the
+// package's supported range. M0 bundles a single minor.
+func lintKubeVersions(constraint, defaultProfile string, r *lintReport) []string {
+	avail := kubedata.Available()
+	if constraint == "" {
+		return []string{""}
+	}
+	c, err := semver.NewConstraint(constraint)
+	if err != nil {
+		return []string{""}
+	}
+	var out []string
+	for _, minor := range avail {
+		p, err := profile.New(minor, nil)
+		if err != nil {
+			continue
+		}
+		if c.Check(p.Version) {
+			out = append(out, minor)
+		}
+	}
+	if len(out) == 0 {
+		r.warnf("no bundled Kubernetes version (%s) is within spec.kube.versions %q; rendering against %s",
+			strings.Join(avail, ", "), constraint, orDefault(defaultProfile, "the default profile"))
+		return []string{""}
+	}
+	return out
+}
+
+func orDefault(s, d string) string {
+	if s == "" {
+		return d
+	}
+	return s
+}

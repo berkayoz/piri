@@ -1,0 +1,152 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code = Execute(args, &out, &errb)
+	return out.String(), errb.String(), code
+}
+
+func TestInitLintRender(t *testing.T) {
+	for _, kind := range []string{"app", "library"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "my-"+kind)
+			args := []string{"init", dir}
+			if kind == "library" {
+				args = append(args, "--library")
+			}
+			if _, errOut, code := run(t, args...); code != 0 {
+				t.Fatalf("init: %s", errOut)
+			}
+			out, _, code := run(t, "lint", dir)
+			if code != 0 || !strings.Contains(out, "lint: 0 error(s), 0 warning(s)") {
+				t.Fatalf("lint of fresh scaffold:\n%s", out)
+			}
+			if kind == "library" {
+				return
+			}
+			out, errOut, code := run(t, "render", dir, "--set", "replicas=3", "-o", "inventory")
+			if code != 0 {
+				t.Fatalf("render: %s", errOut)
+			}
+			if !strings.Contains(out, "apps/Deployment") || !strings.Contains(out, "default/my-app") {
+				t.Errorf("inventory:\n%s", out)
+			}
+			if _, _, code := run(t, "fmt", "--check", dir); code != 0 {
+				t.Errorf("scaffold is not formatted")
+			}
+		})
+	}
+}
+
+func TestInitRefusesNonEmptyDir(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "x"), nil, 0o644)
+	if _, errOut, code := run(t, "init", dir, "--name", "x"); code == 0 || !strings.Contains(errOut, "not empty") {
+		t.Errorf("code=%d stderr=%s", code, errOut)
+	}
+}
+
+func TestLintReportsErrors(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "broken")
+	run(t, "init", dir)
+	os.WriteFile(filepath.Join(dir, "tests", "values", "bad.yaml"), []byte("replicaz: 1\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n  return []\n"), 0o644)
+	out, _, code := run(t, "lint", dir)
+	if code == 0 {
+		t.Fatal("lint should fail")
+	}
+	for _, want := range []string{`tests/values/bad.yaml`, `unknown key ".replicaz"`, `hint: did you mean "replicas"?`, "main.star is not formatted"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lint output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRenderOutputs(t *testing.T) {
+	pkg := "../../examples/webapp"
+	out, _, code := run(t, "render", pkg, "-o", "json", "--phase", "migrate")
+	if code != 0 || !strings.Contains(out, `"name": "migrate"`) || strings.Contains(out, `"name": "main"`) {
+		t.Errorf("json/phase output:\n%s", out)
+	}
+	dir := filepath.Join(t.TempDir(), "out")
+	if _, errOut, code := run(t, "render", pkg, "-o", "dir="+dir); code != 0 {
+		t.Fatal(errOut)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "main", "00-serviceaccount-webapp.yaml")); err != nil {
+		t.Error(err)
+	}
+	if _, errOut, code := run(t, "render", pkg, "-o", "dir="+dir); code == 0 || !strings.Contains(errOut, "not empty") {
+		t.Errorf("rendering into a non-empty dir should fail: %s", errOut)
+	}
+	out, _, _ = run(t, "render", pkg, "--no-source-comments")
+	if strings.Contains(out, "# Source:") {
+		t.Error("source comments not removed")
+	}
+	if _, errOut, code := run(t, "render", pkg, "-o", "xml"); code == 0 || !strings.Contains(errOut, "unknown output format") {
+		t.Errorf("bad -o: %s", errOut)
+	}
+}
+
+func TestLintWarnsAboutMapOrder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "ordered")
+	run(t, "init", dir)
+	os.WriteFile(filepath.Join(dir, "schema.star"), []byte(`load("@std//schema", "s")
+
+schema = s.object(
+    env = s.map(s.string(), default = {"B": "1", "A": "2"}),
+)
+`), 0o644)
+	os.WriteFile(filepath.Join(dir, "main.star"), []byte(`def main(ctx):
+    return [{
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": "c"},
+        "data": {"keys": ",".join([k for k in ctx.values.env])},
+    }]
+`), 0o644)
+	out, _, _ := run(t, "render", dir)
+	if !strings.Contains(out, "keys: B,A") {
+		t.Errorf("values maps should keep source order:\n%s", out)
+	}
+	out, _, _ = run(t, "lint", dir)
+	for _, want := range []string{"ConfigMap default/c.data.keys: output depends on the iteration order of a values map", "main.star:2:13"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lint output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestLintWarnsAboutAny(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "anyschema")
+	run(t, "init", dir)
+	src, _ := os.ReadFile(filepath.Join(dir, "schema.star"))
+	os.WriteFile(filepath.Join(dir, "schema.star"), []byte(strings.Replace(string(src), "    port = ", "    extra = s.any(),\n    port = ", 1)), 0o644)
+	out, _, _ := run(t, "lint", dir)
+	if !strings.Contains(out, ".extra is s.any()") || strings.Count(out, "is s.any()") != 1 {
+		t.Errorf("lint output:\n%s", out)
+	}
+}
+
+func TestFmtManifest(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "piri.yaml")
+	os.WriteFile(p, []byte("# top\nkind: Package\napiVersion: piri.dev/v1alpha1\nmetadata:\n    version: 1.0.0\n    name: x # n\nspec:\n    type: application\n"), 0o644)
+	if out, _, code := run(t, "fmt", "--check", dir); code == 0 || !strings.Contains(out, "piri.yaml") {
+		t.Fatalf("--check should report piri.yaml: %d %s", code, out)
+	}
+	run(t, "fmt", dir)
+	got, _ := os.ReadFile(p)
+	want := "# top\napiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: x # n\n  version: 1.0.0\nspec:\n  type: application\n"
+	if string(got) != want {
+		t.Errorf("formatted:\n%s\nwant:\n%s", got, want)
+	}
+}
