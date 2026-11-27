@@ -1,0 +1,5 @@
+replicas: 1
+redis:
+  enabled: false
+migrations:
+  enabled: false

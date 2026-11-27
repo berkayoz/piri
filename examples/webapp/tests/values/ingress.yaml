@@ -1,0 +1,10 @@
+# piri:test release=shop namespace=web
+ingress:
+  enabled: true
+  className: nginx
+  host: shop.example.com
+podAnnotations:
+  prometheus.io/scrape: "true"
+env:
+  LOG_LEVEL: debug
+  FEATURE_X: "on"

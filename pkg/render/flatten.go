@@ -1,0 +1,139 @@
+package render
+
+import (
+	"fmt"
+	"reflect"
+
+	"go.starlark.net/starlark"
+	"go.starlark.net/syntax"
+
+	"piri.dev/piri/pkg/eval"
+	"piri.dev/piri/pkg/k8s/typed"
+)
+
+// flatten turns main()'s return value into phases (docs/04 "Entrypoint contract").
+func flatten(v starlark.Value, dictPos func(*starlark.Dict) (syntax.Position, bool)) ([]*Phase, error) {
+	list, ok := v.(starlark.Indexable)
+	if _, isStr := v.(starlark.String); !ok || isStr {
+		return nil, fmt.Errorf("main(ctx) must return a list, got %s", v.Type())
+	}
+	f := &flattener{phases: map[string]*Phase{}, dictPosFn: dictPos}
+	mainPhase := f.phase(eval.DefaultPhase(eval.PhaseMain, eval.OrderMain))
+	for i := 0; i < list.Len(); i++ {
+		if err := f.add(list.Index(i), mainPhase, fmt.Sprintf("main(ctx)[%d]", i), true); err != nil {
+			return nil, err
+		}
+	}
+	// CRDs outside an explicit phase go to the built-in crds phase.
+	var crds *Phase
+	kept := mainPhase.Objects[:0]
+	for _, o := range mainPhase.Objects {
+		if o.APIVersion() == "apiextensions.k8s.io/v1" && o.Kind() == "CustomResourceDefinition" {
+			if crds == nil {
+				crds = f.phase(eval.DefaultPhase(eval.PhaseCRDs, eval.OrderCRDs))
+			}
+			o.Phase = eval.PhaseCRDs
+			crds.Objects = append(crds.Objects, o)
+			continue
+		}
+		kept = append(kept, o)
+	}
+	mainPhase.Objects = kept
+
+	var out []*Phase
+	for _, name := range f.order {
+		if p := f.phases[name]; len(p.Objects) > 0 {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+type flattener struct {
+	phases    map[string]*Phase
+	order     []string
+	dictPosFn func(*starlark.Dict) (syntax.Position, bool)
+}
+
+func (f *flattener) dictPos(d *starlark.Dict) syntax.Position {
+	if f.dictPosFn != nil {
+		if p, ok := f.dictPosFn(d); ok {
+			return p
+		}
+	}
+	return syntax.Position{}
+}
+
+func (f *flattener) phase(p *eval.Phase) *Phase {
+	ph := &Phase{Name: p.Name, Order: p.Order, When: p.When, Wait: p.Wait, Timeout: p.Timeout, Cleanup: p.Cleanup, OnFailure: p.OnFailure}
+	f.phases[p.Name] = ph
+	f.order = append(f.order, p.Name)
+	return ph
+}
+
+func (f *flattener) add(v starlark.Value, into *Phase, path string, topLevel bool) error {
+	switch x := v.(type) {
+	case starlark.NoneType:
+		return nil
+	case *eval.Phase:
+		if !topLevel {
+			return fmt.Errorf("%s: phases cannot be nested", path)
+		}
+		ph, ok := f.phases[x.Name]
+		if ok {
+			if !sameOptions(ph, x) {
+				return fmt.Errorf("%s: phase %q is declared twice with different options", path, x.Name)
+			}
+		} else {
+			ph = f.phase(x)
+		}
+		for i, o := range x.Objects {
+			if err := f.add(o, ph, fmt.Sprintf("%s.objects[%d]", path, i), false); err != nil {
+				return err
+			}
+		}
+		return nil
+	case *typed.Object:
+		if x.Def().GVK == nil {
+			return fmt.Errorf("%s: %s is not a top-level Kubernetes kind and cannot be rendered on its own", path, x.TypeName())
+		}
+		return f.object(x, into, path, x.Pos, true)
+	case *starlark.Dict:
+		return f.object(x, into, path, f.dictPos(x), false)
+	case starlark.String, starlark.Bytes:
+		return fmt.Errorf("%s: unsupported value of type %s", path, v.Type())
+	case starlark.Indexable:
+		for i := 0; i < x.Len(); i++ {
+			if err := f.add(x.Index(i), into, fmt.Sprintf("%s[%d]", path, i), topLevel); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("%s: unsupported value of type %s (want a Kubernetes object, dict, list, phase or None)", path, v.Type())
+}
+
+func (f *flattener) object(v starlark.Value, into *Phase, path string, pos syntax.Position, isTyped bool) error {
+	p, err := typed.ToPlain(v)
+	if err != nil {
+		return fmt.Errorf("%s: %v", path, err)
+	}
+	m := p.(map[string]any)
+	if _, ok := m["apiVersion"].(string); !ok {
+		return fmt.Errorf("%s: object has no apiVersion", path)
+	}
+	if _, ok := m["kind"].(string); !ok {
+		return fmt.Errorf("%s: object has no kind", path)
+	}
+	src := ""
+	if pos.IsValid() {
+		src = pos.String()
+	}
+	into.Objects = append(into.Objects, &Object{Data: m, Phase: into.Name, Source: src, Pos: pos, Typed: isTyped})
+	return nil
+}
+
+func sameOptions(p *Phase, x *eval.Phase) bool {
+	return p.Order == x.Order && reflect.DeepEqual(p.When, x.When) && p.Wait == x.Wait &&
+		p.Timeout == x.Timeout && p.Cleanup == x.Cleanup && p.OnFailure == x.OnFailure
+}

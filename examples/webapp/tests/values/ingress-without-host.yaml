@@ -1,0 +1,3 @@
+# piri:test expect-error="ingress.host: required when ingress.enabled is true"
+ingress:
+  enabled: true
