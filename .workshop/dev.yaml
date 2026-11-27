@@ -1,0 +1,13 @@
+name: dev
+base: ubuntu@26.04
+sdks:
+  - name: system
+    slots:
+      claude-oauth:
+        interface: secret
+        collection: default
+        attributes:
+          service: claude-code
+  - name: claude-code
+  - name: go
+  - name: project-deps

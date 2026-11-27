@@ -1,0 +1,3 @@
+#!/usr/bin/bash
+
+go install go.starlark.net/cmd/starlark@latest
