@@ -34,3 +34,5 @@ go.work.sum
 # .vscode/
 
 .workshop.lock
+# Build output
+/bin/
