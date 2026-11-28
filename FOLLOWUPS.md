@@ -40,10 +40,11 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - `show values` points its modeline at `values.schema.json` by default.
 - `s.one_of` exports as `anyOf`. Exported Kubernetes types have no `required`. piri formats export as `x-piri-format` plus a `pattern`. See CHANGELOG M2 items 13–15.
 
-#### A11. Nothing in piri enforces signatures (`decide`, before M3)
+#### A11. Nothing in piri enforces signatures (`todo`, later)
 - With signing delegated to cosign (user decision, 2026-11-28), `render` and the future `apply` run whatever digest they are given. Verification happens in CI (`cosign verify` on `deps list -o refs`), at lock time, or in the cluster (Flux `verify.provider`, Kyverno, policy-controller). docs/07 no longer has `verify: true` on Release files.
 - Library embedders can enforce it in process with `piri.WithVerifier`.
-- **Options for M3:** leave it to cluster policy (as Helm does); or have `piri apply --verify -- <cosign verify flags>` exec cosign on the pinned digests, which adds no dependencies.
+- **Decision (user, 2026-11-28):** no cosign helper flags for now; add them later if wanted. Not an M3 blocker.
+- **Later option:** convenience flags that exec cosign on the pinned digests (e.g. `piri apply --verify -- <cosign verify flags>`, or `deps update --verify`), which add no dependencies.
 
 ### B. Risks and known limitations (fix)
 
@@ -74,7 +75,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - **`piri images`** (docs/11): not an M2 roadmap item. SLSA provenance is now attached in CI (`cosign attest`, docs/11).
 - **`s.dep` from the schema layer**: docs/05 says dependency schemas can be embedded "without running the dependency's Starlark". `s.dep` still evaluates the dependency's `schema.star`, though OCI dependencies now carry an exported schema.
 - **M1-A8** (shared CRD type libraries) is now possible with OCI library dependencies; the examples still vendor the cert-manager CRDs.
-- **M3:** package digests in release revisions (and A11). **M4:** Helm chart dependencies and their provenance.
+- **M3:** package digests in release revisions. **M4:** Helm chart dependencies and their provenance.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
