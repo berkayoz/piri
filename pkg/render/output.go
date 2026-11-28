@@ -57,6 +57,9 @@ func (r *Result) YAML(opts OutputOptions) (string, error) {
 			}
 			if opts.SourceComments {
 				src := r.origin()
+				if o.Package != "" {
+					src = o.Package
+				}
 				if o.Source != "" {
 					src += " " + o.Source
 				}

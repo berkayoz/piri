@@ -20,7 +20,7 @@ import (
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/manifest"
-	"piri.dev/piri/pkg/pkgsrc"
+	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
 	"piri.dev/piri/pkg/values"
 )
@@ -69,11 +69,23 @@ type Request struct {
 
 // Object is one rendered object.
 type Object struct {
-	Data   map[string]any
-	Phase  string
-	Source string          // "main.star:12:20", or "" if unknown
-	Pos    syntax.Position // where the object was built, if known
-	Typed  bool            // validated against a known schema
+	Data  map[string]any
+	Phase string
+	// Package is the name@version of the dependency whose code built the
+	// object; empty for the package being rendered.
+	Package string
+	Source  string          // "main.star:12:20", or "" if unknown
+	Pos     syntax.Position // where the object was built, if known
+	Typed   bool            // validated against a known schema
+}
+
+// Origin is Package and Source combined ("redis@1.0.0 main.star:3:9").
+func (o *Object) Origin() string { return strings.TrimSpace(o.Package + " " + o.Source) }
+
+func (o *Object) clone() *Object {
+	c := *o
+	c.Data = values.DeepCopy(o.Data).(map[string]any)
+	return &c
 }
 
 // Ref returns "group/Kind namespace/name".
@@ -199,15 +211,12 @@ func Render(req Request) (*Result, error) {
 	if req.MaxOutput <= 0 {
 		req.MaxOutput = DefaultMaxOutput
 	}
-	pkg, err := pkgsrc.Open(req.PackageDir)
+	tree, err := resolve.Resolve(req.PackageDir)
 	if err != nil {
 		return nil, stageErr("package", err)
 	}
-	defer pkg.Close()
-	m := pkg.Manifest
-	if err := m.CheckPiriVersion(version.Version); err != nil {
-		return nil, stageErr("package", err)
-	}
+	defer tree.Close()
+	m := tree.Manifest()
 	if m.Spec.Type == manifest.TypeLibrary {
 		return nil, stageErr("package", fmt.Errorf("%s is a library package; only application packages can be rendered", m.Metadata.Name))
 	}
@@ -216,10 +225,24 @@ func Render(req Request) (*Result, error) {
 	if err != nil {
 		return nil, stageErr("profile", err)
 	}
-	if !req.SkipKubeVersionCheck {
-		if err := m.CheckKubeVersion(prof.Version); err != nil {
-			return nil, stageErr("profile", err)
+	// Every package in the tree must accept this piri and Kubernetes version.
+	err = tree.Walk(func(n *resolve.Node) error {
+		nm := n.Manifest()
+		if err := nm.CheckPiriVersion(version.Version); err != nil {
+			return stageErr("package", err)
 		}
+		if !req.SkipKubeVersionCheck {
+			if err := nm.CheckKubeVersion(prof.Version); err != nil {
+				if n.Parent != nil {
+					err = fmt.Errorf("dependency %s: %w", n.Path, err)
+				}
+				return stageErr("profile", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	rel := eval.Release{Name: req.ReleaseName, Namespace: req.Namespace}
@@ -230,45 +253,97 @@ func Render(req Request) (*Result, error) {
 		rel.Namespace = "default"
 	}
 
-	crds, err := loadCRDs(pkg)
+	ev, err := eval.New(eval.Options{Root: tree, Profile: prof, MaxSteps: req.MaxSteps, Debug: req.Debug})
 	if err != nil {
 		return nil, stageErr("package", err)
 	}
-
-	ev := eval.New(eval.Options{Package: pkg, Profile: prof, MaxSteps: req.MaxSteps, Debug: req.Debug})
+	// CRD scopes drive namespace defaulting. The profile may be shared by
+	// concurrent renders (library use), so extend a copy.
+	prof = prof.Clone()
+	ev.CRDs.Scopes(prof.AddScope)
 	if req.Context != nil {
 		stop := context.AfterFunc(req.Context, func() { ev.Thread().Cancel(context.Cause(req.Context).Error()) })
 		defer stop()
 	}
 
-	// Values.
-	sch, validateFn, err := loadSchema(ev, pkg)
-	if err != nil {
-		return nil, stageErr("schema", err)
-	}
 	merged, valueWarnings, err := collectValues(req)
 	if err != nil {
 		return nil, stageErr("values", err)
 	}
-	applied := schema.Apply(sch, merged)
-	var warnings []*diag.Diagnostic
+	r := &renderer{req: req, ev: ev, prof: prof, memo: map[string]*DepResult{}}
+	ev.DepRender = r.renderDep
 	for _, w := range valueWarnings {
 		d := diag.New("values", w.Message)
 		d.Severity, d.Origin = diag.Warning, w.Source.String()
-		warnings = append(warnings, d)
+		r.warnings = append(r.warnings, d)
 	}
+	pr, err := r.evalPackage(ev.Root(), merged, rel)
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{Package: m, Release: rel, KubeVersion: prof.Version.String(), Phases: pr.phases, Notes: pr.notes, Schema: pr.schema, maxOutput: req.MaxOutput}
+	if res.InputDigest, err = inputDigest(tree, pr.values, rel, prof); err != nil {
+		return nil, stageErr("package", err)
+	}
+	if n := len(res.Objects()); n > req.MaxObjects {
+		d := diag.New("limits", fmt.Sprintf("the render produced %d objects, more than the limit of %d", n, req.MaxObjects))
+		d.Hint = "raise the limit with --max-objects"
+		return nil, d
+	}
+	warnings := append(r.warnings, ev.Warnings...)
+
+	// Normalize.
+	nw, err := normalize(res, prof, ev.CRDs, req.StrictKinds, ev.Locate)
+	if err != nil {
+		return nil, err
+	}
+	res.Warnings = append(warnings, nw...)
+	res.Warnings = append(res.Warnings, sensitiveFlows(res, r.sensitive)...)
+	res.Warnings = append(res.Warnings, generatedSecretWarnings(res)...)
+	return res, nil
+}
+
+// renderer evaluates the packages of one render: the root, and each
+// dependency its code renders through ctx.deps.
+type renderer struct {
+	req       Request
+	ev        *eval.Evaluator
+	prof      *profile.Profile
+	memo      map[string]*DepResult
+	warnings  []*diag.Diagnostic
+	sensitive []schema.SensitiveValue
+}
+
+// pkgRender is the result of evaluating one package.
+type pkgRender struct {
+	phases []*Phase
+	notes  string
+	schema *schema.Schema
+	values map[string]any // validated, defaulted values
+}
+
+// evalPackage runs the values stage and main(ctx) of one package and
+// flattens its output into phases (docs/02 "Pipeline": Values, Evaluate).
+func (r *renderer) evalPackage(sc *eval.Scope, merged *values.Values, rel eval.Release) (*pkgRender, error) {
+	ev := r.ev
+	sch, validateFn, err := ev.Schema(sc)
+	if err != nil {
+		return nil, stageErr("schema", err)
+	}
+	applied := schema.Apply(sch, merged)
 	for _, w := range applied.Warnings {
 		w.Warning = true
-		warnings = append(warnings, problemDiag(w))
+		r.warnings = append(r.warnings, r.problemDiag(sc, w))
 	}
 	if len(applied.Errors) > 0 {
 		var e diag.List
 		for _, p := range applied.Errors {
-			e = append(e, problemDiag(p))
+			e = append(e, r.problemDiag(sc, p))
 		}
 		return nil, e
 	}
-	vals, err := schema.Freeze(sch, applied.Data, schema.FreezeOptions{Order: applied.Order, Reverse: req.ReverseMapOrder})
+	r.sensitive = append(r.sensitive, applied.SensitiveValues...)
+	vals, err := schema.Freeze(sch, applied.Data, schema.FreezeOptions{Order: applied.Order, Reverse: r.req.ReverseMapOrder})
 	if err != nil {
 		return nil, stageErr("values", err)
 	}
@@ -287,20 +362,20 @@ func Render(req Request) (*Result, error) {
 				if p.Path != "" {
 					p.Source, p.HasSrc = merged.SourceOf(p.Path)
 				}
-				e = append(e, problemDiag(p))
+				e = append(e, r.problemDiag(sc, p))
 			}
 			return nil, e
 		}
 	}
 
 	// Evaluate.
-	ctx := ev.NewCtx(vals, rel)
-	entry := m.Spec.Entrypoint
-	globals, err := ev.LoadModule(entry)
+	ctx := ev.NewCtxIn(sc, vals, rel)
+	entry := sc.Manifest().Spec.Entrypoint
+	globals, err := ev.LoadModuleIn(sc, entry)
 	if err != nil {
 		return nil, ev.Diagnose("eval", err)
 	}
-	mainFn, err := eval.RequireFunc(globals, entry, "main")
+	mainFn, err := eval.RequireFunc(globals, sc.Filename(entry), "main")
 	if err != nil {
 		return nil, stageErr("eval", err)
 	}
@@ -309,17 +384,17 @@ func Render(req Request) (*Result, error) {
 		return nil, ev.Diagnose("eval", err)
 	}
 	out.Freeze()
-	res := &Result{Package: m, Release: rel, KubeVersion: prof.Version.String(), maxOutput: req.MaxOutput}
-	if res.Phases, err = flatten(out, ev.DictPos); err != nil {
+	pr := &pkgRender{schema: sch, values: applied.Data}
+	if pr.phases, err = flatten(out, r.objectSource, ev.DictPos); err != nil {
 		return nil, stageErr("eval", err)
 	}
-	res.Schema = sch
-	if res.InputDigest, err = inputDigest(pkg, applied.Data, rel, prof); err != nil {
-		return nil, stageErr("package", err)
-	}
-	applyCRDs(res, prof, crds)
-	if n := len(res.Objects()); n > req.MaxObjects {
-		d := diag.New("limits", fmt.Sprintf("the render produced %d objects, more than the limit of %d", n, req.MaxObjects))
+	installCRDs(sc, &pr.phases)
+	if n := countObjects(pr.phases); n > r.req.MaxObjects {
+		what := "the render produced"
+		if !sc.IsRoot() {
+			what = "dependency " + sc.Label + " rendered"
+		}
+		d := diag.New("limits", fmt.Sprintf("%s %d objects, more than the limit of %d", what, n, r.req.MaxObjects))
 		d.Hint = "raise the limit with --max-objects"
 		return nil, d
 	}
@@ -330,21 +405,39 @@ func Render(req Request) (*Result, error) {
 		}
 		s, ok := n.(starlark.String)
 		if !ok && n != starlark.None {
-			return nil, stageErr("eval", fmt.Errorf("notes(ctx) must return a string, got %s", n.Type()))
+			return nil, stageErr("eval", fmt.Errorf("%s: notes(ctx) must return a string, got %s", sc.Filename(entry), n.Type()))
 		}
-		res.Notes = string(s)
+		pr.notes = string(s)
 	}
-	warnings = append(warnings, ev.Warnings...)
+	return pr, nil
+}
 
-	// Normalize.
-	nw, err := normalize(res, prof, req.StrictKinds, ev.Locate)
-	if err != nil {
-		return nil, err
+// objectSource describes where an object was built: the package label
+// (empty for the root package) and "file:line:col".
+func (r *renderer) objectSource(p syntax.Position) (pkg, src string) {
+	if !p.IsValid() {
+		return "", ""
 	}
-	res.Warnings = append(warnings, nw...)
-	res.Warnings = append(res.Warnings, sensitiveFlows(res, applied.SensitiveValues)...)
-	res.Warnings = append(res.Warnings, generatedSecretWarnings(res)...)
-	return res, nil
+	loc := r.ev.Loc(p)
+	return loc.Package, fmt.Sprintf("%s:%d:%d", loc.File, loc.Line, loc.Col)
+}
+
+// problemDiag converts a values problem into a diagnostic, noting the
+// dependency it belongs to.
+func (r *renderer) problemDiag(sc *eval.Scope, p schema.Problem) *diag.Diagnostic {
+	d := problemDiag(p)
+	if !sc.IsRoot() {
+		d.Notes = append(d.Notes, fmt.Sprintf("in the values of dependency %s (%s)", sc.Node.Path, sc.Label))
+	}
+	return d
+}
+
+func countObjects(phases []*Phase) int {
+	n := 0
+	for _, p := range phases {
+		n += len(p.Objects)
+	}
+	return n
 }
 
 func resolveProfile(m *manifest.Manifest, req Request) (*profile.Profile, error) {
@@ -380,39 +473,6 @@ func resolveProfile(m *manifest.Manifest, req Request) (*profile.Profile, error)
 		v = avail[len(avail)-1]
 	}
 	return profile.New(v, req.APIVersions)
-}
-
-func loadSchema(ev *eval.Evaluator, pkg *pkgsrc.Package) (*schema.Schema, starlark.Value, error) {
-	file := pkg.Manifest.Spec.Values.Schema
-	if file == "" {
-		if !pkg.Exists("schema.star") {
-			return schema.Open(), nil, nil
-		}
-		file = "schema.star"
-	}
-	if strings.HasSuffix(file, ".json") {
-		return nil, nil, fmt.Errorf("%s: JSON Schema values files are not supported yet (planned for M2); use schema.star", file)
-	}
-	globals, err := ev.LoadModule(file)
-	if err != nil {
-		return nil, nil, ev.Diagnose("schema", err)
-	}
-	sv, ok := globals["schema"]
-	if !ok {
-		return nil, nil, fmt.Errorf("%s must define a global named `schema`", file)
-	}
-	sch, err := schema.FromStarlark(sv)
-	if err != nil {
-		return nil, nil, err
-	}
-	var validateFn starlark.Value
-	if v, ok := globals["validate"]; ok {
-		if _, ok := v.(starlark.Callable); !ok {
-			return nil, nil, fmt.Errorf("%s: validate must be a function", file)
-		}
-		validateFn = v
-	}
-	return sch, validateFn, nil
 }
 
 func collectValues(req Request) (*values.Values, []values.Warning, error) {

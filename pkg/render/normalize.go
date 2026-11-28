@@ -8,6 +8,7 @@ import (
 	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/k8s/crd"
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
@@ -56,7 +57,7 @@ func Wave(o *Object) int {
 // locator maps a Starlark position to a location and its source line.
 type locator func(syntax.Position, string) (diag.Location, string)
 
-func normalize(res *Result, prof *profile.Profile, strictKinds bool, locate locator) ([]*diag.Diagnostic, error) {
+func normalize(res *Result, prof *profile.Profile, crds *crd.Set, strictKinds bool, locate locator) ([]*diag.Diagnostic, error) {
 	var warnings []*diag.Diagnostic
 	var errs diag.List
 	report := func(o *Object, sev diag.Severity, msg string) *diag.Diagnostic {
@@ -64,8 +65,8 @@ func normalize(res *Result, prof *profile.Profile, strictKinds bool, locate loca
 		d.Severity = sev
 		if o != nil && o.Pos.IsValid() {
 			d.Location, d.Excerpt = locate(o.Pos, d.Message)
-		} else if o != nil && o.Source != "" {
-			d.Origin = o.Source
+		} else if o != nil && o.Origin() != "" {
+			d.Origin = o.Origin()
 		}
 		if sev == diag.Warning {
 			warnings = append(warnings, d)
@@ -132,7 +133,7 @@ func normalize(res *Result, prof *profile.Profile, strictKinds bool, locate loca
 			ann[AnnotationPhase] = ph.Name
 
 			// 3+4. Typing and required fields.
-			if def := lookupDef(prof, o); def != nil {
+			if def := lookupDef(prof, crds, o); def != nil {
 				o.Typed = true
 				for _, err := range vd.ValidateObject(def, o.Data, o.Kind()+"/"+name) {
 					report(o, diag.Error, err.Error())
@@ -143,7 +144,7 @@ func normalize(res *Result, prof *profile.Profile, strictKinds bool, locate loca
 			key := o.GroupKind() + " " + o.Namespace() + "/" + name
 			if prev, dup := seen[key]; dup {
 				report(o, diag.Error, fmt.Sprintf("duplicate object %s: rendered at %s and %s",
-					o.Ref(), orUnknown(prev.Source), orUnknown(o.Source)))
+					o.Ref(), orUnknown(prev.Origin()), orUnknown(o.Origin())))
 			}
 			seen[key] = o
 		}
@@ -178,13 +179,24 @@ func normalize(res *Result, prof *profile.Profile, strictKinds bool, locate loca
 	return warnings, nil
 }
 
-func lookupDef(prof *profile.Profile, o *Object) *types.TypeDef {
+func lookupDef(prof *profile.Profile, crds *crd.Set, o *Object) *types.TypeDef {
+	g := objectGVK(o)
+	if td := prof.Bundle.ForGVK(g); td != nil {
+		return td
+	}
+	if crds != nil {
+		return crds.ForGVK(g)
+	}
+	return nil
+}
+
+func objectGVK(o *Object) types.GVK {
 	g := types.GVK{Group: o.Group(), Kind: o.Kind()}
 	g.Version = o.APIVersion()
 	if g.Group != "" {
 		g.Version = g.Version[len(g.Group)+1:]
 	}
-	return prof.Bundle.ForGVK(g)
+	return g
 }
 
 func orUnknown(s string) string {

@@ -8,6 +8,24 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 - **Kubernetes 1.34, 1.35, 1.36 and 1.37 are bundled; 1.31 was removed** (user decision: bundle the minors in upstream support). `piri lint` renders every case against each bundled minor within `spec.kube.versions`. Without `--kube-version` and `defaultProfile`, renders use the newest minor. `make gen-types` regenerates all four (`KUBE_TAGS`). Bundles are generated from the `.0` tag of each minor. `examples/webapp` and the `piri init` scaffold now declare `>=1.34.0 <1.38.0` with `defaultProfile: "1.34"`.
 
+- **`path:` dependencies** (`pkg/resolve`, docs/03 "Dependencies"). Each package resolves its own dependencies, so two versions of a library can sit side by side. Version constraints on path dependencies are checked against the dependency's `metadata.version` (pre-releases only match constraints that name one). Cycles and trees deeper than 16 (docs/04 "Dependency depth") are errors. `ref:` (OCI) and `helm:` dependencies fail with "planned for M2"/"planned for M4".
+- **Library loads**: `load("@<alias>//lib/x.star", ...)` and the `@<alias>` shorthand for `@<alias>//lib.star`. Inside a dependency, `//` means the dependency's root and `@x` its own dependencies; a package can't reach transitive dependencies' files.
+- **`ctx.deps.<alias>.render(values =, name =)`** (docs/06 "Rendering dependencies"). The dependency gets its own `ctx` (package metadata, `files/`, deps), release name `<parent release>-<alias>` unless `name` is given, and the parent's namespace. Values are validated against the dependency's schema; errors name the call site (`values passed to ctx.deps.redis.render() at main.star:31:20`) and the dependency. Renders are memoized by (dependency, name, values). The result is a `RenderResult` with `objects()`, `phases()`, `filter(fn)`, `map(fn)`, `find(kind =, name =, namespace =)` and `notes`. Returning it from `main` merges its phases by name. Every object from a dependency gets `piri.dev/source: <alias>@<version>`, and `# Source:` comments name the dependency (`# Source: redis@1.2.0 main.star:9:20`).
+- **`s.dep(alias, default =)`** embeds an application dependency's schema. Precedence: dependency defaults < `s.dep` default < user values (the `s.object(default=)` rule from M0).
+- **`@crd//<group>/<version>` constructors and `s.crd(groupversion, kind)`** (docs/04 "@crd", docs/05), built from the `openAPIV3Schema` of every served version of the CRDs in `crds.install`/`crds.typesOnly` of the package and its direct dependencies (`pkg/k8s/crd`). They use the same runtime as `@k8s` (unknown fields at the call site with hints, list/dict checks, required fields in Normalize); `metadata` is `ObjectMeta`. Untyped dicts of CRD kinds are validated in Normalize too. Two packages may ship the same CRD; different schemas for one group/version/kind are an error.
+- **Fields win over methods, with a fallback** (user decision on M0-A5). `@std//objects` gains `get(o, key, default)`, `copy(o)`, `merge(o, patch)` and `to_dict(o)`, which work even when a CRD field shadows the method, and its own helpers no longer call `o.get`. `piri lint` warns about CRD fields named `get`, `copy`, `merge` or `to_dict`.
+- **Diagnostics name the dependency**: locations in dependency files print as `redis@1.2.0 main.star:2:5`, and the call stack continues into the parent (`called from main.star:2:34 in main`). Duplicate frames from nested loads are no longer printed twice.
+
+### Implementation choices that differ from or go beyond `docs/` (M1)
+
+1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
+2. **Schema files may load library dependencies and an application dependency's schema file** (`@redis//schema.star`). docs/05 says "dependency schemas"; libraries are included so shared schema fragments can live in a library.
+3. **`spec.kube.versions` and `spec.piriVersion` are checked for every package in the tree**, not only the root.
+4. **`ctx.deps.<library>` exists**; its `render()` fails with a hint to `load()` the library.
+5. **`res.find()` also accepts `namespace=`.** `res.filter(fn)` passes frozen copies; `res.map(fn)` passes mutable copies and accepts an object, a dict, a list or `None`.
+6. **Render-level profile copies**: CRD scopes are added to a copy of the kube profile, so a `piri.WithProfile` profile shared by concurrent renders isn't mutated (it was in M0).
+7. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
+
 ## M0: Render core (unreleased)
 
 ### Fixed to match the design (2026-11-28)

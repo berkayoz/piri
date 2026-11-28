@@ -95,6 +95,18 @@ func (p *Profile) AddScope(apiVersion, kind string, namespaced bool) {
 	p.namespaced[apiVersion+"/"+kind] = namespaced
 }
 
+// Clone returns a copy that can be extended (AddScope) independently.
+func (p *Profile) Clone() *Profile {
+	c := &Profile{Version: p.Version, Bundle: p.Bundle, apis: make(map[string]bool, len(p.apis)), namespaced: make(map[string]bool, len(p.namespaced))}
+	for k, v := range p.apis {
+		c.apis[k] = v
+	}
+	for k, v := range p.namespaced {
+		c.namespaced[k] = v
+	}
+	return c
+}
+
 // Minor returns "major.minor".
 func (p *Profile) Minor() string { return fmt.Sprintf("%d.%d", p.Version.Major(), p.Version.Minor()) }
 

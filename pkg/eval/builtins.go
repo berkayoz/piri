@@ -253,9 +253,16 @@ func (e *Evaluator) printer(thread *starlark.Thread, msg string) {
 		return
 	}
 	var buf bytes.Buffer
-	fmt.Fprintf(&buf, "[%s", e.pkgLabel)
+	label := e.root.Label
 	if thread.CallStackDepth() > 1 {
-		fmt.Fprintf(&buf, " %s", thread.CallFrame(1).Pos)
+		pos := thread.CallFrame(1).Pos
+		file := pos.Filename()
+		if s, rel := e.ScopeOf(file); s != nil {
+			label, file = s.Label, rel
+		}
+		fmt.Fprintf(&buf, "[%s %s:%d:%d", label, file, pos.Line, pos.Col)
+	} else {
+		fmt.Fprintf(&buf, "[%s", label)
 	}
 	fmt.Fprintf(&buf, "] %s\n", msg)
 	e.Debug.Write(buf.Bytes())

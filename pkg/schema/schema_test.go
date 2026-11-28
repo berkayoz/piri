@@ -19,7 +19,7 @@ func compile(t *testing.T, src string) (*Schema, error) {
 		t.Fatal(err)
 	}
 	thread := &starlark.Thread{}
-	g, err := starlark.ExecFileOptions(&syntax.FileOptions{}, thread, "schema.star", src, Module(b))
+	g, err := starlark.ExecFileOptions(&syntax.FileOptions{}, thread, "schema.star", src, Module(b, Hooks{}))
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +118,8 @@ func TestDefinitionErrors(t *testing.T) {
 		`schema = s.object(a = s.string(format = "phone"))`:          `unknown format "phone"`,
 		`schema = s.object(a = s.int(bogus = 1))`:                    `unexpected keyword argument "bogus"`,
 		`schema = s.object(a = s.k8s("core/v1", "Contaner"))`:        `has no type "Contaner" (did you mean "Container"?)`,
-		`schema = s.object(a = s.dep("redis"))`:                      "not supported yet",
-		`schema = s.object(a = s.crd("x.io/v1", "X"))`:               "planned for M1",
+		`schema = s.object(a = s.dep("redis"))`:                      "not available here",
+		`schema = s.object(a = s.crd("x.io/v1", "X"))`:               "not available here",
 		`schema = s.string()`:                                        "top-level schema must be s.object",
 		`schema = s.object(a = s.list(s.int(), default = [1, "x"]))`: "invalid default: [1]: want int",
 	} {

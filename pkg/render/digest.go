@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"strings"
 
 	"piri.dev/piri/internal/version"
@@ -11,26 +12,20 @@ import (
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/render/canon"
+	"piri.dev/piri/pkg/resolve"
 )
 
 // inputDigest hashes the render inputs. Package files under tests/ are
 // excluded, as they are from published packages (docs/03 "Layout").
-func inputDigest(pkg *pkgsrc.Package, vals map[string]any, rel eval.Release, prof *profile.Profile) (string, error) {
+func inputDigest(tree *resolve.Node, vals map[string]any, rel eval.Release, prof *profile.Profile) (string, error) {
 	h := sha256.New()
 	fmt.Fprintf(h, "piri %s\n", version.Version)
-	files, err := pkg.Walk()
+	err := tree.Walk(func(n *resolve.Node) error {
+		fmt.Fprintf(h, "package %q\n", n.Path)
+		return hashFiles(h, n.Pkg)
+	})
 	if err != nil {
 		return "", err
-	}
-	for _, f := range files {
-		if strings.HasPrefix(f, "tests/") {
-			continue
-		}
-		fh := sha256.New()
-		if _, err := pkg.Copy(f, fh); err != nil {
-			return "", err
-		}
-		fmt.Fprintf(h, "file %q %x\n", f, fh.Sum(nil))
 	}
 	v, err := canon.JSON(vals)
 	if err != nil {
@@ -43,4 +38,23 @@ func inputDigest(pkg *pkgsrc.Package, vals map[string]any, rel eval.Release, pro
 		fmt.Fprintf(h, "api %q\n", a)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hashFiles hashes a package's files, except tests/.
+func hashFiles(h io.Writer, pkg *pkgsrc.Package) error {
+	files, err := pkg.Walk()
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f, "tests/") {
+			continue
+		}
+		fh := sha256.New()
+		if _, err := pkg.Copy(f, fh); err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "file %q %x\n", f, fh.Sum(nil))
+	}
+	return nil
 }

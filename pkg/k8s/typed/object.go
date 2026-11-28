@@ -122,10 +122,7 @@ var objectMethods = map[string]func(o *Object) *starlark.Builtin{
 			if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &patch); err != nil {
 				return nil, err
 			}
-			if o.frozen {
-				return nil, fmt.Errorf("%s: cannot merge into frozen object", o.typeName)
-			}
-			if err := o.conv.mergeInto(o, patch, o.typeName); err != nil {
+			if err := o.Merge(patch); err != nil {
 				return nil, err
 			}
 			return starlark.None, nil
@@ -268,3 +265,19 @@ func deepCopyValue(v starlark.Value) starlark.Value {
 		return v
 	}
 }
+
+// Merge recursively merges a dict into the object, with the same checks as
+// assignment.
+func (o *Object) Merge(patch starlark.Value) error {
+	if o.frozen {
+		return fmt.Errorf("%s: cannot merge into frozen object", o.typeName)
+	}
+	return o.conv.mergeInto(o, patch, o.typeName)
+}
+
+// DeepCopy returns a deep, unfrozen copy of a typed object, list or dict.
+// Other values are returned as is.
+func DeepCopy(v starlark.Value) starlark.Value { return deepCopyValue(v) }
+
+// SetPos records where a top-level object was built.
+func (o *Object) SetPos(p syntax.Position) { o.Pos = p }

@@ -31,21 +31,7 @@ var (
 	versionRe  = regexp.MustCompile(`^v[0-9]+((alpha|beta)[0-9]+)?$`)
 )
 
-// Definitions that map to scalar or special field kinds instead of objects.
-var special = map[string]*types.Field{
-	"io.k8s.apimachinery.pkg.api.resource.Quantity":                                         {Kind: types.KindQuantity},
-	"io.k8s.apimachinery.pkg.util.intstr.IntOrString":                                       {Kind: types.KindIntOrString},
-	"io.k8s.apimachinery.pkg.apis.meta.v1.Time":                                             {Kind: types.KindString, Format: "date-time"},
-	"io.k8s.apimachinery.pkg.apis.meta.v1.MicroTime":                                        {Kind: types.KindString, Format: "date-time"},
-	"io.k8s.apimachinery.pkg.runtime.RawExtension":                                          {Kind: types.KindAny},
-	"io.k8s.apimachinery.pkg.apis.meta.v1.FieldsV1":                                         {Kind: types.KindAny},
-	"io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSON":                         {Kind: types.KindAny},
-	"io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSONSchemaPropsOrArray":       {Kind: types.KindAny},
-	"io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSONSchemaPropsOrBool":        {Kind: types.KindAny},
-	"io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSONSchemaPropsOrStringArray": {Kind: types.KindAny},
-}
-
-type schema map[string]any
+type schema = map[string]any
 
 type spec struct {
 	Paths      map[string]map[string]json.RawMessage `json:"paths"`
@@ -116,14 +102,14 @@ func main() {
 	}
 	exported := map[string]string{}
 	for _, name := range sortedKeys(defs) {
-		if special[name] != nil {
+		if types.IsSpecialDef(name) {
 			continue
 		}
 		s := defs[name]
 		if typ, _ := s["type"].(string); typ != "" && typ != "object" {
 			continue // scalar alias; inlined at use sites
 		}
-		td := objectDef(s, defs)
+		td := types.ObjectFromOpenAPI(s, defs)
 		td.Name, td.Module = moduleOf(name)
 		if td.Module != "" {
 			key := td.Module + "." + td.Name
@@ -162,101 +148,6 @@ func moduleOf(def string) (name, module string) {
 		module = parts[len(parts)-3] + "/" + parts[len(parts)-2]
 	}
 	return name, module
-}
-
-func objectDef(s schema, defs map[string]schema) *types.TypeDef {
-	td := &types.TypeDef{}
-	if b, _ := s["x-kubernetes-preserve-unknown-fields"].(bool); b {
-		td.Open = true
-	}
-	props, _ := s["properties"].(map[string]any)
-	if len(props) > 0 {
-		td.Fields = map[string]*types.Field{}
-		for k, v := range props {
-			td.Fields[k] = fieldOf(v.(map[string]any), defs)
-		}
-	}
-	if req, ok := s["required"].([]any); ok {
-		for _, r := range req {
-			td.Required = append(td.Required, r.(string))
-		}
-		sort.Strings(td.Required)
-	}
-	return td
-}
-
-func refOf(s schema) string {
-	if r, ok := s["$ref"].(string); ok {
-		return strings.TrimPrefix(r, "#/components/schemas/")
-	}
-	if all, ok := s["allOf"].([]any); ok && len(all) == 1 {
-		return refOf(all[0].(map[string]any))
-	}
-	return ""
-}
-
-func fieldOf(s schema, defs map[string]schema) *types.Field {
-	if ref := refOf(s); ref != "" {
-		if sp := special[ref]; sp != nil {
-			c := *sp
-			return &c
-		}
-		target := defs[ref]
-		if typ, _ := target["type"].(string); typ != "" && typ != "object" {
-			return fieldOf(target, defs)
-		}
-		if target["properties"] == nil && target["additionalProperties"] == nil {
-			return &types.Field{Kind: types.KindAny}
-		}
-		return &types.Field{Kind: types.KindObject, Ref: ref}
-	}
-	if b, _ := s["x-kubernetes-int-or-string"].(bool); b {
-		return &types.Field{Kind: types.KindIntOrString}
-	}
-	if f, _ := s["format"].(string); f == "int-or-string" {
-		return &types.Field{Kind: types.KindIntOrString}
-	}
-	f := &types.Field{}
-	if fm, ok := s["format"].(string); ok {
-		f.Format = fm
-	}
-	if enum, ok := s["enum"].([]any); ok {
-		for _, e := range enum {
-			if str, ok := e.(string); ok {
-				f.Enum = append(f.Enum, str)
-			}
-		}
-	}
-	typ, _ := s["type"].(string)
-	switch typ {
-	case "string", "integer", "number", "boolean":
-		f.Kind = typ
-	case "array":
-		f.Kind = types.KindArray
-		if items, ok := s["items"].(map[string]any); ok {
-			f.Items = fieldOf(items, defs)
-		} else {
-			f.Items = &types.Field{Kind: types.KindAny}
-		}
-	case "object", "":
-		switch {
-		case s["properties"] != nil:
-			f.Kind = types.KindObject
-			f.Obj = objectDef(s, defs)
-		case s["additionalProperties"] != nil:
-			f.Kind = types.KindMap
-			if ap, ok := s["additionalProperties"].(map[string]any); ok {
-				f.Items = fieldOf(ap, defs)
-			} else {
-				f.Items = &types.Field{Kind: types.KindAny}
-			}
-		default:
-			f.Kind = types.KindAny
-		}
-	default:
-		f.Kind = types.KindAny
-	}
-	return f
 }
 
 func readSpecs(dir, tag string) (map[string][]byte, error) {

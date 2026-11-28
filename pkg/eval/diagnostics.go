@@ -20,7 +20,11 @@ func (e *Evaluator) source(file string) ([]byte, bool) {
 		src, ok := stdlib.Source(strings.TrimSuffix(strings.TrimPrefix(file, "@std//"), ".star"))
 		return []byte(src), ok
 	}
-	b, err := e.opts.Package.ReadFile(file)
+	s, rel := e.ScopeOf(file)
+	if s == nil {
+		return nil, false
+	}
+	b, err := s.Package().ReadFile(rel)
 	return b, err == nil
 }
 
@@ -48,8 +52,14 @@ func (e *Evaluator) sourceLine(file string, line int) string {
 	return strings.TrimRight(lines[line-1], "\r")
 }
 
-func locOf(p syntax.Position) diag.Location {
-	return diag.Location{File: p.Filename(), Line: int(p.Line), Col: int(p.Col)}
+// Loc converts a Starlark position into a location. Files of dependencies
+// are shown package-relative, with the package's name@version.
+func (e *Evaluator) Loc(p syntax.Position) diag.Location {
+	loc := diag.Location{File: p.Filename(), Line: int(p.Line), Col: int(p.Col)}
+	if s, rel := e.ScopeOf(loc.File); s != nil && !s.IsRoot() {
+		loc.Package, loc.File = s.Label, rel
+	}
+	return loc
 }
 
 // Locate returns a location with its source excerpt for a Starlark
@@ -59,20 +69,27 @@ func (e *Evaluator) Locate(p syntax.Position, msg string) (diag.Location, string
 	if !p.IsValid() {
 		return diag.Location{}, ""
 	}
-	loc := locOf(p)
+	loc, file := e.Loc(p), p.Filename()
 	if name := offendingName(msg); name != "" {
 		if fp, span, ok := e.findArg(p, name); ok {
-			loc = locOf(fp)
+			loc, file = e.Loc(fp), fp.Filename()
 			loc.Span = span
 		}
 	}
-	return loc, e.sourceLine(loc.File, loc.Line)
+	return loc, e.sourceLine(file, loc.Line)
 }
 
 // Diagnose converts an evaluation error into a diagnostic. The location is
 // the innermost frame in package (or @std) code; when that frame is a call,
 // the location narrows to the offending keyword argument or dict key.
-func (e *Evaluator) Diagnose(stage string, err error) *diag.Diagnostic {
+//
+// The result is a *diag.Diagnostic, or a diag.List when a builtin failed
+// with several diagnostics.
+func (e *Evaluator) Diagnose(stage string, err error) error {
+	return e.diagnose(stage, err)
+}
+
+func (e *Evaluator) diagnose(stage string, err error) error {
 	var chain []*starlark.EvalError
 	for cur := err; cur != nil; {
 		var ee *starlark.EvalError
@@ -83,6 +100,10 @@ func (e *Evaluator) Diagnose(stage string, err error) *diag.Diagnostic {
 		cur = ee.Unwrap()
 	}
 	if len(chain) == 0 {
+		var l diag.List
+		if errors.As(err, &l) {
+			return l
+		}
 		var d *diag.Diagnostic
 		if errors.As(err, &d) {
 			return d
@@ -90,6 +111,37 @@ func (e *Evaluator) Diagnose(stage string, err error) *diag.Diagnostic {
 		return diag.New(stage, err.Error())
 	}
 	inner := chain[len(chain)-1]
+	// A builtin that failed with diagnostics (e.g. a dependency's values
+	// errors from ctx.deps.x.render()) keeps them; the stack shows where
+	// the builtin was called.
+	if cause := inner.Unwrap(); cause != nil {
+		var l diag.List
+		var one *diag.Diagnostic
+		switch {
+		case errors.As(cause, &l):
+		case errors.As(cause, &one):
+			l = diag.List{one}
+		}
+		if len(l) > 0 {
+			var frames []diag.Frame
+			for i := len(inner.CallStack) - 1; i >= 0; i-- {
+				if fr := inner.CallStack[i]; !isBuiltinFrame(fr) {
+					frames = append(frames, diag.Frame{Func: fr.Name, Location: e.Loc(fr.Pos)})
+				}
+			}
+			out := make(diag.List, len(l))
+			for i, d := range l {
+				c := *d
+				// Diagnostics from code on this thread already carry the
+				// outer frames.
+				if !hasFrames(d.Stack, frames) {
+					c.Stack = append(append([]diag.Frame(nil), d.Stack...), frames...)
+				}
+				out[i] = &c
+			}
+			return out
+		}
+	}
 	msg := inner.Msg
 	// Builtin failures carry the innermost builtin's name.
 	if n := len(inner.CallStack); n > 0 && isBuiltinFrame(inner.CallStack[n-1]) {
@@ -99,11 +151,16 @@ func (e *Evaluator) Diagnose(stage string, err error) *diag.Diagnostic {
 	}
 	d := diag.New(stage, msg)
 	// Frames, innermost first, across nested load() failures.
+	// Loads run nested on the same thread, so an inner stack already
+	// contains the outer frames: skip frames seen before.
 	var frames []starlark.CallFrame
+	seen := map[string]bool{}
 	for c := len(chain) - 1; c >= 0; c-- {
 		stack := chain[c].CallStack
 		for i := len(stack) - 1; i >= 0; i-- {
-			if !isBuiltinFrame(stack[i]) {
+			key := stack[i].Name + "@" + stack[i].Pos.String()
+			if !isBuiltinFrame(stack[i]) && !seen[key] {
+				seen[key] = true
 				frames = append(frames, stack[i])
 			}
 		}
@@ -123,7 +180,7 @@ func (e *Evaluator) Diagnose(stage string, err error) *diag.Diagnostic {
 	if len(frames) > 0 {
 		d.Location, d.Excerpt = e.Locate(frames[0].Pos, d.Message)
 		for _, fr := range frames[1:] {
-			d.Stack = append(d.Stack, diag.Frame{Func: fr.Name, Location: locOf(fr.Pos)})
+			d.Stack = append(d.Stack, diag.Frame{Func: fr.Name, Location: e.Loc(fr.Pos)})
 		}
 	}
 	switch {
@@ -212,4 +269,21 @@ func (e *Evaluator) findArg(pos syntax.Position, name string) (syntax.Position, 
 		return true
 	})
 	return found, span, span > 0
+}
+
+// hasFrames reports whether stack ends with frames.
+func hasFrames(stack, frames []diag.Frame) bool {
+	if len(frames) == 0 {
+		return true
+	}
+	if len(stack) < len(frames) {
+		return false
+	}
+	tail := stack[len(stack)-len(frames):]
+	for i := range frames {
+		if tail[i] != frames[i] {
+			return false
+		}
+	}
+	return true
 }

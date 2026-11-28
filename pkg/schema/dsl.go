@@ -37,9 +37,18 @@ func FromStarlark(v starlark.Value) (*Schema, error) {
 // ErrorStruct is the constructor tag for s.error() results.
 var errorCtor = starlark.String("schema_error")
 
+// Hooks give the DSL access to the package being evaluated. The thread
+// identifies the calling package.
+type Hooks struct {
+	// Dep returns the values schema of the dependency with the given alias.
+	Dep func(thread *starlark.Thread, alias string) (*Schema, error)
+	// CRD returns a CRD kind visible to the calling package.
+	CRD func(thread *starlark.Thread, groupVersion, kind string) (*types.TypeDef, error)
+}
+
 // Module returns the @std//schema module, which exports `s`.
-func Module(b *types.Bundle) starlark.StringDict {
-	d := &dsl{bundle: b}
+func Module(b *types.Bundle, hooks Hooks) starlark.StringDict {
+	d := &dsl{bundle: b, hooks: hooks}
 	members := starlark.StringDict{
 		"string": starlark.NewBuiltin("s.string", d.scalar(String)),
 		"int":    starlark.NewBuiltin("s.int", d.scalar(Int)),
@@ -59,7 +68,10 @@ func Module(b *types.Bundle) starlark.StringDict {
 	return starlark.StringDict{"s": &starlarkstruct.Module{Name: "s", Members: members}}
 }
 
-type dsl struct{ bundle *types.Bundle }
+type dsl struct {
+	bundle *types.Bundle
+	hooks  Hooks
+}
 
 type builtinFn = func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)
 
@@ -401,12 +413,58 @@ func (d *dsl) k8s(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 	return &Value{s}, nil
 }
 
-func (d *dsl) dep(_ *starlark.Thread, b *starlark.Builtin, _ starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
-	return nil, fmt.Errorf("%s: package dependencies are not supported yet (planned for M1)", b.Name())
+// dep embeds a dependency's values schema (docs/05 "Exposing dependency
+// values"). Its default holds the parent's overrides of the dependency's
+// own defaults: dependency defaults < s.dep default < user values.
+func (d *dsl) dep(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	fn := b.Name()
+	var alias string
+	if err := starlark.UnpackPositionalArgs(fn, args, nil, 1, &alias); err != nil {
+		return nil, err
+	}
+	if d.hooks.Dep == nil {
+		return nil, fmt.Errorf("%s: dependency schemas are not available here", fn)
+	}
+	depSchema, err := d.hooks.Dep(thread, alias)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", fn, err)
+	}
+	s := *depSchema
+	s.Default, s.HasDefault, s.DefaultOrder, s.Optional = nil, false, nil, false
+	s.DepAlias = alias
+	_, dflt, err := common(&s, fn, kwargs, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := setDefault(&s, fn, dflt); err != nil {
+		return nil, err
+	}
+	return &Value{&s}, nil
 }
 
-func (d *dsl) crd(_ *starlark.Thread, b *starlark.Builtin, _ starlark.Tuple, _ []starlark.Tuple) (starlark.Value, error) {
-	return nil, fmt.Errorf("%s: CRD types are not supported yet (planned for M1, with @crd)", b.Name())
+// crd embeds the schema of a CRD kind from @crd (docs/05).
+func (d *dsl) crd(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	fn := b.Name()
+	var gv, name string
+	if err := starlark.UnpackPositionalArgs(fn, args, nil, 2, &gv, &name); err != nil {
+		return nil, err
+	}
+	if d.hooks.CRD == nil {
+		return nil, fmt.Errorf("%s: CRD types are not available here", fn)
+	}
+	td, err := d.hooks.CRD(thread, gv, name)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", fn, err)
+	}
+	s := &Schema{Kind: K8s, K8sType: gv + "." + name, K8sField: &types.Field{Kind: types.KindObject, Obj: td}, k8sBundle: d.bundle}
+	_, dflt, err := common(s, fn, kwargs, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := setDefault(s, fn, dflt); err != nil {
+		return nil, err
+	}
+	return &Value{s}, nil
 }
 
 func schemaError(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

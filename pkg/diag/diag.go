@@ -21,25 +21,32 @@ const (
 // Location points into a source file. Line and Col are 1-based; Span is the
 // number of columns to underline (0 means a single caret).
 type Location struct {
-	File string `json:"file"`
-	Line int    `json:"line,omitempty"`
-	Col  int    `json:"col,omitempty"`
-	Span int    `json:"span,omitempty"`
+	// Package is "name@version" for files of a dependency; empty for the
+	// package being rendered.
+	Package string `json:"package,omitempty"`
+	File    string `json:"file"`
+	Line    int    `json:"line,omitempty"`
+	Col     int    `json:"col,omitempty"`
+	Span    int    `json:"span,omitempty"`
 }
 
 // IsZero reports whether the location is unset.
 func (l Location) IsZero() bool { return l.File == "" }
 
 func (l Location) String() string {
+	pkg := ""
+	if l.Package != "" {
+		pkg = l.Package + " "
+	}
 	switch {
 	case l.File == "":
 		return ""
 	case l.Line == 0:
-		return l.File
+		return pkg + l.File
 	case l.Col == 0:
-		return fmt.Sprintf("%s:%d", l.File, l.Line)
+		return fmt.Sprintf("%s%s:%d", pkg, l.File, l.Line)
 	}
-	return fmt.Sprintf("%s:%d:%d", l.File, l.Line, l.Col)
+	return fmt.Sprintf("%s%s:%d:%d", pkg, l.File, l.Line, l.Col)
 }
 
 // Frame is one outer call site ("called from ...").

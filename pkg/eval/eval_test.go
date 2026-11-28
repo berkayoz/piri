@@ -13,12 +13,12 @@ import (
 	"piri.dev/piri/pkg/pkgsrc"
 )
 
-const manifest = "apiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: t\n  version: 1.0.0\n"
+const testManifestYAML = "apiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: t\n  version: 1.0.0\n"
 
 func newEval(t *testing.T, files map[string]string) (*Evaluator, string) {
 	t.Helper()
 	dir := t.TempDir()
-	files["piri.yaml"] = manifest
+	files["piri.yaml"] = testManifestYAML
 	for name, content := range files {
 		p := filepath.Join(dir, name)
 		os.MkdirAll(filepath.Dir(p), 0o755)
@@ -35,7 +35,10 @@ func newEval(t *testing.T, files map[string]string) (*Evaluator, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := New(Options{Package: pkg, Profile: prof, MaxSteps: 100000})
+	e, err := New(Options{Package: pkg, Profile: prof, MaxSteps: 100000})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return e, dir
 }
 
@@ -96,11 +99,11 @@ func TestLoadResolution(t *testing.T) {
 		"escape.star":  "escapes the package root",
 		"noext.star":   "must end in .star",
 		"dep.star":     "unknown repository @redis",
-		"crd.star":     "CRD types are not supported yet",
+		"crd.star":     "no CRD in spec.crds.install or spec.crds.typesOnly",
 		"k8sbad.star":  `unknown module @k8s//apps/v2 for Kubernetes 1.34.0`,
 		"stdbad.star":  `unknown standard library module @std//lables`,
-		"cycle_a.star": "load cycle: //cycle_a.star -> //cycle_b.star -> //cycle_a.star",
-		"schema.star":  "schema files may only load @std//schema and @k8s modules",
+		"cycle_a.star": "load cycle: cycle_a.star -> cycle_b.star -> cycle_a.star",
+		"schema.star":  "schema files may only load @std//schema, @k8s, @crd",
 	} {
 		if got := loadErr(t, e, file); !strings.Contains(got, want) {
 			t.Errorf("%s: got %q, want %q", file, got, want)

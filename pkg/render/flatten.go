@@ -12,12 +12,12 @@ import (
 )
 
 // flatten turns main()'s return value into phases (docs/04 "Entrypoint contract").
-func flatten(v starlark.Value, dictPos func(*starlark.Dict) (syntax.Position, bool)) ([]*Phase, error) {
+func flatten(v starlark.Value, source sourceFunc, dictPos func(*starlark.Dict) (syntax.Position, bool)) ([]*Phase, error) {
 	list, ok := v.(starlark.Indexable)
 	if _, isStr := v.(starlark.String); !ok || isStr {
 		return nil, fmt.Errorf("main(ctx) must return a list, got %s", v.Type())
 	}
-	f := &flattener{phases: map[string]*Phase{}, dictPosFn: dictPos}
+	f := &flattener{phases: map[string]*Phase{}, dictPosFn: dictPos, source: source}
 	mainPhase := f.phase(eval.DefaultPhase(eval.PhaseMain, eval.OrderMain))
 	for i := 0; i < list.Len(); i++ {
 		if err := f.add(list.Index(i), mainPhase, fmt.Sprintf("main(ctx)[%d]", i), true); err != nil {
@@ -49,10 +49,15 @@ func flatten(v starlark.Value, dictPos func(*starlark.Dict) (syntax.Position, bo
 	return out, nil
 }
 
+// sourceFunc maps the position an object was built at to its package
+// label and "file:line:col".
+type sourceFunc func(syntax.Position) (pkg, src string)
+
 type flattener struct {
 	phases    map[string]*Phase
 	order     []string
 	dictPosFn func(*starlark.Dict) (syntax.Position, bool)
+	source    sourceFunc
 }
 
 func (f *flattener) dictPos(d *starlark.Dict) syntax.Position {
@@ -93,6 +98,28 @@ func (f *flattener) add(v starlark.Value, into *Phase, path string, topLevel boo
 			}
 		}
 		return nil
+	case *DepResult:
+		// A dependency's result merges into the parent's phases by name.
+		for _, dp := range x.phases {
+			ph, ok := f.phases[dp.Name]
+			if ok {
+				if !samePhase(ph, dp) {
+					return fmt.Errorf("%s: phase %q of %s has different options than the parent's phase of the same name", path, dp.Name, x.label)
+				}
+			} else {
+				c := *dp
+				c.Objects = nil
+				ph = &c
+				f.phases[dp.Name] = ph
+				f.order = append(f.order, dp.Name)
+			}
+			for _, o := range dp.Objects {
+				c := o.clone()
+				c.Phase = ph.Name
+				ph.Objects = append(ph.Objects, c)
+			}
+		}
+		return nil
 	case *typed.Object:
 		if x.Def().GVK == nil {
 			return fmt.Errorf("%s: %s is not a top-level Kubernetes kind and cannot be rendered on its own", path, x.TypeName())
@@ -125,12 +152,19 @@ func (f *flattener) object(v starlark.Value, into *Phase, path string, pos synta
 	if _, ok := m["kind"].(string); !ok {
 		return fmt.Errorf("%s: object has no kind", path)
 	}
-	src := ""
-	if pos.IsValid() {
+	pkg, src := "", ""
+	if f.source != nil {
+		pkg, src = f.source(pos)
+	} else if pos.IsValid() {
 		src = pos.String()
 	}
-	into.Objects = append(into.Objects, &Object{Data: m, Phase: into.Name, Source: src, Pos: pos, Typed: isTyped})
+	into.Objects = append(into.Objects, &Object{Data: m, Phase: into.Name, Package: pkg, Source: src, Pos: pos, Typed: isTyped})
 	return nil
+}
+
+func samePhase(a, b *Phase) bool {
+	return a.Order == b.Order && reflect.DeepEqual(a.When, b.When) && a.Wait == b.Wait &&
+		a.Timeout == b.Timeout && a.Cleanup == b.Cleanup && a.OnFailure == b.OnFailure
 }
 
 func sameOptions(p *Phase, x *eval.Phase) bool {

@@ -14,14 +14,50 @@ import (
 )
 
 // Converter turns Starlark values into typed values for one type bundle.
+// CRD types (pkg/k8s/crd) use the same converter: their fields are inline
+// types, apart from metadata, which refers to the bundle's ObjectMeta.
 type Converter struct {
 	Bundle  *types.Bundle
 	modules map[string]starlark.StringDict
+	ctors   map[*types.TypeDef]*starlark.Builtin
 }
 
 // NewConverter returns a Converter for the bundle.
 func NewConverter(b *types.Bundle) *Converter {
-	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}}
+	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*starlark.Builtin{}}
+}
+
+// Constructors returns constructors for a set of types keyed by exported
+// name (an @crd module). Each type gets one constructor, shared by every
+// module that exports it.
+func (c *Converter) Constructors(defs map[string]*types.TypeDef) starlark.StringDict {
+	m := make(starlark.StringDict, len(defs))
+	for name, def := range defs {
+		ctor, ok := c.ctors[def]
+		if !ok {
+			ctor = c.constructor(name, def)
+			c.ctors[def] = ctor
+		}
+		m[name] = ctor
+	}
+	return m
+}
+
+// FromPlain builds a typed object of type def from a plain object tree
+// (e.g. a rendered object), with every field checked.
+func (c *Converter) FromPlain(def *types.TypeDef, data map[string]any) (*Object, error) {
+	v, err := FromPlain(data)
+	if err != nil {
+		return nil, err
+	}
+	o := c.newObject(def, def.Name)
+	items, _ := mappingItems(v)
+	for _, kv := range items {
+		if err := c.setField(o, string(kv[0].(starlark.String)), kv[1], def.Name); err != nil {
+			return nil, err
+		}
+	}
+	return o, nil
 }
 
 // Module returns the constructors exported by @k8s//<path>, e.g. "apps/v1".

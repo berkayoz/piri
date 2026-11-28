@@ -166,3 +166,9 @@ func Encode(w io.Writer, b *Bundle) error {
 	}
 	return zw.Close()
 }
+
+// Fingerprint returns a canonical encoding of a type, for equality checks.
+func Fingerprint(t *TypeDef) (string, error) {
+	b, err := json.Marshal(t)
+	return string(b), err
+}

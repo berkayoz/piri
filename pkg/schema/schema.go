@@ -62,7 +62,10 @@ type Schema struct {
 	Additional bool
 	// one_of
 	Alternatives []*Schema
-	// k8s
+	// DepAlias is set on the root object of a dependency's schema
+	// embedded with s.dep(alias).
+	DepAlias string
+	// k8s (s.k8s and s.crd)
 	K8sType   string // "core/v1.ResourceRequirements"
 	K8sField  *types.Field
 	k8sBundle *types.Bundle

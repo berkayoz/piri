@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/k8s/crd"
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -89,6 +90,16 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 	}
 	if m.Spec.Values.Schema == "" && !pkg.Exists("schema.star") && m.Spec.Type == "application" {
 		r.warnf("no values schema (schema.star); values are not validated")
+	}
+	if crds, err := crd.Load(pkg); err != nil {
+		r.errorf("%v", err)
+	} else {
+		for _, c := range crds {
+			for _, p := range c.MethodClashes() {
+				r.warnf("%s: field %s has the name of an object method; obj.%s is the field, use @std//objects.%s(obj) for the method",
+					c.Source(), p, p[strings.LastIndex(p, ".")+1:], p[strings.LastIndex(p, ".")+1:])
+			}
+		}
 	}
 	files, _ := pkg.Walk()
 	pkg.Close()
