@@ -11,6 +11,7 @@ import (
 
 	"piri.dev/piri/internal/version"
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/kube"
 	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/resolve"
 )
@@ -32,7 +33,11 @@ type globals struct {
 	registryConfig string
 	plainHTTP      []string
 
-	res *resolve.Resolver
+	kubeconfig  string
+	kubeContext string
+
+	res  *resolve.Resolver
+	kube *kube.Client
 }
 
 // resolver is the process-wide package resolver: one cache, one set of
@@ -85,10 +90,14 @@ func ExecuteIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	pf.StringVar(&g.cacheDir, "cache-dir", "", "package cache directory (default $XDG_CACHE_HOME/piri)")
 	pf.StringVar(&g.registryConfig, "registry-config", "", "registry credentials file (default: Docker config and credential helpers)")
 	pf.StringSliceVar(&g.plainHTTP, "plain-http", nil, "registries (host[:port]) to reach over plain HTTP, for local test registries")
+	pf.StringVar(&g.kubeconfig, "kubeconfig", "", "kubeconfig file (default: $KUBECONFIG or ~/.kube/config)")
+	pf.StringVar(&g.kubeContext, "context", "", "kubeconfig context")
 	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g),
 		newPackageCmd(g), newPushCmd(g), newPullCmd(g), newShowCmd(g), newDepsCmd(g), newLoginCmd(g), newLogoutCmd(g),
 		newVersionCmd(g))
 	root.AddCommand(newSchemaCmd(g))
+	root.AddCommand(newApplyCmd(g), newDiffCmd(g), newRollbackCmd(g), newUninstallCmd(g), newListCmd(g), newStatusCmd(g),
+		newHistoryCmd(g), newGetCmd(g), newUnlockCmd(g), newKubeProfileCmd(g))
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(stderr, err)

@@ -1,0 +1,12 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: e2e-app
+  version: 1.0.0
+  description: Package exercised by the piri apply end-to-end suite.
+  license: Apache-2.0
+spec:
+  type: application
+  appVersion: "1.0.0"
+  kube:
+    versions: ">=1.34.0 <1.38.0"

@@ -1,0 +1,13 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: e2e-crds
+  version: 1.0.0
+  description: A CRD and an object of it, applied in one operation.
+  license: Apache-2.0
+spec:
+  type: application
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+  crds:
+    install: [crds/*.yaml]
