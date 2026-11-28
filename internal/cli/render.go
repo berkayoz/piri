@@ -63,7 +63,7 @@ func (f *renderFlags) registerCommon(fs *pflag.FlagSet) {
 	fs.Uint64Var(&f.maxSteps, "max-steps", 0, "Starlark execution step budget (default 50000000, at most 10x that)")
 	fs.IntVar(&f.maxObjects, "max-objects", render.DefaultMaxObjects, "maximum number of rendered objects")
 	fs.IntVar(&f.maxOutputMiB, "max-output", render.DefaultMaxOutput>>20, "maximum serialized output size in MiB")
-	fs.StringVar(&f.policyFile, "policy", "", "policy file (kind: Policy) setting rule levels, e.g. PIRI007: warn")
+	fs.StringVar(&f.policyFile, "policy", "", "policy file (kind: Policy): rule levels (e.g. PIRI007: warn) and Starlark policies")
 }
 
 func (f *renderFlags) request(g *globals, dir string) (render.Request, error) {

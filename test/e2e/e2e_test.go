@@ -367,7 +367,9 @@ func TestWebhookDown(t *testing.T) {
 	// Down for ConfigMap updates: the server dry-run fails, nothing is recorded.
 	wh := "e2e-down-" + ns
 	kubectlIn(t, webhook(wh, ns, "configmaps", "UPDATE"), "apply", "-f", "-")
-	t.Cleanup(func() { exec.Command("kubectl", "delete", "validatingwebhookconfiguration", wh, "--ignore-not-found").Run() })
+	t.Cleanup(func() {
+		exec.Command("kubectl", "delete", "validatingwebhookconfiguration", wh, "--ignore-not-found").Run()
+	})
 	time.Sleep(2 * time.Second)
 	fails(t, 1, "server dry-run", "apply", "app", pkg, "-n", ns, "--yes", "--set", "message=two")
 	wantHistory(t, ns, "app", "1:deployed:install")
@@ -440,17 +442,16 @@ func TestAdoptAndConflicts(t *testing.T) {
 	if got := kubectl(t, "-n", ns, "get", "deploy", "app-e2e-app", "-o", "jsonpath={.spec.replicas}"); got != "3" {
 		t.Fatalf("replicas = %q", got)
 	}
-	// Objects of another release aren't pruned or adopted silently.
+	// piri.dev/prune: "false" keeps an object that is no longer rendered.
 	ok(t, "apply", "app", pkg, "-n", ns, "--yes", "--set", "replicas=3", "--set", "keepExtra=true")
 	ok(t, "apply", "app", pkg, "-n", ns, "--yes", "--set", "replicas=3", "--set", "extra=false")
 	if !exists(ns, "configmap", "app-e2e-app-extra") {
 		t.Fatal("piri.dev/prune: false object was pruned")
 	}
+	// A kept object leaves the inventory, so uninstall leaves it alone too.
 	ok(t, "uninstall", "app", "-n", ns)
 	if !exists(ns, "configmap", "app-e2e-app-extra") {
-		// It left the inventory with the prune that kept it; uninstall
-		// doesn't know it anymore.
-		t.Log("kept object removed by uninstall")
+		t.Fatal("uninstall deleted an object pruning had kept")
 	}
 }
 

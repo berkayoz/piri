@@ -30,13 +30,15 @@ and rendering is hermetic and byte-for-byte deterministic.
 
 ## Status
 
-**M0 (render core)**, **M1 (testing and local dependencies)** and **M2
-(distribution)** are implemented. See [CHANGELOG.md](CHANGELOG.md) for what was
+**M0 (render core)**, **M1 (testing and local dependencies)**, **M2
+(distribution)** and **M3 (releases and apply)** are implemented. See [CHANGELOG.md](CHANGELOG.md) for what was
 built and how it differs from the design, and
 [docs/12-roadmap.md](docs/12-roadmap.md) for the plan. piri renders, tests,
 packages and publishes packages (signed with cosign), with `path:` and OCI dependencies,
-CRD types and built-in policy rules, for use with `kubectl apply`, Flux or
-Argo CD. It does not talk to clusters yet: apply and releases are M3.
+CRD types, policy rules and release transforms. Rendered output works with
+`kubectl apply`, Flux or Argo CD, and `piri apply` installs, upgrades, rolls
+back and uninstalls releases itself, with phases, waits, pruning, generated
+secrets and a revision history in the cluster. The Helm bridge is M4.
 
 ## Usage
 
@@ -63,6 +65,19 @@ bin/piri lint myapp --against oci://ghcr.io/acme/myapp:1.3.0   # breaking schema
 bin/piri show values oci://ghcr.io/acme/myapp:1.4.0      # commented values.yaml, no code run
 bin/piri render oci://ghcr.io/acme/myapp --version ^1.4 -f prod.yaml
 bin/piri deps list myapp -o refs  # pinned references of every OCI dependency
+```
+
+Releases (cluster):
+
+```sh
+bin/piri diff myapp ./myapp -f prod.yaml -n web        # server-side dry-run plan
+bin/piri apply myapp ./myapp -f prod.yaml -n web --create-namespace
+bin/piri apply -f release.yaml                         # kind: Release file in Git
+bin/piri status myapp -n web --drift
+bin/piri history myapp -n web
+bin/piri rollback myapp 3 -n web
+bin/piri uninstall myapp -n web
+hack/e2e-kind.sh                                       # apply suite on kind, Kubernetes 1.34-1.37
 ```
 
 piri doesn't sign or verify; like OCI Helm charts, packages are signed and
