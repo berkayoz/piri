@@ -28,6 +28,9 @@ const (
 	ContentMediaType = "application/vnd.piri.package.content.v1.tar+gzip"
 	SchemaMediaType  = "application/vnd.piri.package.schema.v1+json"
 	ReadmeMediaType  = "text/markdown"
+
+	// HelmConfigMediaType is the config media type of Helm charts.
+	HelmConfigMediaType = "application/vnd.cncf.helm.config.v1+json"
 	SchemaFileName   = "values.schema.json"
 	// AnnotationSchemaKubeVersion on the schema layer names the Kubernetes
 	// version whose types the exported schema embeds.
@@ -257,6 +260,9 @@ func checkPackageManifest(ref Ref, om *ocispec.Manifest) error {
 		return fmt.Errorf("%s is not a piri package (manifest media type %s)", ref, om.MediaType)
 	}
 	if om.Config.MediaType != ConfigMediaType {
+		if om.Config.MediaType == HelmConfigMediaType {
+			return fmt.Errorf("%s is a Helm chart, not a piri package; use it as a helm: dependency", ref)
+		}
 		return fmt.Errorf("%s is not a piri package (config media type %s)", ref, om.Config.MediaType)
 	}
 	if om.Config.Size > maxConfigSize {

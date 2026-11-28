@@ -1,0 +1,12 @@
+replicas: 1
+image: nginx:1.27
+labels:
+  tier: web
+  team: core
+sub:
+  enabled: true
+random:
+  annotation: false
+revision: false
+lookup: false
+monitoring: false

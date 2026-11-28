@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "demo.fullname" . }}
+  labels:
+    {{- toYaml .Values.labels | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- if or .Values.random.annotation .Values.revision }}
+  annotations:
+    {{- if .Values.random.annotation }}
+    nonce: {{ randAlphaNum 8 | quote }}
+    {{- end }}
+    {{- if .Values.revision }}
+    revision: {{ .Release.Revision | quote }}
+    {{- end }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: {app: demo}
+  template:
+    metadata:
+      labels: {app: demo}
+    spec:
+      containers:
+        - name: web
+          image: {{ .Values.image }}
+          ports:
+            - containerPort: 80

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-sub
+data:
+  message: {{ .Values.message | quote }}
+  {{- if .Values.global }}
+  global: {{ .Values.global.color | default "none" | quote }}
+  {{- end }}

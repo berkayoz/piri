@@ -446,3 +446,33 @@ func (s *Store) Push(ctx context.Context, r Ref, a *Artifact, force bool) (pinne
 	}
 	return r.WithDigest(md.Digest.String()), false, nil
 }
+
+// Manifest fetches a pinned OCI image manifest (through the cache)
+// without checking what kind of artifact it describes.
+func (s *Store) Manifest(ctx context.Context, r Ref) (*ocispec.Manifest, []byte, error) {
+	if r.Digest == "" {
+		return nil, nil, fmt.Errorf("%s: internal error: reference is not pinned", r)
+	}
+	md := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: digest.Digest(r.Digest), Size: -1}
+	raw, err := s.blobManifest(ctx, r, md)
+	if err != nil {
+		return nil, nil, err
+	}
+	var om ocispec.Manifest
+	if err := json.Unmarshal(raw, &om); err != nil {
+		return nil, nil, fmt.Errorf("%s: bad OCI manifest: %v", r, err)
+	}
+	if om.MediaType != "" && om.MediaType != ocispec.MediaTypeImageManifest {
+		return nil, nil, fmt.Errorf("%s: unsupported manifest media type %s", r, om.MediaType)
+	}
+	return &om, raw, nil
+}
+
+// Blob fetches a blob of a repository through the cache, verified against
+// its digest.
+func (s *Store) Blob(ctx context.Context, r Ref, d ocispec.Descriptor) ([]byte, error) {
+	return s.blob(ctx, r, d, false)
+}
+
+// IsHelmChart reports whether a manifest describes a Helm chart.
+func IsHelmChart(om *ocispec.Manifest) bool { return om.Config.MediaType == HelmConfigMediaType }

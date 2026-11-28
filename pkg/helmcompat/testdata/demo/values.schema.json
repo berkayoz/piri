@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "replicas": {"type": "integer", "minimum": 0},
+    "image": {"type": "string"},
+    "extra": {"$ref": "https://example.com/schemas/extra.json"}
+  }
+}

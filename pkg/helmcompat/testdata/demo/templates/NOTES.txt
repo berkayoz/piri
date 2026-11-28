@@ -1,0 +1,1 @@
+demo {{ .Chart.Version }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }} on Kubernetes {{ .Capabilities.KubeVersion.Version }}.
