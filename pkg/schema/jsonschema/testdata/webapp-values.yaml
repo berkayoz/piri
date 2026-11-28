@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://example.com/webapp.json
+
+# Extra environment variables for the web container.
+env: {}
+
+image:
+  # One of: "Always", "IfNotPresent", "Never"
+  pullPolicy: IfNotPresent
+  repository: ghcr.io/example/webapp
+  # Image tag. Empty means the package appVersion.
+  tag: ""
+
+ingress:
+  # (optional)
+  # className: ""
+  enabled: false
+  # (optional)
+  # host: ""
+  tls: true
+
+migrations:
+  command:
+    - webapp
+    - migrate
+  # Run database migrations before each install/upgrade.
+  enabled: true
+
+podAnnotations: {}
+
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+  # Redis maxmemory setting.
+  maxMemory: 200mb
+  storage: 1Gi
+  # (optional)
+  # storageClassName: ""
+
+# Number of web pods.
+replicas: 2
+
+resources:
+  limits:
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi

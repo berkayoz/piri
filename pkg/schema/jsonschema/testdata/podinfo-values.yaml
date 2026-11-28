@@ -1,0 +1,304 @@
+# yaml-language-server: $schema=https://example.com/podinfo.json
+
+# (optional)
+# affinity: {}
+
+# Backend URL for `/echo` calls (`PODINFO_BACKEND_URL`).
+# (optional)
+# backend: ""
+
+# Backend URLs (`--backend-url`, repeated).
+backends: []
+
+# External Redis address, `tcp://<host>:<port>` (`--cache-server`). Can't be combined with `redis.enabled`.
+# (optional)
+# cache: ""
+
+# cert-manager Certificate for the TLS secret. Rendered only when the cluster serves `cert-manager.io/v1/Certificate`.
+certificate:
+  create: false
+  dnsNames:
+    - podinfo
+  issuerRef:
+    # Issuer API group. Unset means `cert-manager.io`.
+    # (optional)
+    # group: ""
+    # One of: "Issuer", "ClusterIssuer"
+    kind: ClusterIssuer
+    name: self-signed
+
+config:
+  # Config file name (`--config`).
+  name: ""
+  # Config file directory (`--config-path`).
+  path: ""
+
+# Extra podinfo command-line arguments.
+extraArgs: []
+
+# Extra environment variables.
+extraEnvs: []
+
+# Fault injection, for testing.
+faults:
+  # Random response delays (`--random-delay`).
+  delay: false
+  # Random 5xx responses (`--random-error`).
+  error: false
+  # Fail the liveness probe (`--unhealthy`).
+  unhealthy: false
+  # Fail the readiness probe (`--unready`).
+  unready: false
+
+h2c:
+  # Serve HTTP/2 without TLS (`--h2c`).
+  enabled: false
+
+# Address to bind to (`--host`). Unset means all interfaces.
+# (optional)
+# host: ""
+
+# HorizontalPodAutoscaler (autoscaling/v2). Needs metrics-server.
+hpa:
+  # Target average CPU utilization per pod, in percent.
+  # (optional)
+  # cpu: 0
+  enabled: false
+  maxReplicas: 10
+  # Target average memory per pod, e.g. `200Mi`.
+  # (optional)
+  # memory: ""
+  # Target average `http_requests` per second per pod (needs a custom metrics adapter).
+  # (optional)
+  # requests: ""
+
+image:
+  # One of: "Always", "IfNotPresent", "Never"
+  pullPolicy: IfNotPresent
+  # Pod `imagePullSecrets`.
+  pullSecrets: []
+  repository: ghcr.io/stefanprodan/podinfo
+  # Image tag. Empty means the package appVersion.
+  tag: ""
+
+ingress:
+  additionalLabels: {}
+  annotations: {}
+  # IngressClass name. Unset means the cluster default.
+  # (optional)
+  # className: ""
+  enabled: false
+  hosts:
+    - host: podinfo.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+
+# podinfo `--level`.
+# One of: "debug", "info", "warn", "error", "fatal", "panic"
+logLevel: info
+
+nodeSelector: {}
+
+podAnnotations: {}
+
+# PodDisruptionBudget, created when one of the fields is set and `replicaCount` (or the HPA minimum) is above 1.
+podDisruptionBudget:
+  # (optional)
+  # maxUnavailable: null
+  # (optional)
+  # minAvailable: null
+
+# Pod security context.
+# (optional)
+# podSecurityContext: {}
+
+# HTTP path prefix (`--prefix`).
+prefix: /
+
+# (optional)
+# priorityClassName: ""
+
+probes:
+  # Liveness probe (`/healthz`).
+  liveness:
+    failureThreshold: 3
+    initialDelaySeconds: 1
+    periodSeconds: 10
+    # Must be 1 for liveness and startup probes.
+    successThreshold: 1
+    timeoutSeconds: 5
+  # Readiness probe (`/readyz`).
+  readiness:
+    failureThreshold: 3
+    initialDelaySeconds: 1
+    periodSeconds: 10
+    # Must be 1 for liveness and startup probes.
+    successThreshold: 1
+    timeoutSeconds: 5
+  # Startup probe (`/healthz`).
+  startup:
+    enable: false
+    failureThreshold: 20
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 5
+
+redis:
+  # Values for the `redis` package.
+  config:
+    # (optional)
+    # affinity: {}
+    # Extra `redis.conf` lines, appended after the generated ones.
+    extraConfig: []
+    image:
+      # One of: "Always", "IfNotPresent", "Never"
+      pullPolicy: IfNotPresent
+      # Secrets for pulling the image from a private registry.
+      pullSecrets: []
+      # Redis image repository.
+      repository: docker.io/redis
+      # Image tag. Empty means the package appVersion.
+      tag: ""
+    # Redis `maxmemory`, in Redis units (`64mb`, `1gb`). Keep it below the container memory limit.
+    maxMemory: 64mb
+    # Redis `maxmemory-policy` (what to evict when maxMemory is reached).
+    # One of: "noeviction", "allkeys-lru", "allkeys-lfu", "allkeys-random", "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl"
+    maxMemoryPolicy: allkeys-lru
+    nodeSelector: {}
+    # Extra pod annotations.
+    podAnnotations: {}
+    # Pod security context. The default runs as the image's `redis` user (999).
+    podSecurityContext:
+      fsGroup: 999
+      runAsGroup: 999
+      runAsNonRoot: true
+      runAsUser: 999
+      seccompProfile:
+        type: RuntimeDefault
+    resources:
+      limits:
+        cpu: 1000m
+        memory: 128Mi
+      requests:
+        cpu: 100m
+        memory: 32Mi
+    # Container security context.
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      readOnlyRootFilesystem: true
+    service:
+      # Service port.
+      port: 6379
+    # ServiceAccount the pod runs as. Unset means the namespace's `default` account.
+    # (optional)
+    # serviceAccountName: ""
+    tolerations: []
+  # Deploy the bundled Redis cache (the `redis` package) and point podinfo at it.
+  enabled: false
+
+# Number of pods. With `hpa.enabled`, the HPA's `minReplicas`.
+replicaCount: 1
+
+# Container resources. Values set here merge over the default.
+resources:
+  limits:
+    memory: 128Mi
+  requests:
+    cpu: 1m
+    memory: 16Mi
+
+# Container security context.
+# (optional)
+# securityContext: {}
+
+service:
+  additionalLabels: {}
+  annotations: {}
+  # Create the Service.
+  enabled: true
+  # Service port for HTTP.
+  externalPort: 9898
+  # Only used when `type` is `LoadBalancer`.
+  # One of: "Cluster", "Local"
+  # (optional)
+  # externalTrafficPolicy: Cluster
+  # gRPC port (`--grpc-port`), on the container and the Service. 0 disables it.
+  grpcPort: 9999
+  # gRPC service name (`--grpc-service-name`).
+  grpcService: podinfo
+  # Bind the HTTP port to the node. Adds `NET_BIND_SERVICE` unless `securityContext` is set.
+  # (optional)
+  # hostPort: 0
+  # Container HTTP port (`--port`).
+  httpPort: 9898
+  # Container port for Prometheus metrics (`--port-metrics`). 0 disables it.
+  metricsPort: 9797
+  # Fixed HTTP node port when `type` is `NodePort`. Unset lets Kubernetes pick one.
+  # (optional)
+  # nodePort: 0
+  # One of: "PreferClose", "PreferSameZone", "PreferSameNode"
+  # (optional)
+  # trafficDistribution: PreferClose
+  # One of: "ClusterIP", "NodePort", "LoadBalancer"
+  type: ClusterIP
+
+serviceAccount:
+  # Create a ServiceAccount and run podinfo (and Redis) as it.
+  enabled: false
+  imagePullSecrets: []
+  # ServiceAccount name. Unset means the fullname. Without `enabled`, an existing account to run as.
+  # (optional)
+  # name: ""
+
+# Prometheus Operator ServiceMonitor. Rendered only when the cluster serves `monitoring.coreos.com/v1/ServiceMonitor`.
+serviceMonitor:
+  additionalLabels: {}
+  enabled: false
+  interval: 15s
+
+# Serve the TLS port with SPIFFE mTLS (needs SPIRE and the SPIFFE CSI driver, and `tls.enabled`).
+spiffe:
+  # Client SPIFFE IDs allowed to connect. Empty allows any ID in podinfo's trust domain.
+  authorizedIDs: []
+  # Server SPIFFE IDs accepted from backends. Needs `backendMTLS`.
+  backendIDs: []
+  # Call https backends with SPIFFE mTLS.
+  backendMTLS: false
+  # CSI driver that mounts the Workload API socket.
+  csiDriver: csi.spiffe.io
+  enabled: false
+  # SPIFFE Workload API socket. Its directory is the CSI volume's mount path.
+  endpointSocket: unix:///spiffe-workload-api/spire-agent.sock
+
+tls:
+  # Where the certificate is mounted (`--cert-path`).
+  certPath: /data/cert
+  # Serve HTTPS on `tls.port` (`--secure-port`).
+  enabled: false
+  # Bind the HTTPS port to the node.
+  # (optional)
+  # hostPort: 0
+  # HTTPS port on the container and the Service.
+  port: 9899
+  # Secret with `tls.crt`/`tls.key`. Unset means `<fullname>-tls`.
+  # (optional)
+  # secretName: ""
+
+tolerations: []
+
+# Pod topology spread. Constraints without a `labelSelector` select podinfo's pods.
+topologySpreadConstraints: []
+
+ui:
+  # UI background color (`PODINFO_UI_COLOR`). Empty leaves it unset.
+  color: '#34577c'
+  # UI logo URL (`PODINFO_UI_LOGO`).
+  logo: ""
+  # UI greeting (`PODINFO_UI_MESSAGE`).
+  message: ""
