@@ -24,6 +24,10 @@ func (e *Evaluator) source(file string) ([]byte, bool) {
 	if s == nil {
 		return nil, false
 	}
+	if s.ext != nil {
+		src, ok := s.ext.files[rel]
+		return []byte(src), ok
+	}
 	b, err := s.Package().ReadFile(rel)
 	return b, err == nil
 }
@@ -56,7 +60,9 @@ func (e *Evaluator) sourceLine(file string, line int) string {
 // are shown package-relative, with the package's name@version.
 func (e *Evaluator) Loc(p syntax.Position) diag.Location {
 	loc := diag.Location{File: p.Filename(), Line: int(p.Line), Col: int(p.Col)}
-	if s, rel := e.ScopeOf(loc.File); s != nil && !s.IsRoot() {
+	if s, rel := e.ScopeOf(loc.File); s != nil && s.ext != nil {
+		loc.File = s.ext.display(rel)
+	} else if s != nil && !s.IsRoot() {
 		loc.Package, loc.File = s.Label, rel
 	}
 	return loc

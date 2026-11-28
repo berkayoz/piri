@@ -54,6 +54,9 @@ type Options struct {
 	MaxSteps uint64
 	// Debug receives print() output; nil discards it.
 	Debug io.Writer
+	// CRDs are the CRD types of an evaluator without a package (Root and
+	// Package nil), which only runs external files (AddExternal).
+	CRDs *crd.Set
 }
 
 // Evaluator evaluates a package tree on one thread, so the step budget and
@@ -103,6 +106,8 @@ type Scope struct {
 	own    *crd.Set
 	deps   map[string]*Scope
 	schema *schemaEntry
+	// ext holds the files of an external scope (AddExternal).
+	ext *external
 }
 
 type schemaEntry struct {
@@ -112,14 +117,14 @@ type schemaEntry struct {
 	loading  bool
 }
 
-// Package returns the scope's package.
+// Package returns the scope's package (nil for external scopes).
 func (s *Scope) Package() *pkgsrc.Package { return s.Node.Pkg }
 
 // Manifest returns the scope's manifest.
 func (s *Scope) Manifest() *manifest.Manifest { return s.Node.Pkg.Manifest }
 
 // IsRoot reports whether this is the package being rendered.
-func (s *Scope) IsRoot() bool { return s.Node.Parent == nil }
+func (s *Scope) IsRoot() bool { return s.ext == nil && s.Node.Parent == nil }
 
 // Alias is the name the parent uses for this package ("" for the root).
 func (s *Scope) Alias() string { return s.Node.Alias }
@@ -149,7 +154,7 @@ func New(opts Options) (*Evaluator, error) {
 	if opts.MaxSteps == 0 {
 		opts.MaxSteps = DefaultMaxSteps
 	}
-	if opts.Root == nil {
+	if opts.Root == nil && opts.Package != nil {
 		opts.Root = &resolve.Node{Pkg: opts.Package, Deps: map[string]*resolve.Node{}}
 	}
 	e := &Evaluator{
@@ -162,10 +167,16 @@ func New(opts Options) (*Evaluator, error) {
 		CRDs:    crd.NewSet(),
 		Debug:   opts.Debug,
 	}
-	if err := e.buildScopes(); err != nil {
-		return nil, err
+	name := "external"
+	if opts.Root != nil {
+		if err := e.buildScopes(); err != nil {
+			return nil, err
+		}
+		name = e.root.Label
+	} else if opts.CRDs != nil {
+		e.CRDs = opts.CRDs
 	}
-	e.thread = &starlark.Thread{Name: e.root.Label, Load: e.load, Print: e.printer}
+	e.thread = &starlark.Thread{Name: name, Load: e.load, Print: e.printer}
 	e.thread.SetMaxExecutionSteps(opts.MaxSteps)
 	e.predecl = e.universe()
 	e.stdDecl = starlark.StringDict{"__objects": objectsNative}
@@ -294,7 +305,7 @@ const schemaOnly = "schema files may only load @std//schema, @k8s, @crd, library
 // or "@crd//group/version#<scope path>".
 func (e *Evaluator) resolve(label, from string) (string, error) {
 	scope, rel := e.ScopeOf(from)
-	inSchema := scope != nil && rel == scope.SchemaFile()
+	inSchema := scope != nil && scope.ext == nil && rel == scope.SchemaFile()
 	switch {
 	case strings.HasPrefix(label, "@k8s//"):
 		return label, nil
@@ -425,6 +436,13 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 		scope, file := e.ScopeOf(key)
 		if scope == nil {
 			return nil, fmt.Errorf("load %s: unknown package", key)
+		}
+		if scope.ext != nil {
+			src, ok := scope.ext.files[file]
+			if !ok {
+				return nil, fmt.Errorf("load //%s: no such file next to %s", file, scope.ext.display(scope.ext.main))
+			}
+			return e.execSource(key, src, scope.ext.predecl)
 		}
 		src, err := scope.Package().ReadFile(file)
 		if err != nil {

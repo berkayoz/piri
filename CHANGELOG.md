@@ -2,7 +2,26 @@
 
 Implementation notes per milestone. The design lives in `docs/`. Where the code differs from the design, this file records how and why. `docs/` isn't updated to match. Open decisions and to-dos are tracked in `FOLLOWUPS.md`.
 
-## M2: Distribution (unreleased)
+## M3: Releases & apply (unreleased)
+
+### Added
+
+- **Release transforms** (docs/06 "Release transforms", new `pkg/transform`): `patch` (`merge`: strategic merge patch; `json`: RFC 6902), `labels`/`annotations` with a `target`, `starlark` (`file`, `function` default `transform`, `args`) and `drop`, applied in order to the assembled result (dependencies included) before Normalize. `optional: true` allows a target that matches nothing; otherwise zero matches is an error naming the transform (`transforms[0] (patch {kind=Ingress}): target {kind=Ingress} matches no objects; the package may have changed`). `render.Request.Transforms` takes them; `transform.Load(raw, baseDir)` decodes a `spec.transforms` list (YAML/JSON bytes or decoded values), rejects unknown fields and validates selectors, globs and JSON patch ops up front.
+  - **Target selectors**: `group`, `version`, `kind`, `name`, `namespace` (`*` globs), `labelSelector` (Kubernetes selector syntax), `phase` and `source` (dependency alias, or `self`), combined with AND.
+  - **Strategic merge** uses the patch strategies of the built-in types from `k8s.io/client-go/kubernetes/scheme`, as `kubectl patch` does (containers merge by name). Kinds client-go doesn't know (custom resources) get an RFC 7386 JSON merge patch, where lists are replaced.
+  - **Starlark transforms** run on the render's thread, in the package sandbox, sharing its step budget. `transform(objs, ctx, args)` gets mutable typed copies (dicts for kinds without a schema), `ctx` with `release`, `kube` and `values` (the root package's), and `args` as a struct. They can load `@std`, `@k8s`, `@crd` (the CRD types of the whole package tree) and, with `//x.star`, files next to the transform file, which they can't leave. Errors are diagnostics with the transform file's location (`--> transforms/sidecar.star:4:19`, with "did you mean").
+  - **Embedded sources**: `Load` reads each Starlark transform and every file it loads (transitively, found statically from its `load()` statements; at most 64 files and 4 MiB) into `starlark.sources`, so a transform list is self-contained JSON that a release revision can store and re-render without the files. Transforms that already carry sources aren't read again. Rendering never reads transform files.
+  - `Result.InputDigest` covers the transforms (with their sources).
+  - New dependencies: `k8s.io/apimachinery`, `k8s.io/client-go`, `k8s.io/api` v0.37.3 and `gopkg.in/evanphx/json-patch.v4` (already required by client-go). `kubernetes/scheme`, which strategic merge needs for the built-in types' patch strategies, takes the binary from about 23 MB to 40 MB.
+
+### Implementation choices that differ from or go beyond `docs/` (M3)
+
+1. **Transform targets see defaulted namespaces.** Transforms run before Normalize, but `namespace` matches the namespace Normalize will give the object (the release namespace for namespaced kinds without one), so a target matches what `piri render` prints. Labels a target selects on are the package's own: the ownership labels (`piri.dev/release`, `app.kubernetes.io/managed-by`) are added later and can't be selected.
+2. **Every object has `metadata.labels` and `metadata.annotations` maps before transforms run**, so a JSON patch can `add` `/metadata/annotations/<key>` as in the docs/06 example (RFC 6902 needs the parent to exist). Normalize adds ownership metadata to both maps anyway, so output doesn't change.
+3. **`labels`/`annotations` transforms set top-level metadata only**, never pod templates, like Normalize's ownership metadata (no rollouts from metadata changes).
+4. **Objects returned by a Starlark transform keep their phase and origin when their identity (group, kind, defaulted namespace, name) matches an input.** New objects go to the phase their `piri.dev/phase` annotation names (it must be one the render has, or `main`/`crds`), else to `crds` for CRDs and `main` for everything else, as Flatten does. Their source comment names the transform (`# Source: transform transforms/sidecar.star:10:15`). An empty target `{}` that matches nothing (an empty render) isn't an error; `optional` is rejected on `starlark` transforms, which have no target.
+5. **Numbers through patches**: patches round-trip objects through JSON, so a whole-number float in a patched object (rare in Kubernetes objects) comes back as an integer.
+6. **`//` in a transform's `load()` is the directory of the transform file**, not the Release file's directory; docs/06 says only "files next to the transform file".
 
 The name and the `piri.dev` domain in media types, annotations and `apiVersion`s stay **provisional** (user decision on docs/12 open question 1, 2026-11-28; FOLLOWUPS M2-A1). Every media type is a constant in `pkg/registry/artifact.go`.
 

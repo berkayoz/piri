@@ -25,6 +25,7 @@ import (
 	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
+	"piri.dev/piri/pkg/transform"
 	"piri.dev/piri/pkg/values"
 )
 
@@ -67,7 +68,13 @@ type Request struct {
 	// order. piri lint uses it to find output that depends on map order.
 	ReverseMapOrder bool
 
-	// Policy sets policy rule levels (nil: the defaults).
+	// Transforms are the release transforms (docs/06), applied after the
+	// result is assembled and before Normalize. Starlark transforms must
+	// carry their sources (transform.Load embeds them).
+	Transforms []transform.Transform
+
+	// Policy sets policy rule levels and Starlark policies (nil: the
+	// defaults).
 	Policy *policy.Config
 	// SkipPolicy leaves out the Policy stage (Result.Policy runs it later).
 	SkipPolicy bool
@@ -169,6 +176,12 @@ type Result struct {
 	locate    locator
 	conv      *typed.Converter
 	crds      *crd.Set
+	// For Starlark policies: the profile, the frozen root values, and
+	// the step budget and debug writer of the render.
+	prof     *profile.Profile
+	vals     starlark.Value
+	maxSteps uint64
+	debug    io.Writer
 
 	maxOutput int
 }
@@ -305,8 +318,15 @@ func Render(req Request) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Transform.
+	if err := transform.Validate(req.Transforms); err != nil {
+		return nil, stageErr("transform", err)
+	}
+	if pr.phases, err = r.applyTransforms(pr.phases, rel, pr.frozen); err != nil {
+		return nil, err
+	}
 	res := &Result{Package: m, Release: rel, KubeVersion: prof.Version.String(), Phases: pr.phases, Notes: pr.notes, Schema: pr.schema, maxOutput: req.MaxOutput}
-	if res.InputDigest, err = inputDigest(tree, pr.values, rel, prof); err != nil {
+	if res.InputDigest, err = inputDigest(tree, pr.values, rel, prof, req.Transforms); err != nil {
 		return nil, stageErr("package", err)
 	}
 	if n := len(res.Objects()); n > req.MaxObjects {
@@ -325,6 +345,7 @@ func Render(req Request) (*Result, error) {
 	res.Warnings = append(res.Warnings, sensitiveFlows(res, r.sensitive)...)
 	res.Warnings = append(res.Warnings, generatedSecretWarnings(res)...)
 	res.sensitive, res.locate, res.conv, res.crds = r.sensitive, ev.Locate, ev.Converter(), ev.CRDs
+	res.prof, res.vals, res.maxSteps, res.debug = prof, pr.frozen, req.MaxSteps, req.Debug
 
 	// Policy.
 	if !req.SkipPolicy {
@@ -400,6 +421,7 @@ type pkgRender struct {
 	notes  string
 	schema *schema.Schema
 	values map[string]any // validated, defaulted values
+	frozen starlark.Value // ctx.values
 }
 
 // evalPackage runs the values stage and main(ctx) of one package and
@@ -464,7 +486,7 @@ func (r *renderer) evalPackage(sc *eval.Scope, merged *values.Values, rel eval.R
 		return nil, ev.Diagnose("eval", err)
 	}
 	out.Freeze()
-	pr := &pkgRender{schema: sch, values: applied.Data}
+	pr := &pkgRender{schema: sch, values: applied.Data, frozen: vals}
 	if pr.phases, err = flatten(out, r.objectSource, ev.DictPos); err != nil {
 		return nil, stageErr("eval", err)
 	}

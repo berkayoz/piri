@@ -3,6 +3,7 @@ package render
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -13,11 +14,12 @@ import (
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/render/canon"
 	"piri.dev/piri/pkg/resolve"
+	"piri.dev/piri/pkg/transform"
 )
 
 // inputDigest hashes the render inputs. Package files under tests/ are
 // excluded, as they are from published packages (docs/03 "Layout").
-func inputDigest(tree *resolve.Node, vals map[string]any, rel eval.Release, prof *profile.Profile) (string, error) {
+func inputDigest(tree *resolve.Node, vals map[string]any, rel eval.Release, prof *profile.Profile, ts []transform.Transform) (string, error) {
 	h := sha256.New()
 	fmt.Fprintf(h, "piri %s\n", version.Version)
 	err := tree.Walk(func(n *resolve.Node) error {
@@ -36,6 +38,14 @@ func inputDigest(tree *resolve.Node, vals map[string]any, rel eval.Release, prof
 	fmt.Fprintf(h, "kube %q\n", prof.Version.String())
 	for _, a := range prof.APIs() {
 		fmt.Fprintf(h, "api %q\n", a)
+	}
+	if len(ts) > 0 {
+		// Transforms (with embedded Starlark sources) change the output.
+		t, err := json.Marshal(ts)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "transforms %d\n%s", len(t), t)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
