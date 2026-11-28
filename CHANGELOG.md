@@ -26,6 +26,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
   - **Matrix**: every case and test runs against each bundled minor within `spec.kube.versions` (or the default profile when there is no range). Snapshots are shared; output that differs between versions fails with a diff and a hint to pin the case (`kube=`) or the render (`kube_version=`).
   - `examples/webapp` has snapshots and `tests/main_test.star`; `piri init` scaffolds `tests/main_test.star` and writes the snapshots of the scaffolded cases, so a new package passes `piri test`.
 
+- **Argo CD Config Management Plugin** (`deploy/argocd`, docs/02 "Embedding as a library"). `piri argocd generate` is `piri render` with inputs from Argo CD: release name `ARGOCD_APP_NAME`, namespace `ARGOCD_APP_NAMESPACE`, kube profile from the cluster's `KUBE_VERSION`, `ctx.kube.has()` extras from `KUBE_API_VERSIONS`, and the plugin parameters `values-files`, `values`, `set`, `set-string`, `release-name`, `kube-version` and `cluster-apis`. Values files must stay inside the repository checkout. `piri argocd discover` selects directories that hold an application package. The directory has the `ConfigManagementPlugin`, a `kustomization.yaml` that adds the sidecar to `argocd-repo-server`, a Dockerfile for the sidecar image, an example Application and a README that lists what Argo CD does differently from `piri apply` (phases, generated Secrets, pruning; FOLLOWUPS M0-B1).
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
@@ -36,7 +38,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 6. **Render-level profile copies**: CRD scopes are added to a copy of the kube profile, so a `piri.WithProfile` profile shared by concurrent renders isn't mutated (it was in M0).
 7. **Policy rule details** where docs/06 is brief: PIRI001 accepts digests and treats a port colon (`localhost:5000/x`) as no tag; PIRI002 wants a memory limit and CPU and memory requests (a memory limit counts as the memory request, as Kubernetes defaults it); PIRI002/PIRI003 check init containers too, PIRI004 only regular containers; PIRI005 compares the decoded `data` and `stringData` of Secrets with ConfigMap `data`/`binaryData`; PIRI006 checks `apps` workloads' `matchLabels`; PIRI007 skips cluster-scoped objects.
 8. **`piri test` details**: `t.render()` runs values, evaluation, dependencies and Normalize but not policy (`t.policy` runs it on demand), and values-case renders skip policy too (`piri lint` reports policy). `transforms =` other than an empty list fails with "planned for M3". `piri test` takes no values flags (like `lint`). Libraries can't be tested directly; test them through an application package. The runner lives in `pkg/testing` as docs/02 lays out; its package name is `testing`.
-9. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
+9. **The Argo CD plugin is a `piri argocd` command**, not a shell wrapper around `piri render`: Argo CD passes parameters as JSON (`ARGOCD_APP_PARAMETERS`), which a command parses reliably. By default it renders against the destination cluster's version and API list, which Argo CD provides; set `kube-version` and `cluster-apis: "false"` for an offline profile.
+10. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
 
 ## M0: Render core (unreleased)
 

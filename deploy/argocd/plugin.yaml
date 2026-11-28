@@ -1,0 +1,46 @@
+# Argo CD Config Management Plugin for piri (sidecar plugin).
+# Mounted into the piri sidecar at /home/argocd/cmp-server/config/plugin.yaml;
+# kustomization.yaml in this directory does that.
+apiVersion: argoproj.io/v1alpha1
+kind: ConfigManagementPlugin
+metadata:
+  name: piri
+spec:
+  version: v1
+  # Applications whose path holds an application package (piri.yaml with
+  # spec.type: application) use the plugin automatically.
+  discover:
+    find:
+      command: [piri, argocd, discover]
+  # Renders with ARGOCD_APP_NAME as the release name, ARGOCD_APP_NAMESPACE
+  # as the namespace, the cluster's KUBE_VERSION and KUBE_API_VERSIONS, and
+  # the parameters below. Warnings go to the repo-server log.
+  generate:
+    command: [piri, argocd, generate]
+  parameters:
+    static:
+      - name: values-files
+        title: Values files
+        tooltip: Values files applied in order, relative to the application path (must stay inside the repository).
+        collectionType: array
+      - name: values
+        title: Values
+        tooltip: Inline values (YAML), applied after the values files.
+      - name: set
+        title: Set values
+        tooltip: Values set like piri render --set key=value (types inferred), applied last.
+        collectionType: map
+      - name: set-string
+        title: Set string values
+        tooltip: Values set like piri render --set-string key=value.
+        collectionType: map
+      - name: release-name
+        title: Release name
+        tooltip: Defaults to the Application name.
+      - name: kube-version
+        title: Kubernetes version
+        tooltip: Kube profile to render against. Defaults to the destination cluster's version.
+      - name: cluster-apis
+        title: Use the cluster's APIs
+        tooltip: Pass the destination cluster's API list to ctx.kube.has() ("true" or "false").
+        string: "true"
