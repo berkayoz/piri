@@ -72,7 +72,13 @@ type Diagnostic struct {
 	Stack []Frame `json:"stack,omitempty"`
 	// Notes add context, e.g. which lint case produced the diagnostic.
 	Notes []string `json:"notes,omitempty"`
+	// Cause is the error the diagnostic was made from, if any, so
+	// errors.Is and errors.As see through it.
+	Cause error `json:"-"`
 }
+
+// Unwrap returns the cause.
+func (d *Diagnostic) Unwrap() error { return d.Cause }
 
 // Error formats the diagnostic (it implements error so it can flow through
 // ordinary error returns).
@@ -139,6 +145,15 @@ func (d *Diagnostic) Format() string {
 // List is a set of diagnostics returned as one error.
 type List []*Diagnostic
 
+// Unwrap returns the diagnostics, for errors.Is and errors.As.
+func (l List) Unwrap() []error {
+	out := make([]error, len(l))
+	for i, d := range l {
+		out[i] = d
+	}
+	return out
+}
+
 func (l List) Error() string {
 	parts := make([]string, len(l))
 	for i, d := range l {
@@ -179,7 +194,9 @@ func Wrap(stage string, err error) List {
 	if errors.As(err, &d) {
 		return List{d}
 	}
-	return List{New(stage, err.Error())}
+	d = New(stage, err.Error())
+	d.Cause = err
+	return List{d}
 }
 
 // ParsePos parses "file:line:col" (or "file:line") into a Location.

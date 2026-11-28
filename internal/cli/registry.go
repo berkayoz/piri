@@ -19,10 +19,18 @@ import (
 )
 
 func newDepsCmd(g *globals) *cobra.Command {
+	var verify bool
 	cmd := &cobra.Command{
 		Use:   "deps",
 		Short: "Manage package dependencies (piri.lock)",
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if verify {
+				return g.enableVerify()
+			}
+			return nil
+		},
 	}
+	cmd.PersistentFlags().BoolVar(&verify, "verify", false, "verify the signatures of OCI packages against the trust policy")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "update [package-dir]",
 		Short: "Resolve version constraints and write piri.lock",
@@ -141,7 +149,7 @@ func describeNode(n *resolve.Node) string {
 func newPullCmd(g *globals) *cobra.Command {
 	var (
 		dest, version string
-		untar         bool
+		untar, verify bool
 	)
 	cmd := &cobra.Command{
 		Use:   "pull <oci-ref>",
@@ -151,7 +159,7 @@ func newPullCmd(g *globals) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			p, data, err := fetchPackage(ctx, g, args[0], version)
+			p, data, err := fetchPackage(ctx, g, args[0], version, verify)
 			if err != nil {
 				return err
 			}
@@ -178,11 +186,13 @@ func newPullCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVarP(&dest, "destination", "d", ".", "directory to write to")
 	cmd.Flags().BoolVar(&untar, "untar", false, "extract the package into <destination>/<name>")
 	cmd.Flags().StringVar(&version, "version", "", "version constraint for a reference without a tag (e.g. ^1.4)")
+	cmd.Flags().BoolVar(&verify, "verify", false, "verify the package's signature against the trust policy")
 	return cmd
 }
 
-// fetchPackage pins a reference and fetches its manifest, config and code.
-func fetchPackage(ctx context.Context, g *globals, ref, version string) (*registry.Package, []byte, error) {
+// fetchPackage pins a reference and fetches its manifest, config and code,
+// verifying its signature first if asked to.
+func fetchPackage(ctx context.Context, g *globals, ref, version string, verify bool) (*registry.Package, []byte, error) {
 	s, err := g.store()
 	if err != nil {
 		return nil, nil, err
@@ -190,6 +200,15 @@ func fetchPackage(ctx context.Context, g *globals, ref, version string) (*regist
 	p, err := pinPackage(ctx, s, ref, version)
 	if err != nil {
 		return nil, nil, err
+	}
+	if verify {
+		hook, err := g.verifyHook(nil)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := hook(ctx, nil, p); err != nil {
+			return nil, nil, err
+		}
 	}
 	_, data, err := s.Files(ctx, p)
 	return p, data, err

@@ -2,11 +2,18 @@ package cli
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/secure-systems-lab/go-securesystemslib/encrypted"
 
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/lock"
@@ -189,5 +196,143 @@ def main(ctx):
 	}
 	if _, errOut, code := e.run("pull", e.ref("libs/greeter:2.0.0"), "--untar", "-d", dest); code == 0 || !strings.Contains(errOut, "already exists") {
 		t.Fatalf("pull over existing dir: %s", errOut)
+	}
+}
+
+func TestPushSignVerify(t *testing.T) {
+	e := newOCIEnv(t)
+	app := filepath.Join(t.TempDir(), "web")
+	if _, errOut, code := run(t, "init", app); code != 0 {
+		t.Fatal(errOut)
+	}
+	out, errOut, code := e.run("push", app, e.ref("acme"))
+	if code != 0 || !strings.Contains(out, "pushed "+e.ref("acme/web:0.1.0@sha256:")) {
+		t.Fatalf("push: %s%s", out, errOut)
+	}
+	// Same content: a no-op. Different content, same version: refused.
+	if out, _, code := e.run("push", app, e.ref("acme")); code != 0 || !strings.Contains(out, "already pushed") {
+		t.Fatalf("re-push: %s", out)
+	}
+	os.WriteFile(filepath.Join(app, "README.md"), []byte("# changed\n"), 0o644)
+	if _, errOut, code := e.run("push", app, e.ref("acme")); code == 0 || !strings.Contains(errOut, "immutable") {
+		t.Fatalf("overwrite: %s", errOut)
+	}
+
+	// The schema layer and README travel with the package; render works from the registry.
+	fromOCI, errOut, code := e.run("render", e.ref("acme/web"), "--version", "^0.1")
+	if code != 0 {
+		t.Fatalf("render oci: %s", errOut)
+	}
+	if !strings.Contains(fromOCI, "kind: Deployment") || len(fromOCI) == 0 {
+		t.Fatalf("render oci output:\n%s", fromOCI)
+	}
+
+	// path: dependencies can't be pushed.
+	lib := filepath.Join(t.TempDir(), "lib")
+	run(t, "init", lib, "--library")
+	man, _ := os.ReadFile(filepath.Join(app, "piri.yaml"))
+	os.WriteFile(filepath.Join(app, "piri.yaml"), append(man, []byte("  dependencies:\n    - name: lib\n      path: "+lib+"\n")...), 0o644)
+	if _, errOut, code := e.run("push", app, e.ref("acme")); code == 0 || !strings.Contains(errOut, "path:") {
+		t.Fatalf("path dep pushed: %s", errOut)
+	}
+	os.WriteFile(filepath.Join(app, "piri.yaml"), man, 0o644)
+
+	// Sign a new version with a cosign-format key.
+	keys := t.TempDir()
+	priv, pub := cosignKeyPair(t, keys, "pw")
+	t.Setenv("COSIGN_PASSWORD", "pw")
+	bump := strings.Replace(string(man), "version: 0.1.0", "version: 0.2.0", 1)
+	os.WriteFile(filepath.Join(app, "piri.yaml"), []byte(bump), 0o644)
+	out, errOut, code = e.run("push", app, e.ref("acme"), "--sign", "--key", priv, "--tlog-upload=false")
+	if code != 0 || !strings.Contains(out, "signed "+e.ref("acme/web:0.2.0@sha256:")) {
+		t.Fatalf("push --sign: %s%s", out, errOut)
+	}
+
+	policy := filepath.Join(keys, "trust.yaml")
+	os.WriteFile(policy, []byte("apiVersion: piri.dev/v1alpha1\nkind: TrustPolicy\nrules:\n  - match: "+e.ref("acme/*")+"\n    key: "+filepath.Base(pub)+"\n"), 0o644)
+	vargs := []string{"--trust-policy", policy}
+	out, errOut, code = e.run(append([]string{"verify", e.ref("acme/web:0.2.0")}, vargs...)...)
+	if code != 0 || !strings.Contains(out, "verified, signed by key "+filepath.Base(pub)) {
+		t.Fatalf("verify signed: %s%s", out, errOut)
+	}
+	// 0.1.0 is unsigned: verify and render --verify fail, plain render works.
+	if _, errOut, code := e.run(append([]string{"verify", e.ref("acme/web:0.1.0")}, vargs...)...); code == 0 || !strings.Contains(errOut, "no signature is attached") {
+		t.Fatalf("verify unsigned: %s", errOut)
+	}
+	if _, errOut, code := e.run(append([]string{"render", e.ref("acme/web:0.1.0"), "--verify"}, vargs...)...); code == 0 || !strings.Contains(errOut, "signature verification failed") {
+		t.Fatalf("render --verify unsigned: %s", errOut)
+	}
+	if _, errOut, code := e.run(append([]string{"render", e.ref("acme/web:0.2.0"), "--verify"}, vargs...)...); code != 0 {
+		t.Fatalf("render --verify signed: %s", errOut)
+	}
+	if _, errOut, code := e.run(append([]string{"pull", e.ref("acme/web:0.2.0"), "--verify", "-d", t.TempDir()}, vargs...)...); code != 0 {
+		t.Fatalf("pull --verify: %s", errOut)
+	}
+}
+
+// cosignKeyPair writes a cosign-format encrypted key pair.
+func cosignKeyPair(t *testing.T, dir, password string) (priv, pub string) {
+	t.Helper()
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKCS8PrivateKey(k)
+	enc, err := encrypted.Encrypt(der, []byte(password))
+	if err != nil {
+		t.Fatal(err)
+	}
+	priv, pub = filepath.Join(dir, "cosign.key"), filepath.Join(dir, "cosign.pub")
+	os.WriteFile(priv, pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED SIGSTORE PRIVATE KEY", Bytes: enc}), 0o600)
+	pubDER, _ := x509.MarshalPKIXPublicKey(k.Public())
+	os.WriteFile(pub, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}), 0o644)
+	return priv, pub
+}
+
+func TestShowAndLintAgainst(t *testing.T) {
+	e := newOCIEnv(t)
+	app := filepath.Join(t.TempDir(), "web")
+	run(t, "init", app)
+	if _, errOut, code := e.run("push", app, e.ref("acme")); code != 0 {
+		t.Fatal(errOut)
+	}
+	ref := e.ref("acme/web:0.1.0")
+	out, _, code := e.run("show", "manifest", ref)
+	if code != 0 || !strings.Contains(out, "name: web") || !strings.Contains(out, "version: 0.1.0") {
+		t.Fatalf("show manifest:\n%s", out)
+	}
+	out, _, _ = e.run("show", "schema", ref)
+	local, _, _ := e.run("schema", "export", app)
+	if out != local || !strings.Contains(out, `"$schema": "https://json-schema.org/draft/2020-12/schema"`) {
+		t.Fatalf("show schema differs from schema export:\n%s\n---\n%s", out, local)
+	}
+	out, _, _ = e.run("show", "values", ref)
+	if !strings.HasPrefix(out, "# yaml-language-server: $schema=values.schema.json\n") || !strings.Contains(out, "replicas: 1") {
+		t.Fatalf("show values:\n%s", out)
+	}
+	if out, _, _ := e.run("show", "readme", ref); !strings.Contains(out, "# web") {
+		t.Fatalf("show readme:\n%s", out)
+	}
+
+	// Same schema, patch bump: clean.
+	man, _ := os.ReadFile(filepath.Join(app, "piri.yaml"))
+	setVersion := func(v string) {
+		os.WriteFile(filepath.Join(app, "piri.yaml"), []byte(strings.Replace(string(man), "version: 0.1.0", "version: "+v, 1)), 0o644)
+	}
+	setVersion("0.1.1")
+	if out, _, code := e.run("lint", app, "--against", ref); code != 0 || !strings.Contains(out, "0 error(s), 0 warning(s)") {
+		t.Fatalf("lint --against unchanged:\n%s", out)
+	}
+	// Remove a value: breaking, needs 0.x minor (= major) bump.
+	sch, _ := os.ReadFile(filepath.Join(app, "schema.star"))
+	broken := strings.Replace(string(sch), "replicas = ", "replicaCount = ", 1)
+	os.WriteFile(filepath.Join(app, "schema.star"), []byte(broken), 0o644)
+	mainStar, _ := os.ReadFile(filepath.Join(app, "main.star"))
+	os.WriteFile(filepath.Join(app, "main.star"), []byte(strings.Replace(string(mainStar), "v.replicas", "v.replicaCount", -1)), 0o644)
+	os.RemoveAll(filepath.Join(app, "tests"))
+	out, _, code = e.run("lint", app, "--against", ref)
+	if code == 0 || !strings.Contains(out, "breaking values change needs a major version bump (0.1.0 -> 0.1.1)") {
+		t.Fatalf("lint --against breaking:\n%s", out)
+	}
+	setVersion("0.2.0")
+	if out, _, code := e.run("lint", app, "--against", ref); code != 0 {
+		t.Fatalf("lint --against with a major bump:\n%s", out)
 	}
 }

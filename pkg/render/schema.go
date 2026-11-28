@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"piri.dev/piri/pkg/eval"
+	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
@@ -55,4 +56,11 @@ func ExportSchema(req Request) ([]byte, error) {
 		return nil, stageErr("schema", err)
 	}
 	return out, nil
+}
+
+// ResolveProfile returns the kube profile a request renders against for a
+// package (the request's profile fields, else the package's
+// defaultProfile, else the newest bundled minor).
+func ResolveProfile(m *manifest.Manifest, req Request) (*profile.Profile, error) {
+	return resolveProfile(m, req)
 }

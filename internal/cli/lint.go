@@ -49,8 +49,9 @@ func (r *lintReport) warnf(format string, args ...any) {
 
 func newLintCmd(g *globals) *cobra.Command {
 	var (
-		f      renderFlags
-		strict bool
+		f       renderFlags
+		strict  bool
+		against string
 	)
 	cmd := &cobra.Command{
 		Use:   "lint [package-dir]",
@@ -64,6 +65,9 @@ against each bundled Kubernetes version within spec.kube.versions.`,
 				dir = args[0]
 			}
 			r := lintPackage(g, &f, dir)
+			if against != "" {
+				checkAgainst(cmd.Context(), g, dir, against, r)
+			}
 			r.errors, r.warnings = groupByVersion(r.errors), groupByVersion(r.warnings)
 			for _, d := range append(r.errors, r.warnings...) {
 				fmt.Fprintln(g.out, d.Format())
@@ -77,6 +81,7 @@ against each bundled Kubernetes version within spec.kube.versions.`,
 	}
 	f.register(cmd.Flags(), false)
 	cmd.Flags().BoolVar(&strict, "strict", false, "treat warnings as errors")
+	cmd.Flags().StringVar(&against, "against", "", "a previous release of the package (oci://... or a path); report schema changes its version bump doesn't allow")
 	return cmd
 }
 

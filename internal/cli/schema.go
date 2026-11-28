@@ -28,7 +28,7 @@ func newSchemaExportCmd(g *globals) *cobra.Command {
 			if len(args) == 1 {
 				dir = args[0]
 			}
-			req := render.Request{Package: dir, KubeVersion: kubeVersion, ProfileFile: profileFile}
+			req := render.Request{Package: dir, KubeVersion: kubeVersion, ProfileFile: profileFile, Resolver: g.resolver()}
 			if g.debug {
 				req.Debug = g.err
 			}

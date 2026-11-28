@@ -31,6 +31,7 @@ type globals struct {
 	cacheDir       string
 	registryConfig string
 	plainHTTP      []string
+	trustPolicy    string
 
 	res *resolve.Resolver
 }
@@ -82,8 +83,9 @@ func ExecuteIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	pf.StringVar(&g.cacheDir, "cache-dir", "", "package cache directory (default $XDG_CACHE_HOME/piri)")
 	pf.StringVar(&g.registryConfig, "registry-config", "", "registry credentials file (default: Docker config and credential helpers)")
 	pf.StringSliceVar(&g.plainHTTP, "plain-http", nil, "registries (host[:port]) to reach over plain HTTP, for local test registries")
+	pf.StringVar(&g.trustPolicy, "trust-policy", "", "trust policy file (kind: TrustPolicy; default ~/.config/piri/trust.yaml)")
 	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g),
-		newPackageCmd(g), newPullCmd(g), newDepsCmd(g), newLoginCmd(g), newLogoutCmd(g),
+		newPackageCmd(g), newPushCmd(g), newPullCmd(g), newVerifyCmd(g), newShowCmd(g), newDepsCmd(g), newLoginCmd(g), newLogoutCmd(g),
 		newVersionCmd(g))
 	root.AddCommand(newSchemaCmd(g))
 

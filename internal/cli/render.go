@@ -31,6 +31,7 @@ type renderFlags struct {
 	maxOutputMiB         int
 	policyFile           string
 	version              string
+	verify               bool
 }
 
 func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
@@ -44,6 +45,7 @@ func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
 		fs.StringVarP(&f.namespace, "namespace", "n", "default", "release namespace")
 		fs.StringVar(&f.version, "version", "", "version constraint for an oci:// package without a tag (e.g. ^1.4)")
 	}
+	fs.BoolVar(&f.verify, "verify", false, "verify the signatures of OCI packages against the trust policy")
 	fs.StringVar(&f.profileFile, "profile", "", "kube profile file (kind: KubeProfile); replaces --kube-version")
 	fs.StringVar(&f.kubeVersion, "kube-version", "", "target Kubernetes version (default: package defaultProfile)")
 	fs.StringSliceVar(&f.apiVersions, "api-versions", nil, "extra APIs the cluster serves, e.g. monitoring.coreos.com/v1/ServiceMonitor")
@@ -72,6 +74,11 @@ func (f *renderFlags) request(g *globals, dir string) (render.Request, error) {
 	}
 	req.Resolver = g.resolver()
 	req.Resolver.Version = f.version
+	if f.verify {
+		if err := g.enableVerify(); err != nil {
+			return req, err
+		}
+	}
 	if g.debug {
 		req.Debug = g.err
 	}

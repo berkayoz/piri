@@ -23,19 +23,22 @@ import (
 // Media types (docs/03). The piri.dev name is provisional (docs/12 open
 // question 1); every name lives here.
 const (
-	ArtifactType      = "application/vnd.piri.package.v1"
-	ConfigMediaType   = "application/vnd.piri.package.config.v1+json"
-	ContentMediaType  = "application/vnd.piri.package.content.v1.tar+gzip"
-	SchemaMediaType   = "application/vnd.piri.package.schema.v1+json"
-	ReadmeMediaType   = "text/markdown"
-	SchemaFileName    = "values.schema.json"
-	ReadmeFileName    = "README.md"
-	maxManifestSize   = 4 << 20
-	maxConfigSize     = 4 << 20
-	maxSchemaSize     = 16 << 20
-	maxReadmeSize     = 4 << 20
-	annotationTitle   = ocispec.AnnotationTitle
-	annotationCreated = ocispec.AnnotationCreated
+	ArtifactType     = "application/vnd.piri.package.v1"
+	ConfigMediaType  = "application/vnd.piri.package.config.v1+json"
+	ContentMediaType = "application/vnd.piri.package.content.v1.tar+gzip"
+	SchemaMediaType  = "application/vnd.piri.package.schema.v1+json"
+	ReadmeMediaType  = "text/markdown"
+	SchemaFileName   = "values.schema.json"
+	// AnnotationSchemaKubeVersion on the schema layer names the Kubernetes
+	// version whose types the exported schema embeds.
+	AnnotationSchemaKubeVersion = "dev.piri.schema.kube-version"
+	ReadmeFileName              = "README.md"
+	maxManifestSize             = 4 << 20
+	maxConfigSize               = 4 << 20
+	maxSchemaSize               = 16 << 20
+	maxReadmeSize               = 4 << 20
+	annotationTitle             = ocispec.AnnotationTitle
+	annotationCreated           = ocispec.AnnotationCreated
 )
 
 // Config is the artifact config blob: piri.yaml as JSON plus the embedded
@@ -52,8 +55,11 @@ type Input struct {
 	ManifestYAML []byte // the package's piri.yaml as written
 	Lock         *lock.File
 	Schema       []byte // exported JSON Schema (application packages)
-	Readme       []byte
-	Created      time.Time
+	// SchemaKubeVersion is the Kubernetes version whose types the schema
+	// embeds (s.k8s, s.crd); recorded as a layer annotation.
+	SchemaKubeVersion string
+	Readme            []byte
+	Created           time.Time
 }
 
 // Artifact is a built OCI artifact: a manifest and the blobs it references.
@@ -97,7 +103,11 @@ func Build(in Input) (*Artifact, error) {
 	a.Content = add(ContentMediaType, in.Archive.Data, archive.FileName(m.Metadata.Name, m.Metadata.Version))
 	om.Layers = append(om.Layers, a.Content)
 	if in.Schema != nil {
-		om.Layers = append(om.Layers, add(SchemaMediaType, in.Schema, SchemaFileName))
+		d := add(SchemaMediaType, in.Schema, SchemaFileName)
+		if in.SchemaKubeVersion != "" {
+			d.Annotations[AnnotationSchemaKubeVersion] = in.SchemaKubeVersion
+		}
+		om.Layers = append(om.Layers, d)
 	}
 	if in.Readme != nil {
 		om.Layers = append(om.Layers, add(ReadmeMediaType, in.Readme, ReadmeFileName))
