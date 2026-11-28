@@ -81,6 +81,8 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### Done
 
+- **A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
+
 ## M0: Render core
 
 Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same day; choices that broke the docs were fixed (see **Done**).
@@ -194,7 +196,6 @@ Sections to update when we choose to: `docs/02` (type system, repo layout, `rend
 
 During M1 (2026-11-28):
 
-- **M1-A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
 - **A5. Object fields take precedence over methods.** Decided (user): fields keep winning. `@std//objects` now has `get`, `copy`, `merge` and `to_dict` functions that work when a CRD field shadows the method, and `piri lint` warns about CRD fields with those names.
 - **D (M1 part).** `@std//resources`, the dependency depth limit (16), policy rules PIRI001–007 (PIRI007 uses `spec.multiNamespace`), `piri test` with snapshots, `ctx.deps`/`@<alias>//` loads/`s.dep()`, and `@crd//` types/`s.crd()` are implemented (CHANGELOG M1).
 - **Kube profiles for 1.31 only.** Replaced by 1.34–1.37 (user decision: the minors in upstream support).
