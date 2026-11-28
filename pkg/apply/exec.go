@@ -131,16 +131,23 @@ func (c *Config) runPhase(ctx context.Context, ph *PhasePlan, o ExecOptions) err
 		}
 	}
 
-	waves := map[int][]*Item{}
+	// Waves by weight (Helm hook weights, docs/08), then by kind (docs/07).
+	type waveKey struct{ weight, wave int }
+	waves := map[waveKey][]*Item{}
 	for _, it := range ph.Items {
-		w := it.Obj.Wave()
+		w := waveKey{it.Obj.Weight(), it.Obj.Wave()}
 		waves[w] = append(waves[w], it)
 	}
-	var order []int
+	var order []waveKey
 	for w := range waves {
 		order = append(order, w)
 	}
-	sort.Ints(order)
+	sort.Slice(order, func(i, j int) bool {
+		if order[i].weight != order[j].weight {
+			return order[i].weight < order[j].weight
+		}
+		return order[i].wave < order[j].wave
+	})
 	var applied []*unstructured.Unstructured
 	established := map[string]bool{} // CRDs already waited for
 	for _, w := range order {
@@ -150,7 +157,7 @@ func (c *Config) runPhase(ctx context.Context, ph *PhasePlan, o ExecOptions) err
 			return err
 		}
 		applied = append(applied, res...)
-		if w == 0 {
+		if w.wave == 0 {
 			// CRDs must be established before their kinds are applied.
 			var crds []*unstructured.Unstructured
 			for _, u := range res {
@@ -220,7 +227,7 @@ func (c *Config) applyItem(ctx context.Context, it *Item) (*unstructured.Unstruc
 		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
 	}
 	force := c.ForceConflicts || (it.Adopt && c.Adopt)
-	if _, err := generateSecretKeys(ctx, ri, u); err != nil {
+	if _, err := generateSecretKeys(ctx, ri, it.Obj); err != nil {
 		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
 	}
 	live, err := ri.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: force})

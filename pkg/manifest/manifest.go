@@ -74,10 +74,21 @@ type CRDs struct {
 }
 
 type Dependency struct {
-	Name    string `yaml:"name" json:"name"`
-	Ref     string `yaml:"ref,omitempty" json:"ref,omitempty"`
-	Version string `yaml:"version,omitempty" json:"version,omitempty"`
-	Path    string `yaml:"path,omitempty" json:"path,omitempty"`
+	Name    string   `yaml:"name" json:"name"`
+	Ref     string   `yaml:"ref,omitempty" json:"ref,omitempty"`
+	Version string   `yaml:"version,omitempty" json:"version,omitempty"`
+	Path    string   `yaml:"path,omitempty" json:"path,omitempty"`
+	Helm    *HelmDep `yaml:"helm,omitempty" json:"helm,omitempty"`
+}
+
+// HelmDep is a Helm chart dependency (docs/08).
+type HelmDep struct {
+	Repo  string `yaml:"repo" json:"repo"`
+	Chart string `yaml:"chart" json:"chart"`
+	// AllowNondeterministic keeps the first render of values that change
+	// between renders outside Secret data, with a warning, instead of
+	// failing (docs/08 "Non-deterministic charts").
+	AllowNondeterministic bool `yaml:"allowNondeterministic,omitempty" json:"allowNondeterministic,omitempty"`
 }
 
 var (
@@ -170,13 +181,23 @@ func (m *Manifest) Validate() error {
 		}
 		seen[d.Name] = true
 		sources := 0
-		for _, set := range []bool{d.Ref != "", d.Path != ""} {
+		for _, set := range []bool{d.Ref != "", d.Path != "", d.Helm != nil} {
 			if set {
 				sources++
 			}
 		}
 		if sources != 1 {
-			add("%s must set exactly one of ref, path", p)
+			add("%s must set exactly one of ref, path, helm", p)
+		}
+		if h := d.Helm; h != nil {
+			if h.Repo == "" || h.Chart == "" {
+				add("%s.helm needs repo and chart", p)
+			} else if !strings.HasPrefix(h.Repo, "oci://") && !strings.HasPrefix(h.Repo, "https://") && !strings.HasPrefix(h.Repo, "http://") {
+				add("%s.helm.repo %q must be an oci:// reference or an http(s):// chart repository URL", p, h.Repo)
+			}
+			if d.Version == "" {
+				add("%s: Helm chart dependencies need a version constraint (version: 15.x)", p)
+			}
 		}
 	}
 	return errors.Join(errs...)

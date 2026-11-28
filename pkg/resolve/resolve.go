@@ -5,19 +5,25 @@
 // `path:` dependencies are opened from disk; `ref:` (OCI) dependencies come
 // only from piri.lock, pinned by digest, through the content-addressed
 // cache: a directory's own piri.lock, or the lockfile embedded in an
-// archive or a published package.
+// archive or a published package. `helm:` dependencies are Helm charts,
+// pinned in piri.lock like OCI packages and fetched from OCI registries or
+// chart repositories (docs/08). A root can also be a Helm chart, which is
+// wrapped in a package that renders it (docs/08 "Installing a Helm chart
+// directly").
 package resolve
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync"
 
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/cache"
+	"piri.dev/piri/pkg/helmcompat"
 	"piri.dev/piri/pkg/lock"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -38,8 +44,18 @@ type Node struct {
 	// Ref is the pinned OCI reference of a package that came from a
 	// registry (oci://host/repo:tag@sha256:...); empty otherwise.
 	Ref string
-	// Digest is the OCI manifest digest of a package from a registry.
+	// Digest is the OCI manifest digest of a package from a registry, or
+	// the archive sha256 of a Helm chart from a chart repository.
 	Digest string
+	// RepoRef is the pinned reference of a Helm chart from a chart
+	// repository (https://charts.example.com/name:1.2.3), or of the
+	// package wrapped around one.
+	RepoRef string
+	// Chart is the Helm chart of a helm: dependency (docs/08); its Pkg is
+	// a package piri makes up, with no code. Helm is the dependency's
+	// declaration.
+	Chart *helmcompat.Chart
+	Helm  *manifest.HelmDep
 	// Deps maps alias to dependency, Aliases lists them in manifest order.
 	Deps    map[string]*Node
 	Aliases []string
@@ -95,8 +111,14 @@ type Resolver struct {
 	// no tag or digest (--version).
 	Version string
 	// Resolved, if set, is told when a tag or version constraint is
-	// resolved to a digest (docs/11: --version resolution is logged).
-	Resolved func(from string, to registry.Ref)
+	// resolved to a pinned reference (docs/11: --version resolution is
+	// logged).
+	Resolved func(from, to string)
+	// HTTP is the client for Helm chart repositories (nil: a default).
+	HTTP *http.Client
+	// AllowNondeterministic applies to a directly installed Helm chart
+	// (docs/08 "Non-deterministic charts").
+	AllowNondeterministic bool
 	// Verify, if set, is called for every package that came from a
 	// registry, before its code is used (signature verification).
 	Verify func(ctx context.Context, n *Node, p *registry.Package) error
@@ -154,6 +176,9 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(root.Aliases) > 0 {
+		return root, nil // a wrapped chart, resolved already
+	}
 	if err := r.checkLock(root, lf); err != nil {
 		root.Close()
 		return nil, err
@@ -171,6 +196,22 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) (*Node, error) {
 }
 
 func (r *Resolver) openRoot(ctx context.Context, ref string) (*Node, *lock.File, error) {
+	if src, version, ok := helmcompat.ParseRepoRef(ref); ok {
+		if version != "" && r.Version != "" {
+			return nil, nil, fmt.Errorf("%s: give a version in the reference or --version, not both", ref)
+		}
+		if version == "" {
+			version = r.Version
+		}
+		return r.openChartRoot(ctx, src, version)
+	}
+	if helmcompat.IsLocalChart(ref) {
+		ch, err := helmcompat.LoadPath(ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		return r.wrapLocal(ch, ref)
+	}
 	switch {
 	case registry.IsRef(ref):
 		n, p, err := r.fetch(ctx, ref, r.Version)
@@ -243,7 +284,22 @@ func (r *Resolver) fetch(ctx context.Context, ref, constraint string) (*Node, *r
 		return nil, nil, err
 	}
 	if r.Resolved != nil && !strings.Contains(ref, "@") {
-		r.Resolved(from, pr)
+		r.Resolved(from, pr.String())
+	}
+	f, err := r.Fetcher()
+	if err != nil {
+		return nil, nil, err
+	}
+	if ch, err := f.OCIChart(ctx, pr); err != nil {
+		return nil, nil, err
+	} else if ch != nil {
+		pin := helmcompat.Pin{Version: ch.Version, Digest: pr.Digest, Ref: pr.String()}
+		if err := r.verifyChart(ctx, pin); err != nil {
+			return nil, nil, err
+		}
+		src := helmcompat.Source{Repo: strings.TrimSuffix(pr.Repo(), "/"+lastSegment(pr.Repository)), Chart: lastSegment(pr.Repository)}
+		root, _, err := wrapChart(ch, src, pin, r.AllowNondeterministic)
+		return root, &registry.Package{Ref: pr}, err
 	}
 	return r.fetchPinned(ctx, pr)
 }
@@ -310,7 +366,7 @@ func Sections(root *pkgsrc.Package) ([]lock.Section, error) {
 func hasLockedDeps(secs []lock.Section) bool {
 	for _, s := range secs {
 		for _, d := range s.Deps {
-			if d.Ref != "" {
+			if d.Ref != "" || d.Helm != nil {
 				return true
 			}
 		}
@@ -373,6 +429,13 @@ func (r *Resolver) resolveDeps(ctx context.Context, n *Node, lf *lock.File, stac
 		var child *Node
 		var id string
 		switch {
+		case d.Helm != nil:
+			c, err := r.fetchChart(ctx, field, path, d, lf)
+			if err != nil {
+				return err
+			}
+			child = c
+			id = c.Digest
 		case d.Ref != "":
 			var e *lock.Entry
 			if lf != nil {

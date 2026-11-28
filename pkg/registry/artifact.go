@@ -31,7 +31,7 @@ const (
 
 	// HelmConfigMediaType is the config media type of Helm charts.
 	HelmConfigMediaType = "application/vnd.cncf.helm.config.v1+json"
-	SchemaFileName   = "values.schema.json"
+	SchemaFileName      = "values.schema.json"
 	// AnnotationSchemaKubeVersion on the schema layer names the Kubernetes
 	// version whose types the exported schema embeds.
 	AnnotationSchemaKubeVersion = "dev.piri.schema.kube-version"

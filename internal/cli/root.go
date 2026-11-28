@@ -47,7 +47,7 @@ func (g *globals) resolver() *resolve.Resolver {
 		g.res = &resolve.Resolver{
 			CacheDir: g.cacheDir,
 			Registry: registry.Options{ConfigFile: g.registryConfig, PlainHTTP: g.plainHTTP},
-			Resolved: func(from string, to registry.Ref) {
+			Resolved: func(from, to string) {
 				fmt.Fprintf(g.err, "resolved %s to %s\n", from, to)
 			},
 		}

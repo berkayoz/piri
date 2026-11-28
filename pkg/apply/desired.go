@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -46,6 +47,16 @@ type Obj struct {
 	Phase string
 	// Origin is where the object was built ("redis@1.2.0 main.star:3:9").
 	Origin string
+	// Generated holds Secret key values a Helm chart generated, for keys
+	// the live Secret doesn't have yet (only from a render).
+	Generated map[string][]byte
+}
+
+// Weight orders the objects of a phase before kind waves (the
+// piri.dev/weight annotation, from Helm hook weights; docs/08).
+func (o *Obj) Weight() int {
+	w, _ := strconv.Atoi(o.U.GetAnnotations()[render.AnnotationWeight])
+	return w
 }
 
 // Ref is "group/Kind namespace/name".
@@ -117,7 +128,7 @@ func FromRender(res *render.Result) (*Desired, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", o.Ref(), err)
 			}
-			d.Objects = append(d.Objects, &Obj{U: u, Phase: p.Name, Origin: o.Origin()})
+			d.Objects = append(d.Objects, &Obj{U: u, Phase: p.Name, Origin: o.Origin(), Generated: o.Generated})
 		}
 	}
 	if res.UserValues != nil {

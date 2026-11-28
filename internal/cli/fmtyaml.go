@@ -14,14 +14,15 @@ import (
 // manifestKeyOrder is the canonical key order of piri.yaml, as in
 // docs/03-packages.md. Unknown keys keep their relative order after these.
 var manifestKeyOrder = map[string][]string{
-	"":                      {"apiVersion", "kind", "metadata", "spec"},
-	"metadata":              {"name", "version", "description", "home", "sources", "license", "maintainers", "keywords", "icon"},
-	"metadata.maintainers.": {"name", "email", "url"},
-	"spec":                  {"type", "appVersion", "entrypoint", "piriVersion", "multiNamespace", "kube", "values", "crds", "dependencies"},
-	"spec.kube":             {"versions", "defaultProfile"},
-	"spec.values":           {"schema"},
-	"spec.crds":             {"install", "typesOnly"},
-	"spec.dependencies.":    {"name", "ref", "path", "version"},
+	"":                       {"apiVersion", "kind", "metadata", "spec"},
+	"metadata":               {"name", "version", "description", "home", "sources", "license", "maintainers", "keywords", "icon"},
+	"metadata.maintainers.":  {"name", "email", "url"},
+	"spec":                   {"type", "appVersion", "entrypoint", "piriVersion", "multiNamespace", "kube", "values", "crds", "dependencies"},
+	"spec.kube":              {"versions", "defaultProfile"},
+	"spec.values":            {"schema"},
+	"spec.crds":              {"install", "typesOnly"},
+	"spec.dependencies.":     {"name", "ref", "helm", "path", "version"},
+	"spec.dependencies.helm": {"repo", "chart", "allowNondeterministic"},
 }
 
 // formatManifest formats piri.yaml: canonical key order, two-space

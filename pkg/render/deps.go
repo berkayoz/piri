@@ -40,7 +40,12 @@ func (r *renderer) renderDep(thread *starlark.Thread, dep *eval.Scope, vals star
 	if res, ok := r.memo[key]; ok {
 		return res, nil
 	}
-	pr, err := r.evalPackage(dep, layer, rel)
+	var pr *pkgRender
+	if dep.Node.IsChart() {
+		pr, err = r.renderChart(dep, layer, rel)
+	} else {
+		pr, err = r.evalPackage(dep, layer, rel)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +323,10 @@ func (d *DepResult) mapFn(thread *starlark.Thread, b *starlark.Builtin, args sta
 				n.Pos, n.Package, n.Source = o.Pos, o.Package, o.Source
 			}
 			n.AliasPath = o.AliasPath
+			// The same object, changed: keep what a Helm chart attached.
+			if n.GroupKind() == o.GroupKind() && n.Name() == o.Name() && n.Namespace() == o.Namespace() {
+				n.Weight, n.Generated = o.Weight, o.Generated
+			}
 			// Replacements still come from the dependency.
 			if src, ok := annotation(o, AnnotationSource); ok {
 				setAnnotationIfAbsent(n, AnnotationSource, src)

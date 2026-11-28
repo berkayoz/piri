@@ -108,6 +108,13 @@ type Object struct {
 	// for the root package's own objects. Transform targets select on it
 	// (source).
 	AliasPath string
+	// Weight orders the objects of a phase in sequential waves before kind
+	// waves (Helm hook weights, docs/08); 0 for everything else.
+	Weight int
+	// Generated holds the values of Secret keys a Helm chart generated
+	// (docs/08 "Non-deterministic charts"). They aren't in Data or in any
+	// output; the applier creates missing keys from them.
+	Generated map[string][]byte
 }
 
 // Origin is Package and Source combined ("redis@1.0.0 main.star:3:9").
@@ -132,6 +139,12 @@ func (o *Object) fieldPos(path string) (syntax.Position, bool) {
 func (o *Object) clone() *Object {
 	c := *o
 	c.Data = values.DeepCopy(o.Data).(map[string]any)
+	if o.Generated != nil {
+		c.Generated = make(map[string][]byte, len(o.Generated))
+		for k, v := range o.Generated {
+			c.Generated[k] = append([]byte(nil), v...)
+		}
+	}
 	return &c
 }
 

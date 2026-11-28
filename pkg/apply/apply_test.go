@@ -167,7 +167,7 @@ func TestFromRevisionRoundTrip(t *testing.T) {
 
 func TestGeneratedData(t *testing.T) {
 	spec := map[string]genKey{"pw": {Length: 12, Charset: "hex"}, "kept": {Length: 8, Charset: "alnum"}}
-	data, created, err := generatedData(spec, map[string]any{"kept": "a2VwdA=="})
+	data, created, err := generatedData(spec, map[string]any{"kept": "a2VwdA=="}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,5 +177,28 @@ func TestGeneratedData(t *testing.T) {
 	u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls"}}
 	if p := withGeneratedPlaceholders(u, []string{"tls.crt"}); p.Object["data"].(map[string]any)["tls.crt"] == nil || u.Object["data"] != nil {
 		t.Error("placeholders go on a copy")
+	}
+}
+
+func TestGenerateSpecFromChart(t *testing.T) {
+	secret := func(spec string) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Secret",
+			"metadata": map[string]any{"name": "s", "annotations": map[string]any{AnnotationGenerate: spec}},
+		}}
+	}
+	spec, ok, err := generateSpec(secret(`{"tls.crt":{"from":"chart"},"pw":{"length":12,"charset":"hex"}}`))
+	if err != nil || !ok || spec["tls.crt"].From != "chart" || spec["pw"].Length != 12 {
+		t.Fatalf("spec %+v %v %v", spec, ok, err)
+	}
+	for _, bad := range []string{`{"k":{"from":"elsewhere"}}`, `{"k":{"from":"chart","length":3}}`, `{"k":{"charset":"alnum"}}`} {
+		if _, _, err := generateSpec(secret(bad)); err == nil {
+			t.Errorf("%s: want an error", bad)
+		}
+	}
+	o := &Obj{U: secret(`{}`)}
+	o.U.SetAnnotations(map[string]string{"piri.dev/weight": "-5"})
+	if o.Weight() != -5 {
+		t.Errorf("weight %d", o.Weight())
 	}
 }

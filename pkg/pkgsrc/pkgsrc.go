@@ -62,6 +62,13 @@ func FromFS(fsys fs.FS, source, digest string) (*Package, error) {
 	return p, nil
 }
 
+// FromManifest wraps a file tree whose manifest piri made up instead of
+// reading it from piri.yaml: the package piri wraps around a Helm chart
+// (docs/08).
+func FromManifest(m *manifest.Manifest, fsys fs.FS, source, digest string) *Package {
+	return &Package{Source: source, Digest: digest, Manifest: m, fsys: fsys}
+}
+
 func (p *Package) load() error {
 	data, err := p.ReadFile(manifest.FileName)
 	if err != nil {

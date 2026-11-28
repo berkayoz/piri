@@ -129,6 +129,12 @@ in the manifest its signature covers.`,
 				_ = tree.Walk(func(n *resolve.Node) error {
 					m := n.Manifest()
 					d := depJSON{Path: n.Path, Name: m.Metadata.Name, Version: m.Metadata.Version, Type: m.Spec.Type, Ref: pinnedRef(n), Digest: n.Digest}
+					if n.IsChart() {
+						d.Type = "helm"
+						if d.Ref == "" {
+							d.Ref = n.RepoRef
+						}
+					}
 					if n.Ref == "" && n.Parent != nil && n.Pkg.Dir != "" {
 						d.Dir = n.Pkg.Dir
 					}
@@ -204,7 +210,12 @@ func describeNode(n *resolve.Node) string {
 	if m.Spec.Type == "library" {
 		s += " (library)"
 	}
+	if n.IsChart() {
+		s += " (Helm chart)"
+	}
 	switch {
+	case n.RepoRef != "":
+		s += " " + n.RepoRef + " " + n.Digest
 	case n.Ref != "":
 		r, _ := registry.ParseRef(n.Ref)
 		s += " " + r.Repo() + "@" + n.Digest

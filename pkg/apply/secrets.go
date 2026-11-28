@@ -13,12 +13,17 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
+
+	"piri.dev/piri/pkg/render"
 )
 
-// genKey is one generated key's spec, as @std//secrets.generated writes it.
+// genKey is one generated key's spec, as @std//secrets.generated writes
+// it, or {"from": "chart"} for a key whose value a Helm chart generated:
+// the render supplies it (docs/08 "Non-deterministic charts").
 type genKey struct {
-	Length  int    `json:"length"`
-	Charset string `json:"charset"`
+	Length  int    `json:"length,omitempty"`
+	Charset string `json:"charset,omitempty"`
+	From    string `json:"from,omitempty"`
 }
 
 var charsets = map[string]string{
@@ -42,6 +47,12 @@ func generateSpec(u *unstructured.Unstructured) (map[string]genKey, bool, error)
 		return nil, true, fmt.Errorf("invalid %s annotation: %v", AnnotationGenerate, err)
 	}
 	for k, g := range spec {
+		if g.From != "" {
+			if g.From != render.GenerateFromChart || g.Length != 0 || g.Charset != "" {
+				return nil, true, fmt.Errorf("%s: key %q: unknown spec %+v", AnnotationGenerate, k, g)
+			}
+			continue
+		}
 		if _, ok := charsets[g.Charset]; !ok {
 			return nil, true, fmt.Errorf("%s: key %q: unknown charset %q", AnnotationGenerate, k, g.Charset)
 		}
@@ -75,7 +86,8 @@ func randomString(n int, charset string) (string, error) {
 // (kubernetes.io/tls needs tls.crt and tls.key) can't be created without
 // them, so a missing Secret is created here with its type and the
 // generated keys, and the main apply adds the rest.
-func generateSecretKeys(ctx context.Context, ri dynamic.ResourceInterface, u *unstructured.Unstructured) ([]string, error) {
+func generateSecretKeys(ctx context.Context, ri dynamic.ResourceInterface, o *Obj) ([]string, error) {
+	u := o.U
 	spec, ok, err := generateSpec(u)
 	if !ok || err != nil {
 		return nil, err
@@ -84,13 +96,12 @@ func generateSecretKeys(ctx context.Context, ri dynamic.ResourceInterface, u *un
 	live, err := ri.Get(ctx, u.GetName(), metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
-		live = nil
 	case err != nil:
 		return nil, err
 	default:
 		have, _, _ = unstructured.NestedMap(live.Object, "data")
 	}
-	data, created, err := generatedData(spec, have)
+	data, created, err := generatedData(spec, have, o.Generated)
 	if err != nil || len(created) == 0 {
 		return nil, err
 	}
@@ -113,7 +124,7 @@ func generateSecretKeys(ctx context.Context, ri dynamic.ResourceInterface, u *un
 // generatedData returns the data a generated Secret's keys should have:
 // new values for the keys have lacks, and the present values of the
 // others, so GenerateManager keeps owning keys it generated earlier.
-func generatedData(spec map[string]genKey, have map[string]any) (map[string]any, []string, error) {
+func generatedData(spec map[string]genKey, have map[string]any, fromChart map[string][]byte) (map[string]any, []string, error) {
 	var keys []string
 	for k := range spec {
 		keys = append(keys, k)
@@ -126,11 +137,19 @@ func generatedData(spec map[string]genKey, have map[string]any) (map[string]any,
 			data[k] = v
 			continue
 		}
-		v, err := randomString(spec[k].Length, charsets[spec[k].Charset])
-		if err != nil {
-			return nil, nil, err
+		if spec[k].From == render.GenerateFromChart {
+			v, ok := fromChart[k]
+			if !ok {
+				return nil, nil, fmt.Errorf("key %q of this Secret comes from its Helm chart's render, which this operation doesn't have (it applies a stored manifest); run piri apply, or piri rollback --rerender", k)
+			}
+			data[k] = base64.StdEncoding.EncodeToString(v)
+		} else {
+			v, err := randomString(spec[k].Length, charsets[spec[k].Charset])
+			if err != nil {
+				return nil, nil, err
+			}
+			data[k] = encodeB64(v)
 		}
-		data[k] = encodeB64(v)
 		created = append(created, k)
 	}
 	return data, created, nil

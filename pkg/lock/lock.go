@@ -36,8 +36,9 @@ type File struct {
 
 // Entry pins one dependency.
 type Entry struct {
-	Ref     string `yaml:"ref,omitempty" json:"ref,omitempty"`
-	Version string `yaml:"version" json:"version"`
+	Ref     string            `yaml:"ref,omitempty" json:"ref,omitempty"`
+	Helm    *manifest.HelmDep `yaml:"helm,omitempty" json:"helm,omitempty"`
+	Version string            `yaml:"version" json:"version"`
 	// Digest is the OCI manifest digest of the package.
 	Digest string `yaml:"digest" json:"digest"`
 }
@@ -69,8 +70,8 @@ func (f *File) Validate() error {
 		switch {
 		case e == nil:
 			return fmt.Errorf("%s: packages.%s is empty", FileName, k)
-		case e.Ref == "":
-			return fmt.Errorf("%s: packages.%s has no ref", FileName, k)
+		case (e.Ref == "") == (e.Helm == nil):
+			return fmt.Errorf("%s: packages.%s must set exactly one of ref, helm", FileName, k)
 		case e.Version == "":
 			return fmt.Errorf("%s: packages.%s has no version", FileName, k)
 		case !validDigest(e.Digest):
@@ -154,10 +155,11 @@ func ManifestDigest(sections []Section) string {
 	sorted := append([]Section(nil), sections...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 	type dep struct {
-		Name    string `json:"name"`
-		Ref     string `json:"ref,omitempty"`
-		Version string `json:"version,omitempty"`
-		Path    string `json:"path,omitempty"`
+		Name    string            `json:"name"`
+		Ref     string            `json:"ref,omitempty"`
+		Version string            `json:"version,omitempty"`
+		Path    string            `json:"path,omitempty"`
+		Helm    *manifest.HelmDep `json:"helm,omitempty"`
 	}
 	type sec struct {
 		Path string `json:"path"`
@@ -167,7 +169,13 @@ func ManifestDigest(sections []Section) string {
 	for _, s := range sorted {
 		ds := []dep{}
 		for _, d := range s.Deps {
-			ds = append(ds, dep{d.Name, d.Ref, d.Version, d.Path})
+			// Only what resolution reads: allowNondeterministic doesn't
+			// change what's pinned.
+			var h *manifest.HelmDep
+			if d.Helm != nil {
+				h = &manifest.HelmDep{Repo: d.Helm.Repo, Chart: d.Helm.Chart}
+			}
+			ds = append(ds, dep{d.Name, d.Ref, d.Version, d.Path, h})
 		}
 		doc = append(doc, sec{s.Path, ds})
 	}

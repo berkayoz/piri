@@ -13,9 +13,9 @@ import (
 
 // flatten turns main()'s return value into phases (docs/04 "Entrypoint contract").
 func flatten(v starlark.Value, source sourceFunc, dictPos func(*starlark.Dict) (syntax.Position, bool)) ([]*Phase, error) {
-	// docs/06 returns a dependency's RenderResult directly ("Returning
-	// res from main ... merges its phases"); docs/04 says a list. Both
-	// work.
+	// docs/06 and docs/08 return a dependency's RenderResult directly
+	// ("Returning res from main ... merges its phases"); docs/04 says a
+	// list. Both work.
 	if res, ok := v.(*DepResult); ok {
 		v = starlark.NewList([]starlark.Value{res})
 	}
