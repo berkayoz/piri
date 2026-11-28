@@ -61,8 +61,9 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 
 ### C. Housekeeping (todo)
 
-#### C1. The `publish-examples` workflow and the new CI step haven't run (`todo`)
-- **Needed for the exit criterion:** push the repository to GitHub, then run `publish-examples` (workflow_dispatch or an `examples-*` tag). It publishes to `ghcr.io/<owner>/piri-examples`, signs keyless with cosign, and verifies with `cosign verify` from a fresh runner.
+#### C1. The `publish-examples` workflow and the new CI step haven't run (`todo`, later)
+- **Decision (user, 2026-11-28):** the M2 exit criterion counts as met by the local run below; the GHCR run happens later, once the repository is on GitHub. Not an M3 blocker.
+- **Then:** run `publish-examples` (workflow_dispatch or an `examples-*` tag). It publishes to `ghcr.io/<owner>/piri-examples`, signs keyless with cosign, and verifies with `cosign verify` from a fresh runner.
 - Untested parts: cosign keyless from GitHub Actions (cosign's own path, widely used), and cosign reading the credentials `piri login` writes to the Docker config.
 - GHCR packages start private; the verify job logs in. Make them public to show anonymous consumption.
 - **Done locally:** the same scripts pass against a local registry with cosign v3.1.4 key signatures, every example renders byte-identically from the verified digest, and verification with another key fails.
