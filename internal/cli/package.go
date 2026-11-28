@@ -9,6 +9,7 @@ import (
 
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/pkgsrc"
+	"piri.dev/piri/pkg/resolve"
 )
 
 func newPackageCmd(g *globals) *cobra.Command {
@@ -52,6 +53,10 @@ type nameVersion struct{ Name, Version string }
 // buildArchive packages a directory, after the checks every packaging
 // command shares (lockfile up to date).
 func buildArchive(dir string) (*archive.Archive, nameVersion, error) {
+	// docs/03: packaging uses only the lockfile, which must be current.
+	if err := resolve.CheckLock(dir); err != nil {
+		return nil, nameVersion{}, err
+	}
 	pkg, err := pkgsrc.Open(dir)
 	if err != nil {
 		return nil, nameVersion{}, err

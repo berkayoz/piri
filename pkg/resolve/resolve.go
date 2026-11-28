@@ -94,6 +94,9 @@ type Resolver struct {
 	// Version is a version constraint for a root OCI reference that has
 	// no tag or digest (--version).
 	Version string
+	// Resolved, if set, is told when a tag or version constraint is
+	// resolved to a digest (docs/11: --version resolution is logged).
+	Resolved func(from string, to registry.Ref)
 	// Verify, if set, is called for every package that came from a
 	// registry, before its code is used (signature verification).
 	Verify func(ctx context.Context, n *Node, p *registry.Package) error
@@ -206,8 +209,10 @@ func (r *Resolver) fetch(ctx context.Context, ref, constraint string) (*Node, *r
 	if err != nil {
 		return nil, nil, err
 	}
+	from := ref
 	switch {
 	case pr.Digest == "" && pr.Tag == "" && constraint != "":
+		from = ref + " " + constraint
 		pr, _, err = s.ResolveVersion(ctx, pr, constraint)
 	case constraint != "" && pr.Digest == "":
 		return nil, nil, fmt.Errorf("%s: give a tag or --version, not both", ref)
@@ -216,6 +221,9 @@ func (r *Resolver) fetch(ctx context.Context, ref, constraint string) (*Node, *r
 	}
 	if err != nil {
 		return nil, nil, err
+	}
+	if r.Resolved != nil && !strings.Contains(ref, "@") {
+		r.Resolved(from, pr)
 	}
 	return r.fetchPinned(ctx, pr)
 }
@@ -288,6 +296,21 @@ func hasLockedDeps(secs []lock.Section) bool {
 		}
 	}
 	return false
+}
+
+// CheckLock reports whether the package directory's piri.lock is present
+// when needed and up to date, without fetching anything.
+func CheckLock(dir string) error {
+	pkg, err := pkgsrc.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer pkg.Close()
+	lf, err := lock.Read(pkg.Dir)
+	if err != nil {
+		return err
+	}
+	return (&Resolver{}).checkLock(&Node{Pkg: pkg}, lf)
 }
 
 // ErrLockOutOfDate is returned when piri.lock doesn't match piri.yaml.
