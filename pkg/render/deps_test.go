@@ -90,7 +90,7 @@ schema = s.object(
     ),
 )
 `,
-		"app/main.star": mainStar,
+		"app/main.star":   mainStar,
 		"redis/piri.yaml": manifestYAML("redis", "application", ""),
 		"redis/schema.star": `load("@std//schema", "s")
 schema = s.object(
@@ -126,7 +126,7 @@ def name(ctx, s):
 		"common/lib/names.star": `def suffix(s):
     return "-" + s
 `,
-		"monitoring/piri.yaml": manifestYAML("monitoring", "library", "  crds:\n    typesOnly: [crds/*.yaml]\n"),
+		"monitoring/piri.yaml":                manifestYAML("monitoring", "library", "  crds:\n    typesOnly: [crds/*.yaml]\n"),
 		"monitoring/crds/servicemonitor.yaml": serviceMonitorCRD,
 		"monitoring/lib.star": `load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
 def service_monitor(name, port):
