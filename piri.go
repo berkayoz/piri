@@ -2,9 +2,9 @@
 // (docs/02-architecture.md#embedding-as-a-library): GitOps tools and
 // controllers can render packages without shelling out to the CLI.
 //
-//	r := piri.NewRenderer(piri.WithKubeVersion("1.34"))
+//	r := piri.NewRenderer(piri.WithCache(dir), piri.WithKubeVersion("1.34"))
 //	res, err := r.Render(ctx, piri.RenderRequest{
-//	    Package: "./myapp",
+//	    Package: "oci://ghcr.io/acme/myapp:1.4.0",
 //	    Values:  []piri.ValuesSource{piri.File("prod.yaml")},
 //	    Release: piri.ReleaseInfo{Name: "myapp", Namespace: "web"},
 //	})
@@ -17,11 +17,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
+
+	"github.com/opencontainers/go-digest"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/policy"
+	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/render"
+	"piri.dev/piri/pkg/resolve"
+	"piri.dev/piri/pkg/trust"
 	"piri.dev/piri/pkg/values"
 )
 
@@ -33,15 +38,23 @@ type Result = render.Result
 type OutputOptions = render.OutputOptions
 
 // Renderer renders packages. It is safe for concurrent use; each Render
-// call evaluates in its own sandbox.
-type Renderer struct{ opts options }
+// call evaluates in its own sandbox. Packages and dependencies fetched
+// from registries share one content-addressed cache.
+type Renderer struct {
+	opts options
+	res  *resolve.Resolver
+}
 
 type options struct {
-	profile     *profile.Profile
-	kubeVersion string
-	maxSteps    uint64
-	strictKinds bool
-	policy      *policy.Config
+	profile        *profile.Profile
+	kubeVersion    string
+	maxSteps       uint64
+	strictKinds    bool
+	policy         *policy.Config
+	cacheDir       string
+	registryConfig string
+	plainHTTP      []string
+	trust          *trust.Policy
 }
 
 // Option configures a Renderer.
@@ -64,11 +77,47 @@ func WithStrictKinds() Option { return func(o *options) { o.strictKinds = true }
 // on error-level violations; the default levels are in policy.Rules.
 func WithPolicy(c *policy.Config) Option { return func(o *options) { o.policy = c } }
 
+// WithCache sets the package cache directory (default
+// $XDG_CACHE_HOME/piri). Blobs are verified against their digest on read.
+func WithCache(dir string) Option { return func(o *options) { o.cacheDir = dir } }
+
+// WithRegistryConfig reads registry credentials from a Docker-style config
+// file instead of the Docker config and its credential helpers.
+func WithRegistryConfig(file string) Option { return func(o *options) { o.registryConfig = file } }
+
+// WithPlainHTTP reaches these registries (host[:port]) over plain HTTP.
+// For local test registries only.
+func WithPlainHTTP(hosts ...string) Option {
+	return func(o *options) { o.plainHTTP = append(o.plainHTTP, hosts...) }
+}
+
+// WithVerify verifies every package fetched from a registry (the root and
+// each locked dependency) against a trust policy (see trust.Load) before
+// its code runs; renders fail when a required signature is missing or
+// invalid.
+func WithVerify(p *trust.Policy) Option { return func(o *options) { o.trust = p } }
+
 // NewRenderer returns a Renderer.
 func NewRenderer(opts ...Option) *Renderer {
 	r := &Renderer{}
 	for _, o := range opts {
 		o(&r.opts)
+	}
+	r.res = &resolve.Resolver{
+		CacheDir: r.opts.cacheDir,
+		Registry: registry.Options{ConfigFile: r.opts.registryConfig, PlainHTTP: r.opts.plainHTTP},
+	}
+	if p := r.opts.trust; p != nil {
+		r.res.Verify = func(ctx context.Context, _ *resolve.Node, pkg *registry.Package) error {
+			s, err := r.res.RegistryStore()
+			if err != nil {
+				return err
+			}
+			v := &trust.Verifier{Policy: p, Client: s.Client, Sigstore: &trust.Sigstore{TUFCacheDir: trust.CacheDir(s.Cache.Dir)}}
+			subject := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: digest.Digest(pkg.Digest()), Size: int64(len(pkg.Raw))}
+			_, err = v.Verify(ctx, pkg.Ref, subject)
+			return err
+		}
 	}
 	return r
 }
@@ -110,19 +159,30 @@ func Values(v map[string]any) ValuesSource { return ValuesSource{data: v} }
 
 // RenderRequest describes one render.
 type RenderRequest struct {
-	// Package is a local package directory; its path: dependencies are
-	// resolved relative to it. OCI references (oci://...) are planned for M2.
+	// Package is a package directory (its path: dependencies resolve
+	// relative to it), a .piri.tgz archive, or an OCI reference:
+	// oci://host/repo:tag, oci://host/repo@sha256:..., or oci://host/repo
+	// with Version.
 	Package string
+	// Version is a version constraint for an OCI reference without a tag
+	// ("^1.4"); the highest matching tag is used.
+	Version string
 	Values  []ValuesSource
 	Release ReleaseInfo
 }
 
 // Render renders a package. Cancelling ctx stops the evaluation.
 func (r *Renderer) Render(ctx context.Context, req RenderRequest) (*Result, error) {
-	if strings.Contains(req.Package, "://") {
-		return nil, fmt.Errorf("%s: only local package directories are supported yet (OCI is planned for M2)", req.Package)
+	if req.Version != "" && !registry.IsRef(req.Package) {
+		return nil, fmt.Errorf("%s: Version applies to oci:// references only", req.Package)
+	}
+	res := r.res
+	if req.Version != "" {
+		// The resolver is shared; give this request its own constraint.
+		res = &resolve.Resolver{CacheDir: r.res.CacheDir, Registry: r.res.Registry, Store: mustStore(r.res), Version: req.Version, Verify: r.res.Verify}
 	}
 	rr := render.Request{
+		Resolver:    res,
 		Context:     ctx,
 		Package:     req.Package,
 		ReleaseName: req.Release.Name,
@@ -172,4 +232,11 @@ func (r *Renderer) Render(ctx context.Context, req RenderRequest) (*Result, erro
 		}
 	}
 	return render.Render(rr)
+}
+
+// mustStore returns the shared resolver's store (nil if it can't be
+// created; the resolve then reports the error).
+func mustStore(r *resolve.Resolver) *registry.Store {
+	s, _ := r.RegistryStore()
+	return s
 }

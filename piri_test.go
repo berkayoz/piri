@@ -2,10 +2,18 @@ package piri_test
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"piri.dev/piri"
+	"piri.dev/piri/pkg/archive"
+	"piri.dev/piri/pkg/pkgsrc"
+	"piri.dev/piri/pkg/registry"
+	"piri.dev/piri/pkg/registry/registrytest"
+	"piri.dev/piri/pkg/trust"
 )
 
 func TestRendererLibraryAPI(t *testing.T) {
@@ -42,5 +50,63 @@ func TestRendererLibraryAPI(t *testing.T) {
 	}
 	if _, err := r.Render(context.Background(), piri.RenderRequest{Package: "oci://ghcr.io/x/y:1"}); err == nil {
 		t.Error("OCI refs should be rejected for now")
+	}
+}
+
+func TestRendererOCI(t *testing.T) {
+	ctx := context.Background()
+	host := registrytest.Start(t)
+	pkg, err := pkgsrc.Open("examples/webapp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := archive.Build(pkg, archive.Options{})
+	pkg.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	man, _ := os.ReadFile("examples/webapp/piri.yaml")
+	art, err := registry.Build(registry.Input{Archive: a, ManifestYAML: man})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := registry.NewStore(t.TempDir(), registry.Options{PlainHTTP: []string{host}, ConfigFile: filepath.Join(t.TempDir(), "c.json")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := registry.ParseRef("oci://" + host + "/acme/webapp:0.1.0")
+	if _, _, err := s.Push(ctx, ref, art, false); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := []piri.Option{piri.WithCache(t.TempDir()), piri.WithPlainHTTP(host), piri.WithRegistryConfig(filepath.Join(t.TempDir(), "c.json"))}
+	r := piri.NewRenderer(opts...)
+	local, err := piri.NewRenderer().Render(ctx, piri.RenderRequest{Package: "examples/webapp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range []piri.RenderRequest{
+		{Package: "oci://" + host + "/acme/webapp:0.1.0"},
+		{Package: "oci://" + host + "/acme/webapp", Version: "^0.1"},
+	} {
+		res, err := r.Render(ctx, req)
+		if err != nil {
+			t.Fatalf("%+v: %v", req, err)
+		}
+		a, _ := res.YAML(piri.OutputOptions{})
+		b, _ := local.YAML(piri.OutputOptions{})
+		if a != b {
+			t.Fatalf("%+v: output differs from the local render", req)
+		}
+	}
+
+	// A trust policy that requires a signature rejects the unsigned package.
+	pol, err := trust.Parse([]byte("apiVersion: piri.dev/v1alpha1\nkind: TrustPolicy\nrules:\n  - match: oci://" + host + "/acme/*\n    key: k.pub\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict := piri.NewRenderer(append(opts, piri.WithVerify(pol))...)
+	if _, err := strict.Render(ctx, piri.RenderRequest{Package: "oci://" + host + "/acme/webapp:0.1.0"}); !errors.Is(err, trust.ErrNotVerified) {
+		t.Fatalf("unsigned package rendered: %v", err)
 	}
 }
