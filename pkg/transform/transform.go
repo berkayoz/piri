@@ -82,7 +82,9 @@ type Target struct {
 	Namespace     string `json:"namespace,omitempty" yaml:"namespace,omitempty"`
 	LabelSelector string `json:"labelSelector,omitempty" yaml:"labelSelector,omitempty"`
 	Phase         string `json:"phase,omitempty" yaml:"phase,omitempty"`
-	// Source is a dependency alias, or "self" for the root package.
+	// Source is a dependency alias path ("redis" selects redis and its
+	// dependencies, "redis/common" only that dependency of redis), or
+	// "self" for the root package's own objects.
 	Source string `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
@@ -282,6 +284,22 @@ func (t *Target) validate(where string) error {
 	if t.LabelSelector != "" {
 		if _, err := labels.Parse(t.LabelSelector); err != nil {
 			return fmt.Errorf("%s.labelSelector: %v", where, err)
+		}
+	}
+	if err := checkSource(t.Source); err != nil {
+		return fmt.Errorf("%s.source: %v", where, err)
+	}
+	return nil
+}
+
+// checkSource checks a target's source: "self" or an alias path.
+func checkSource(s string) error {
+	if s == "" || s == "self" {
+		return nil
+	}
+	for _, a := range strings.Split(s, "/") {
+		if a == "" || a == "self" {
+			return fmt.Errorf("%q: want self or a dependency alias path such as redis or redis/common", s)
 		}
 	}
 	return nil

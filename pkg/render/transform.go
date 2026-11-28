@@ -61,7 +61,7 @@ func (r *renderer) applyTransforms(phases []*Phase, rel eval.Release, vals starl
 					md[k] = map[string]any{}
 				}
 			}
-			objs = append(objs, &transform.Object{Data: o.Data, Phase: p.Name, Source: sourceAlias(o), Orig: o})
+			objs = append(objs, &transform.Object{Data: o.Data, Phase: p.Name, Source: o.AliasPath, Orig: o})
 		}
 	}
 	env := transform.Env{
@@ -114,19 +114,6 @@ func newPhase(name string) *Phase {
 	}
 	d := eval.DefaultPhase(name, order)
 	return &Phase{Name: d.Name, Order: d.Order, When: d.When, Wait: d.Wait, Cleanup: d.Cleanup, OnFailure: d.OnFailure}
-}
-
-// sourceAlias is the dependency alias an object came from ("" for the
-// root), from its piri.dev/source annotation (<alias>@<version>).
-func sourceAlias(o *Object) string {
-	s, ok := annotation(o, AnnotationSource)
-	if !ok {
-		return ""
-	}
-	if i := strings.LastIndex(s, "@"); i > 0 {
-		return s[:i]
-	}
-	return s
 }
 
 // effectiveNamespace is the namespace Normalize will give an object.

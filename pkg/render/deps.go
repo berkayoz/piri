@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"path"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
@@ -43,8 +44,13 @@ func (r *renderer) renderDep(thread *starlark.Thread, dep *eval.Scope, vals star
 		return nil, err
 	}
 	source := dep.Alias() + "@" + dep.Manifest().Metadata.Version
+	seen := map[*Object]bool{}
 	for _, ph := range pr.phases {
 		for _, o := range ph.Objects {
+			if seen[o] {
+				continue
+			}
+			seen[o] = true
 			md, _ := o.Data["metadata"].(map[string]any)
 			if md == nil {
 				md = map[string]any{}
@@ -58,6 +64,9 @@ func (r *renderer) renderDep(thread *starlark.Thread, dep *eval.Scope, vals star
 			if _, set := ann[AnnotationSource]; !set {
 				ann[AnnotationSource] = source
 			}
+			// Each dependency level prefixes its alias: objects of redis's
+			// own dependency common end up as "redis/common".
+			o.AliasPath = path.Join(dep.Alias(), o.AliasPath)
 		}
 	}
 	res := &DepResult{label: dep.Label, conv: r.ev.Converter(), crds: r.ev.CRDs, phases: pr.phases, notes: pr.notes, source: r.objectSource}
@@ -304,6 +313,7 @@ func (d *DepResult) mapFn(thread *starlark.Thread, b *starlark.Builtin, args sta
 			if !n.Pos.IsValid() {
 				n.Pos, n.Package, n.Source = o.Pos, o.Package, o.Source
 			}
+			n.AliasPath = o.AliasPath
 			// Replacements still come from the dependency.
 			if src, ok := annotation(o, AnnotationSource); ok {
 				setAnnotationIfAbsent(n, AnnotationSource, src)

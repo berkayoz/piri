@@ -156,3 +156,26 @@ func TestLoadNumbers(t *testing.T) {
 		t.Errorf("numbers: %#v", spec)
 	}
 }
+
+func TestSourcePaths(t *testing.T) {
+	for _, tc := range []struct {
+		want, path string
+		ok         bool
+	}{
+		{"self", "", true}, {"self", "redis", false},
+		{"redis", "redis", true}, {"redis", "redis/common", true}, {"redis", "redisx", false}, {"redis", "", false},
+		{"redis/common", "redis/common", true}, {"redis/common", "redis", false}, {"common", "redis/common", false},
+	} {
+		if got := sourceMatches(tc.want, tc.path); got != tc.ok {
+			t.Errorf("source %q on %q: got %v", tc.want, tc.path, got)
+		}
+	}
+	for _, bad := range []string{"redis/", "/redis", "a//b", "self/x", "redis/self"} {
+		if _, err := (&Target{Source: bad}).compile(); err == nil || !strings.Contains(err.Error(), "dependency alias path") {
+			t.Errorf("source %q: want an error, got %v", bad, err)
+		}
+		if err := Validate([]Transform{{Drop: &Drop{Target: Target{Source: bad}}}}); err == nil || !strings.Contains(err.Error(), "target.source") {
+			t.Errorf("source %q: want a load-time error, got %v", bad, err)
+		}
+	}
+}

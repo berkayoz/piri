@@ -98,6 +98,11 @@ type Object struct {
 	Source  string          // "main.star:12:20", or "" if unknown
 	Pos     syntax.Position // where the object was built, if known
 	Typed   bool            // validated against a known schema
+	// AliasPath is the path of dependency aliases from the root package
+	// to the dependency that rendered the object ("redis/common"); empty
+	// for the root package's own objects. Transform targets select on it
+	// (source).
+	AliasPath string
 }
 
 // Origin is Package and Source combined ("redis@1.0.0 main.star:3:9").

@@ -12,10 +12,6 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 
 ### A. Design choices made during M3 (confirm or change)
 
-#### A2. Transform `source` selects the innermost dependency (`decide`)
-- **What:** `source: <alias>` compares with the `piri.dev/source` annotation, which names the dependency whose render produced the object first. An object that `redis` gets from its own dependency `common` has `source: common@…`, so `source: redis` doesn't match it.
-- **Option:** match alias paths (`redis/common`), or treat `source: redis` as "redis and everything below it", which would need the alias path recorded on objects.
-
 #### A3. Transforms can't see ownership labels (`check`)
 - Transforms run before Normalize (docs/06), so `labelSelector: piri.dev/release=x` matches nothing, and a transform can't change ownership metadata (Normalize overwrites it). Namespaces are matched as defaulted (CHANGELOG M3, choice 1).
 
@@ -55,6 +51,7 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 
 ### Done
 
+- **A2. Transform `source` selected the innermost dependency.** Decided (user, 2026-11-29): `source` is a dependency alias path; `source: redis` matches redis and everything below it, `redis/common` only that subtree (CHANGELOG M3, choice 23). The `piri.dev/source` annotation is unchanged.
 - **A1. Strategic merge patches link every built-in API type.** Merge metadata now comes from the target minor's type bundle, not from client-go's compiled-in Go types.
 - **B5. Merge semantics for CRDs, and for merge patches generally.** Decided (user, 2026-11-28): `patch.merge` merges as server-side apply does, for built-in kinds and CRDs alike, using structured-merge-diff with a schema from the bundles (CHANGELOG M3, choice 22). An e2e test compares it with the API server on every minor. This replaces strategic merge and the earlier single-key rule for CRDs.
 - **A4. Binary size.** Decided (user, 2026-11-28): size isn't a goal; the design and code are. The real problem was A1, where render behaviour came from compiled-in 1.37 Go types instead of the target minor's bundle. With that fixed, linking `k8s.io/api` through client-go (discovery, typed clientset for piri's own Secrets and Leases) creates no second source of truth, and client-go's well-tested discovery is better than a copy of it. A dynamic-only client with piri's own discovery was tried (31.2 MB) and reverted. The binary stays 46.6 MB (33.0 MB stripped).

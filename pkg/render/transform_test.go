@@ -2,6 +2,8 @@ package render
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -144,5 +146,82 @@ func TestTransformLoadErrors(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", src, err, want)
 		}
+	}
+}
+
+// TestTransformSourcePaths: source selects a dependency by alias path,
+// with everything below it, in a tree where two dependencies share the
+// alias of their own dependency (app -> redis -> common, app -> postgres
+// -> common). The piri.dev/source annotation stays <alias>@<version>.
+func TestTransformSourcePaths(t *testing.T) {
+	cm := func(name string) string {
+		return `load("@k8s//core/v1", "ConfigMap")
+def main(ctx):
+    objs = [ConfigMap(metadata = {"name": "` + name + `"})]
+    for alias in ["redis", "postgres", "common"]:
+        if hasattr(ctx.deps, alias):
+            objs.append(getattr(ctx.deps, alias).render(values = {}))
+    return objs
+`
+	}
+	deps := func(names ...string) string {
+		if len(names) == 0 {
+			return ""
+		}
+		s := "  dependencies:\n"
+		for _, n := range names {
+			s += "    - name: " + n + "\n      path: ../" + n + "\n"
+		}
+		return s
+	}
+	files := map[string]string{
+		"app/piri.yaml":      manifestYAML("app", "application", deps("redis", "postgres")),
+		"app/main.star":      cm("app"),
+		"redis/piri.yaml":    manifestYAML("redis", "application", deps("common")),
+		"redis/main.star":    cm("redis"),
+		"postgres/piri.yaml": manifestYAML("postgres", "application", "  dependencies:\n    - name: common\n      path: ../common2\n"),
+		"postgres/main.star": cm("postgres"),
+		"common/piri.yaml":   manifestYAML("common", "application", ""),
+		"common/main.star":   cm("redis-common"),
+		"common2/piri.yaml":  manifestYAML("common", "application", ""),
+		"common2/main.star":  cm("postgres-common"),
+	}
+	dir := filepath.Join(tree(t, files), "app")
+	render := func(source string) []string {
+		t.Helper()
+		ts := []transform.Transform{{Labels: map[string]string{"hit": "yes"}, Target: &transform.Target{Source: source}}}
+		res, err := Render(Request{Package: dir, ReleaseName: "r", Namespace: "ns", Transforms: ts})
+		if err != nil {
+			t.Fatalf("source %q: %v", source, err)
+		}
+		var hit []string
+		for _, o := range res.Objects() {
+			md := o.Data["metadata"].(map[string]any)
+			if l, _ := md["labels"].(map[string]any); l["hit"] == "yes" {
+				hit = append(hit, o.Name())
+			}
+			if o.Name() == "redis-common" && md["annotations"].(map[string]any)[AnnotationSource] != "common@1.2.0" {
+				t.Errorf("annotation changed: %v", md["annotations"])
+			}
+		}
+		sort.Strings(hit)
+		return hit
+	}
+	for _, tc := range []struct{ source, want string }{
+		{"self", "app"},
+		{"redis", "redis redis-common"},
+		{"redis/common", "redis-common"},
+		{"postgres/common", "postgres-common"},
+		{"postgres", "postgres postgres-common"},
+	} {
+		if got := strings.Join(render(tc.source), " "); got != tc.want {
+			t.Errorf("source %q matches %q, want %q", tc.source, got, tc.want)
+		}
+	}
+	// A bare inner alias isn't a top-level dependency: no match, which is
+	// an error unless the transform is optional.
+	ts := []transform.Transform{{Labels: map[string]string{"hit": "yes"}, Target: &transform.Target{Source: "common"}}}
+	if _, err := Render(Request{Package: dir, Transforms: ts}); err == nil || !strings.Contains(err.Error(), "matches no objects") {
+		t.Errorf("source common: want a no-match error, got %v", err)
 	}
 }

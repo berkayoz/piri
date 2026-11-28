@@ -19,8 +19,8 @@ type Object struct {
 	Data map[string]any
 	// Phase is the object's phase.
 	Phase string
-	// Source is the alias of the dependency that rendered the object, ""
-	// for the root package.
+	// Source is the alias path of the dependency that rendered the
+	// object ("redis/common"), "" for the root package.
 	Source string
 	// Orig is the caller's object this one came from (nil for objects a
 	// Starlark transform created). Apply keeps it on patched objects.
@@ -170,6 +170,9 @@ type selector struct {
 
 func (t *Target) compile() (*selector, error) {
 	s := &selector{t: *t}
+	if err := checkSource(t.Source); err != nil {
+		return nil, fmt.Errorf("source: %v", err)
+	}
 	if t.LabelSelector != "" {
 		ls, err := labels.Parse(t.LabelSelector)
 		if err != nil {
@@ -213,14 +216,8 @@ func (s *selector) match(o *Object, env Env) bool {
 	if t.Phase != "" && t.Phase != o.Phase {
 		return false
 	}
-	if t.Source != "" {
-		src := o.Source
-		if src == "" {
-			src = "self"
-		}
-		if t.Source != src {
-			return false
-		}
+	if t.Source != "" && !sourceMatches(t.Source, o.Source) {
+		return false
 	}
 	if s.labels != nil {
 		set := labels.Set{}
@@ -351,4 +348,15 @@ func fromJSONNumbers(v any) any {
 		return x
 	}
 	return v
+}
+
+// sourceMatches reports whether a target's source selects an object's
+// alias path: "self" is the root package's own objects, and an alias path
+// selects that dependency and everything below it ("redis" matches
+// "redis" and "redis/common").
+func sourceMatches(want, path string) bool {
+	if want == "self" {
+		return path == ""
+	}
+	return path == want || strings.HasPrefix(path, want+"/")
 }
