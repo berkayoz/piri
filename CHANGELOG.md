@@ -20,6 +20,12 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 - **`@std//resources`** (docs/04): `requirements(cpu =, memory =, limit_cpu =, limit_memory =, ephemeral_storage =, ...)` (the memory limit defaults to the memory request; no default CPU limit), `merge`, `add`, `max`, `scale`, `fits(r, budget)` and `problems(r)` (requests above limits). Quantities are handled exactly with `quantity.parse()`.
 
+- **`piri test [dir]`** (`pkg/testing`, docs/10) with `--update-snapshots`, `--run <regex>` and `--kube-versions`, plus the profile and limit flags of `lint`.
+  - **Values snapshot cases**: each `tests/values/<case>.yaml` is rendered and compared with `tests/snapshots/<case>.yaml` (canonical YAML, `# Phase:` comments, no source comments). A difference fails with a unified diff. `# piri:test` directives apply (`release=`, `namespace=`, `kube=`, `expect-error=`; expect-error cases have no snapshot). Snapshots without a case fail the run, and `--update-snapshots` removes them.
+  - **Starlark unit tests**: `test_*` functions of `tests/*_test.star`, run in definition order, each with a fresh step budget. They can `load()` package files. The `t` API is the one in docs/10: `t.render(values =, name =, namespace =, kube_version =, api_versions =, transforms =)`, `t.eq`/`t.ne` (with a per-path structural diff of objects and values), `t.true`, `t.contains`, `t.fails(fn, substring)`, `t.snapshot(name, value)` (`tests/snapshots/<file>/<name>.yaml`, e.g. `main_test/ingress-tls.yaml`), `t.policy(res)` (a list of `struct(rule, level, object, message)`) and `t.package`.
+  - **Matrix**: every case and test runs against each bundled minor within `spec.kube.versions` (or the default profile when there is no range). Snapshots are shared; output that differs between versions fails with a diff and a hint to pin the case (`kube=`) or the render (`kube_version=`).
+  - `examples/webapp` has snapshots and `tests/main_test.star`; `piri init` scaffolds `tests/main_test.star` and writes the snapshots of the scaffolded cases, so a new package passes `piri test`.
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
@@ -29,7 +35,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 5. **`res.find()` also accepts `namespace=`.** `res.filter(fn)` passes frozen copies; `res.map(fn)` passes mutable copies and accepts an object, a dict, a list or `None`.
 6. **Render-level profile copies**: CRD scopes are added to a copy of the kube profile, so a `piri.WithProfile` profile shared by concurrent renders isn't mutated (it was in M0).
 7. **Policy rule details** where docs/06 is brief: PIRI001 accepts digests and treats a port colon (`localhost:5000/x`) as no tag; PIRI002 wants a memory limit and CPU and memory requests (a memory limit counts as the memory request, as Kubernetes defaults it); PIRI002/PIRI003 check init containers too, PIRI004 only regular containers; PIRI005 compares the decoded `data` and `stringData` of Secrets with ConfigMap `data`/`binaryData`; PIRI006 checks `apps` workloads' `matchLabels`; PIRI007 skips cluster-scoped objects.
-8. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
+8. **`piri test` details**: `t.render()` runs values, evaluation, dependencies and Normalize but not policy (`t.policy` runs it on demand), and values-case renders skip policy too (`piri lint` reports policy). `transforms =` other than an empty list fails with "planned for M3". `piri test` takes no values flags (like `lint`). Libraries can't be tested directly; test them through an application package. The runner lives in `pkg/testing` as docs/02 lays out; its package name is `testing`.
+9. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
 
 ## M0: Render core (unreleased)
 

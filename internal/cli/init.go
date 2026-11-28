@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	ptest "piri.dev/piri/pkg/testing"
 )
 
 //go:embed all:scaffold
@@ -66,7 +68,16 @@ func newInitCmd(g *globals) *cobra.Command {
 			}
 			fmt.Fprintf(g.out, "Created %s package %q in %s\n", kind, name, dir)
 			if !library {
-				fmt.Fprintf(g.out, "Next: piri render %s\n", dir)
+				// Write the snapshots of the scaffolded cases, so piri test
+				// passes on a fresh package.
+				sum, err := ptest.Run(ptest.Options{Dir: dir, Update: true})
+				if err != nil {
+					return err
+				}
+				if sum.Failed > 0 {
+					return fmt.Errorf("the scaffolded tests fail; please report this as a bug")
+				}
+				fmt.Fprintf(g.out, "Next: piri render %s, piri test %s\n", dir, dir)
 			}
 			return nil
 		},

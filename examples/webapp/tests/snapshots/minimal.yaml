@@ -1,0 +1,151 @@
+---
+# Phase: main
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+---
+apiVersion: v1
+data:
+  webapp.toml: |
+    [server]
+    listen = "0.0.0.0:8080"
+    read_timeout = "10s"
+
+    [session]
+    store = "redis"
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-config
+  namespace: default
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+spec:
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  selector:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/name: webapp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: web
+      app.kubernetes.io/instance: webapp
+      app.kubernetes.io/name: webapp
+  template:
+    metadata:
+      annotations:
+        checksum/config: 4d7fdc94e9224c7af19f939bae9347ee4ad2c37c0b12cf107909999c5b7f68e3
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: webapp
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/version: 2.3.1
+    spec:
+      containers:
+        - env: []
+          image: ghcr.io/example/webapp:2.3.1
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+          name: web
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /etc/webapp
+              name: config
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: webapp
+      volumes:
+        - configMap:
+            name: webapp-config
+          name: config
+        - emptyDir: {}
+          name: tmp

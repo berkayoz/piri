@@ -171,3 +171,28 @@ func FromFile(f *File, extraAPIs []string) (*Profile, error) {
 	}
 	return p, nil
 }
+
+// BundledIn returns the bundled minors (oldest first) whose default
+// profile version satisfies a spec.kube.versions constraint. An empty
+// constraint matches every bundled minor.
+func BundledIn(constraint string) ([]string, error) {
+	avail := kubedata.Available()
+	if constraint == "" {
+		return avail, nil
+	}
+	c, err := semver.NewConstraint(constraint)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, minor := range avail {
+		p, err := New(minor, nil)
+		if err != nil {
+			return nil, err
+		}
+		if c.Check(p.Version) {
+			out = append(out, minor)
+		}
+	}
+	return out, nil
+}

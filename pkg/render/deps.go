@@ -20,27 +20,18 @@ const AnnotationSource = "piri.dev/source"
 // renderDep implements ctx.deps.<alias>.render(values =, name =). It is
 // pure and memoized for identical arguments.
 func (r *renderer) renderDep(thread *starlark.Thread, dep *eval.Scope, vals starlark.Value, rel eval.Release) (starlark.Value, error) {
-	layer := values.New()
-	if vals != starlark.None {
-		p, err := typed.ToPlain(vals)
-		if err != nil {
-			return nil, fmt.Errorf("values: %v", err)
-		}
-		m, ok := p.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("values must be a dict or values struct, got %s", vals.Type())
-		}
-		layer.Data = m
-		recordOrder(vals, "", layer.Order)
-	}
 	where := "values passed to ctx.deps." + dep.Alias() + ".render()"
 	if thread.CallStackDepth() > 1 {
 		loc := r.ev.Loc(thread.CallFrame(1).Pos)
 		where += " at " + loc.String()
 	}
-	layer.Prov[""] = values.Source{Flag: where}
+	layer, err := ValuesFromStarlark(vals, where)
+	if err != nil {
+		return nil, err
+	}
+	var key string
 
-	key, err := canon.JSON(map[string]any{"dep": dep.Node.Path, "release": rel.Name, "values": layer.Data})
+	key, err = canon.JSON(map[string]any{"dep": dep.Node.Path, "release": rel.Name, "values": layer.Data})
 	if err != nil {
 		return nil, err
 	}
@@ -116,9 +107,30 @@ var (
 	_ starlark.HasAttrs = (*DepResult)(nil)
 )
 
-// NewTestResult wraps a full render result for Starlark tests.
-func NewTestResult(res *Result, conv *typed.Converter, crds *crd.Set) *DepResult {
-	return &DepResult{label: res.Package.Metadata.Name + "@" + res.Package.Metadata.Version, conv: conv, crds: crds, phases: res.Phases, notes: res.Notes, Result: res}
+// Value wraps a full render result as a Starlark RenderResult (t.render()).
+func (res *Result) Value() *DepResult {
+	return &DepResult{label: res.Package.Metadata.Name + "@" + res.Package.Metadata.Version, conv: res.conv, crds: res.crds, phases: res.Phases, notes: res.Notes, Result: res}
+}
+
+// ValuesFromStarlark converts a Starlark dict or values struct into a
+// values layer, keeping dict key order. src names where it came from.
+func ValuesFromStarlark(v starlark.Value, src string) (*values.Values, error) {
+	layer := values.New()
+	if v == starlark.None {
+		return layer, nil
+	}
+	p, err := typed.ToPlain(v)
+	if err != nil {
+		return nil, fmt.Errorf("values: %v", err)
+	}
+	m, ok := p.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("values must be a dict or values struct, got %s", v.Type())
+	}
+	layer.Data = m
+	recordOrder(v, "", layer.Order)
+	layer.Prov[""] = values.Source{Flag: src}
+	return layer, nil
 }
 
 // Phases returns the result's phases.

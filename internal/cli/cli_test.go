@@ -33,6 +33,9 @@ func TestInitLintRender(t *testing.T) {
 			if kind == "library" {
 				return
 			}
+			if out, errOut, code := run(t, "test", dir); code != 0 || !strings.Contains(out, "test: 5 passed, 0 failed") {
+				t.Fatalf("test of fresh scaffold:\n%s%s", out, errOut)
+			}
 			out, errOut, code := run(t, "render", dir, "--set", "replicas=3", "-o", "inventory")
 			if code != 0 {
 				t.Fatalf("render: %s", errOut)
@@ -148,5 +151,22 @@ func TestFmtManifest(t *testing.T) {
 	want := "# top\napiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: x # n\n  version: 1.0.0\nspec:\n  type: application\n"
 	if string(got) != want {
 		t.Errorf("formatted:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestExampleTests(t *testing.T) {
+	out, errOut, code := run(t, "test", "../../examples/webapp")
+	if code != 0 || !strings.Contains(out, ", 0 failed") {
+		t.Fatalf("piri test examples/webapp:\n%s%s", out, errOut)
+	}
+}
+
+func TestPolicyExitCode(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "piri.yaml"), []byte("apiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: p\n  version: 1.0.0\nspec:\n  type: application\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n    return [{\"apiVersion\": \"v1\", \"kind\": \"ConfigMap\", \"metadata\": {\"name\": \"c\", \"namespace\": \"elsewhere\"}}]\n"), 0o644)
+	_, errOut, code := run(t, "render", dir)
+	if code != ExitPolicy || !strings.Contains(errOut, "error[policy]: PIRI007") {
+		t.Fatalf("exit %d:\n%s", code, errOut)
 	}
 }

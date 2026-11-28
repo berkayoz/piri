@@ -1,0 +1,415 @@
+---
+# Phase: migrate
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    piri.dev/phase: migrate
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-migrate
+  namespace: default
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/instance: webapp
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/version: 2.3.1
+    spec:
+      containers:
+        - command:
+            - webapp
+            - migrate
+          env:
+            - name: REDIS_ADDR
+              value: webapp-redis:6379
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: webapp-redis-auth
+          image: ghcr.io/example/webapp:2.3.1
+          imagePullPolicy: IfNotPresent
+          name: migrate
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+---
+# Phase: main
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+---
+apiVersion: v1
+data:
+  webapp.toml: |
+    [server]
+    listen = "0.0.0.0:8080"
+    read_timeout = "10s"
+
+    [session]
+    store = "redis"
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-config
+  namespace: default
+---
+apiVersion: v1
+data:
+  redis.conf: |
+    maxmemory 200mb
+    maxmemory-policy allkeys-lru
+    appendonly yes
+    dir /data
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-redis-config
+  namespace: default
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    piri.dev/generate: '{"password":{"charset":"alnum","length":32}}'
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-redis-auth
+  namespace: default
+type: Opaque
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+spec:
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  selector:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/name: webapp
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-redis
+  namespace: default
+spec:
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+  selector:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/name: webapp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: web
+      app.kubernetes.io/instance: webapp
+      app.kubernetes.io/name: webapp
+  template:
+    metadata:
+      annotations:
+        checksum/config: 4d7fdc94e9224c7af19f939bae9347ee4ad2c37c0b12cf107909999c5b7f68e3
+      labels:
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: webapp
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/version: 2.3.1
+    spec:
+      containers:
+        - env:
+            - name: REDIS_ADDR
+              value: webapp-redis:6379
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: webapp-redis-auth
+          image: ghcr.io/example/webapp:2.3.1
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+          name: web
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /etc/webapp
+              name: config
+              readOnly: true
+            - mountPath: /tmp
+              name: tmp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: webapp
+      volumes:
+        - configMap:
+            name: webapp-config
+          name: config
+        - emptyDir: {}
+          name: tmp
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: redis
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp-redis
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: redis
+      app.kubernetes.io/instance: webapp
+      app.kubernetes.io/name: webapp
+  serviceName: webapp-redis
+  template:
+    metadata:
+      annotations:
+        checksum/config: 027bc79650c88c572ff0709b101eb796e5c0d143e92307b68614868aacf33b6e
+      labels:
+        app.kubernetes.io/component: redis
+        app.kubernetes.io/instance: webapp
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/version: 2.3.1
+    spec:
+      containers:
+        - command:
+            - sh
+            - -c
+            - exec redis-server /etc/redis/redis.conf --requirepass "$REDIS_PASSWORD"
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: webapp-redis-auth
+          image: redis:7.4-alpine
+          name: redis
+          ports:
+            - containerPort: 6379
+              name: redis
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - redis-cli -a "$REDIS_PASSWORD" ping | grep PONG
+            periodSeconds: 5
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /data
+              name: data
+            - mountPath: /etc/redis
+              name: config
+              readOnly: true
+      securityContext:
+        fsGroup: 999
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - configMap:
+            name: webapp-redis-config
+          name: config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: webapp
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/version: 2.3.1
+    piri.dev/release: webapp
+  name: webapp
+  namespace: default
+spec:
+  rules:
+    - host: a.example.com
+      http:
+        paths:
+          - backend:
+              service:
+                name: webapp
+                port:
+                  name: http
+            path: /
+            pathType: Prefix
+  tls:
+    - hosts:
+        - a.example.com
+      secretName: webapp-tls

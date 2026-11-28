@@ -19,6 +19,8 @@ import (
 	"piri.dev/piri/pkg/eval"
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/profile"
+	"piri.dev/piri/pkg/k8s/crd"
+	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/resolve"
@@ -160,6 +162,8 @@ type Result struct {
 
 	sensitive []schema.SensitiveValue
 	locate    locator
+	conv      *typed.Converter
+	crds      *crd.Set
 
 	maxOutput int
 }
@@ -311,7 +315,7 @@ func Render(req Request) (*Result, error) {
 	res.Warnings = append(warnings, nw...)
 	res.Warnings = append(res.Warnings, sensitiveFlows(res, r.sensitive)...)
 	res.Warnings = append(res.Warnings, generatedSecretWarnings(res)...)
-	res.sensitive, res.locate = r.sensitive, ev.Locate
+	res.sensitive, res.locate, res.conv, res.crds = r.sensitive, ev.Locate, ev.Converter(), ev.CRDs
 
 	// Policy.
 	if !req.SkipPolicy {
