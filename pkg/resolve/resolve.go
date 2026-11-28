@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/pkgsrc"
 )
@@ -64,9 +65,16 @@ func (n *Node) Close() {
 	_ = n.Walk(func(x *Node) error { x.Pkg.Close(); return nil })
 }
 
-// Resolve opens the package in dir and its dependencies.
+// Resolve opens the package in dir (or a .piri.tgz archive) and its
+// dependencies.
 func Resolve(dir string) (*Node, error) {
-	pkg, err := pkgsrc.Open(dir)
+	var pkg *pkgsrc.Package
+	var err error
+	if archive.IsArchive(dir) {
+		pkg, err = archive.Open(dir)
+	} else {
+		pkg, err = pkgsrc.Open(dir)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +94,9 @@ func resolveDeps(n *Node, stack []string) error {
 			return fmt.Errorf("%s: Helm chart dependencies are not supported yet (planned for M4)", field)
 		case d.Ref != "":
 			return fmt.Errorf("%s: OCI dependencies (%s) are not supported yet (planned for M2); use path: during development", field, d.Ref)
+		}
+		if n.Pkg.Dir == "" {
+			return fmt.Errorf("%s: path dependency %q can't be resolved from %s (path dependencies only work in package directories)", field, d.Path, n.Pkg.Source)
 		}
 		if filepath.IsAbs(d.Path) {
 			return fmt.Errorf("%s: path %q must be relative to the package", field, d.Path)

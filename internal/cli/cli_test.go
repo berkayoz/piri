@@ -184,3 +184,22 @@ func TestPolicyExitCode(t *testing.T) {
 		t.Fatalf("bad policy file (exit %d):\n%s", code, errOut)
 	}
 }
+
+func TestPackageReproducibleAndRenderable(t *testing.T) {
+	src := filepath.Join("..", "..", "examples", "webapp")
+	d1, d2 := t.TempDir(), t.TempDir()
+	out1, errOut, code := run(t, "package", src, "-d", d1)
+	if code != 0 {
+		t.Fatalf("package: %s", errOut)
+	}
+	out2, _, _ := run(t, "package", src, "-d", d2)
+	if strings.Split(out1, "\n")[1] != strings.Split(out2, "\n")[1] {
+		t.Fatalf("digests differ:\n%s\n%s", out1, out2)
+	}
+	tgz := filepath.Join(d1, "webapp-0.1.0.piri.tgz")
+	fromDir, _, _ := run(t, "render", src)
+	fromTgz, errOut, code := run(t, "render", tgz)
+	if code != 0 || fromDir != fromTgz {
+		t.Fatalf("render of the archive differs (code %d): %s", code, errOut)
+	}
+}
