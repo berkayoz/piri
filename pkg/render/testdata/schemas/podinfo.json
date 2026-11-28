@@ -1,0 +1,1672 @@
+{
+  "$defs": {
+    "io.k8s.api.core.v1.Affinity": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeAffinity"
+        },
+        "podAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinity"
+        },
+        "podAntiAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAntiAffinity"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.AppArmorProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "localhostProfile": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "drop": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ConfigMapKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EnvVar": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "valueFrom": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.EnvVarSource"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EnvVarSource": {
+      "additionalProperties": false,
+      "properties": {
+        "configMapKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ConfigMapKeySelector"
+        },
+        "fieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ObjectFieldSelector"
+        },
+        "fileKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.FileKeySelector"
+        },
+        "resourceFieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceFieldSelector"
+        },
+        "secretKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecretKeySelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.FileKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "volumeName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.LocalObjectReference": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PreferredSchedulingTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeSelectorTerms": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelectorRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelectorTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorRequirement"
+          },
+          "type": "array"
+        },
+        "matchFields": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorRequirement"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ObjectFieldSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": {
+          "type": "string"
+        },
+        "fieldPath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.WeightedPodAffinityTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "matchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mismatchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "namespaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "topologyKey": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAntiAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.WeightedPodAffinityTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodSecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "appArmorProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AppArmorProfile"
+        },
+        "fsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "fsGroupChangePolicy": {
+          "type": "string"
+        },
+        "runAsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "seLinuxChangePolicy": {
+          "type": "string"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SELinuxOptions"
+        },
+        "seccompProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SeccompProfile"
+        },
+        "supplementalGroups": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "supplementalGroupsPolicy": {
+          "type": "string"
+        },
+        "sysctls": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Sysctl"
+          },
+          "type": "array"
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.WindowsSecurityContextOptions"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PreferredSchedulingTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "preference": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorTerm"
+        },
+        "weight": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceFieldSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "containerName": {
+          "type": "string"
+        },
+        "divisor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true,
+          "x-piri-format": "quantity"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ResourceClaim"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SELinuxOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SeccompProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "localhostProfile": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecretKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "allowPrivilegeEscalation": {
+          "type": "boolean"
+        },
+        "appArmorProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AppArmorProfile"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Capabilities"
+        },
+        "privileged": {
+          "type": "boolean"
+        },
+        "procMount": {
+          "type": "string"
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "runAsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SELinuxOptions"
+        },
+        "seccompProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SeccompProfile"
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.WindowsSecurityContextOptions"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Sysctl": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Toleration": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "tolerationSeconds": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.TopologySpreadConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "matchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "maxSkew": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "minDomains": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nodeAffinityPolicy": {
+          "type": "string"
+        },
+        "nodeTaintsPolicy": {
+          "type": "string"
+        },
+        "topologyKey": {
+          "type": "string"
+        },
+        "whenUnsatisfiable": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.WeightedPodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "podAffinityTerm": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+        },
+        "weight": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.WindowsSecurityContextOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "gmsaCredentialSpec": {
+          "type": "string"
+        },
+        "gmsaCredentialSpecName": {
+          "type": "string"
+        },
+        "hostProcess": {
+          "type": "boolean"
+        },
+        "runAsUserName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelectorRequirement"
+          },
+          "type": "array"
+        },
+        "matchLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelectorRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "affinity": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+      "x-piri-k8s-type": "core/v1.Affinity",
+      "x-piri-optional": true
+    },
+    "backend": {
+      "description": "Backend URL for `/echo` calls (`PODINFO_BACKEND_URL`).",
+      "format": "uri",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "backends": {
+      "default": [],
+      "description": "Backend URLs (`--backend-url`, repeated).",
+      "items": {
+        "format": "uri",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cache": {
+      "description": "External Redis address, `tcp://<host>:<port>` (`--cache-server`). Can't be combined with `redis.enabled`.",
+      "format": "uri",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "certificate": {
+      "additionalProperties": false,
+      "description": "cert-manager Certificate for the TLS secret. Rendered only when the cluster serves `cert-manager.io/v1/Certificate`.",
+      "properties": {
+        "create": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dnsNames": {
+          "default": [
+            "podinfo"
+          ],
+          "items": {
+            "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
+            "type": "string",
+            "x-piri-format": "hostname"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "issuerRef": {
+          "additionalProperties": false,
+          "properties": {
+            "group": {
+              "description": "Issuer API group. Unset means `cert-manager.io`.",
+              "type": "string",
+              "x-piri-optional": true
+            },
+            "kind": {
+              "default": "ClusterIssuer",
+              "enum": [
+                "Issuer",
+                "ClusterIssuer"
+              ]
+            },
+            "name": {
+              "default": "self-signed",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "config": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "",
+          "description": "Config file name (`--config`).",
+          "type": "string"
+        },
+        "path": {
+          "default": "",
+          "description": "Config file directory (`--config-path`).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "extraArgs": {
+      "default": [],
+      "description": "Extra podinfo command-line arguments.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "extraEnvs": {
+      "default": [],
+      "description": "Extra environment variables.",
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar",
+        "x-piri-k8s-type": "core/v1.EnvVar"
+      },
+      "type": "array"
+    },
+    "faults": {
+      "additionalProperties": false,
+      "description": "Fault injection, for testing.",
+      "properties": {
+        "delay": {
+          "default": false,
+          "description": "Random response delays (`--random-delay`).",
+          "type": "boolean"
+        },
+        "error": {
+          "default": false,
+          "description": "Random 5xx responses (`--random-error`).",
+          "type": "boolean"
+        },
+        "unhealthy": {
+          "default": false,
+          "description": "Fail the liveness probe (`--unhealthy`).",
+          "type": "boolean"
+        },
+        "unready": {
+          "default": false,
+          "description": "Fail the readiness probe (`--unready`).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "h2c": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Serve HTTP/2 without TLS (`--h2c`).",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "host": {
+      "description": "Address to bind to (`--host`). Unset means all interfaces.",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "hpa": {
+      "additionalProperties": false,
+      "description": "HorizontalPodAutoscaler (autoscaling/v2). Needs metrics-server.",
+      "properties": {
+        "cpu": {
+          "description": "Target average CPU utilization per pod, in percent.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "maxReplicas": {
+          "default": 10,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "memory": {
+          "description": "Target average memory per pod, e.g. `200Mi`.",
+          "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+          "type": "string",
+          "x-piri-format": "quantity",
+          "x-piri-optional": true
+        },
+        "requests": {
+          "description": "Target average `http_requests` per second per pod (needs a custom metrics adapter).",
+          "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+          "type": "string",
+          "x-piri-format": "quantity",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "image": {
+      "additionalProperties": false,
+      "properties": {
+        "pullPolicy": {
+          "default": "IfNotPresent",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "pullSecrets": {
+          "default": [],
+          "description": "Pod `imagePullSecrets`.",
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference",
+            "x-piri-k8s-type": "core/v1.LocalObjectReference"
+          },
+          "type": "array"
+        },
+        "repository": {
+          "default": "ghcr.io/stefanprodan/podinfo",
+          "type": "string"
+        },
+        "tag": {
+          "default": "",
+          "description": "Image tag. Empty means the package appVersion.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ingress": {
+      "additionalProperties": false,
+      "properties": {
+        "additionalLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "className": {
+          "description": "IngressClass name. Unset means the cluster default.",
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hosts": {
+          "default": [
+            {
+              "host": "podinfo.local",
+              "paths": [
+                {
+                  "path": "/",
+                  "pathType": "ImplementationSpecific"
+                }
+              ]
+            }
+          ],
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "host": {
+                "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
+                "type": "string",
+                "x-piri-format": "hostname"
+              },
+              "paths": {
+                "default": [
+                  {
+                    "path": "/",
+                    "pathType": "ImplementationSpecific"
+                  }
+                ],
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "path": {
+                      "default": "/",
+                      "pattern": "^/",
+                      "type": "string"
+                    },
+                    "pathType": {
+                      "default": "ImplementationSpecific",
+                      "enum": [
+                        "Exact",
+                        "Prefix",
+                        "ImplementationSpecific"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "host"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "tls": {
+          "default": [],
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "hosts": {
+                "default": [],
+                "items": {
+                  "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
+                  "type": "string",
+                  "x-piri-format": "hostname"
+                },
+                "type": "array"
+              },
+              "secretName": {
+                "description": "Unset uses the controller's default certificate.",
+                "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+                "type": "string",
+                "x-piri-format": "dns-label",
+                "x-piri-optional": true
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "logLevel": {
+      "default": "info",
+      "description": "podinfo `--level`.",
+      "enum": [
+        "debug",
+        "info",
+        "warn",
+        "error",
+        "fatal",
+        "panic"
+      ]
+    },
+    "nodeSelector": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "podAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "podDisruptionBudget": {
+      "additionalProperties": false,
+      "description": "PodDisruptionBudget, created when one of the fields is set and `replicaCount` (or the HPA minimum) is above 1.",
+      "properties": {
+        "maxUnavailable": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+%$",
+              "type": "string"
+            }
+          ],
+          "x-piri-optional": true
+        },
+        "minAvailable": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+%$",
+              "type": "string"
+            }
+          ],
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "podSecurityContext": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+      "description": "Pod security context.",
+      "x-piri-k8s-type": "core/v1.PodSecurityContext",
+      "x-piri-optional": true
+    },
+    "prefix": {
+      "default": "/",
+      "description": "HTTP path prefix (`--prefix`).",
+      "pattern": "^/",
+      "type": "string"
+    },
+    "priorityClassName": {
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "probes": {
+      "additionalProperties": false,
+      "properties": {
+        "liveness": {
+          "additionalProperties": false,
+          "description": "Liveness probe (`/healthz`).",
+          "properties": {
+            "failureThreshold": {
+              "default": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "initialDelaySeconds": {
+              "default": 1,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periodSeconds": {
+              "default": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "successThreshold": {
+              "default": 1,
+              "description": "Must be 1 for liveness and startup probes.",
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "default": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "readiness": {
+          "additionalProperties": false,
+          "description": "Readiness probe (`/readyz`).",
+          "properties": {
+            "failureThreshold": {
+              "default": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "initialDelaySeconds": {
+              "default": 1,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periodSeconds": {
+              "default": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "successThreshold": {
+              "default": 1,
+              "description": "Must be 1 for liveness and startup probes.",
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "default": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "startup": {
+          "additionalProperties": false,
+          "description": "Startup probe (`/healthz`).",
+          "properties": {
+            "enable": {
+              "default": false,
+              "type": "boolean"
+            },
+            "failureThreshold": {
+              "default": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "initialDelaySeconds": {
+              "default": 10,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periodSeconds": {
+              "default": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "successThreshold": {
+              "default": 1,
+              "maximum": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "default": 5,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "redis": {
+      "additionalProperties": false,
+      "properties": {
+        "config": {
+          "additionalProperties": false,
+          "default": {
+            "extraConfig": [],
+            "image": {
+              "pullPolicy": "IfNotPresent",
+              "pullSecrets": [],
+              "repository": "docker.io/redis",
+              "tag": ""
+            },
+            "maxMemory": "64mb",
+            "maxMemoryPolicy": "allkeys-lru",
+            "nodeSelector": {},
+            "podAnnotations": {},
+            "podSecurityContext": {
+              "fsGroup": 999,
+              "runAsGroup": 999,
+              "runAsNonRoot": true,
+              "runAsUser": 999,
+              "seccompProfile": {
+                "type": "RuntimeDefault"
+              }
+            },
+            "resources": {
+              "limits": {
+                "cpu": "1000m",
+                "memory": "128Mi"
+              },
+              "requests": {
+                "cpu": "100m",
+                "memory": "32Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "service": {
+              "port": 6379
+            },
+            "tolerations": []
+          },
+          "description": "Values for the `redis` package.",
+          "properties": {
+            "affinity": {
+              "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+              "x-piri-k8s-type": "core/v1.Affinity",
+              "x-piri-optional": true
+            },
+            "extraConfig": {
+              "default": [],
+              "description": "Extra `redis.conf` lines, appended after the generated ones.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "image": {
+              "additionalProperties": false,
+              "properties": {
+                "pullPolicy": {
+                  "default": "IfNotPresent",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                },
+                "pullSecrets": {
+                  "default": [],
+                  "description": "Secrets for pulling the image from a private registry.",
+                  "items": {
+                    "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference",
+                    "x-piri-k8s-type": "core/v1.LocalObjectReference"
+                  },
+                  "type": "array"
+                },
+                "repository": {
+                  "default": "docker.io/redis",
+                  "description": "Redis image repository.",
+                  "type": "string"
+                },
+                "tag": {
+                  "default": "",
+                  "description": "Image tag. Empty means the package appVersion.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "maxMemory": {
+              "default": "64mb",
+              "description": "Redis `maxmemory`, in Redis units (`64mb`, `1gb`). Keep it below the container memory limit.",
+              "pattern": "^[0-9]+(b|k|kb|m|mb|g|gb)?$",
+              "type": "string"
+            },
+            "maxMemoryPolicy": {
+              "default": "allkeys-lru",
+              "description": "Redis `maxmemory-policy` (what to evict when maxMemory is reached).",
+              "enum": [
+                "noeviction",
+                "allkeys-lru",
+                "allkeys-lfu",
+                "allkeys-random",
+                "volatile-lru",
+                "volatile-lfu",
+                "volatile-random",
+                "volatile-ttl"
+              ]
+            },
+            "nodeSelector": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "podAnnotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "description": "Extra pod annotations.",
+              "type": "object"
+            },
+            "podSecurityContext": {
+              "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+              "default": {
+                "fsGroup": 999,
+                "runAsGroup": 999,
+                "runAsNonRoot": true,
+                "runAsUser": 999,
+                "seccompProfile": {
+                  "type": "RuntimeDefault"
+                }
+              },
+              "description": "Pod security context. The default runs as the image's `redis` user (999).",
+              "x-piri-k8s-type": "core/v1.PodSecurityContext"
+            },
+            "resources": {
+              "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+              "default": {
+                "limits": {
+                  "cpu": "1000m",
+                  "memory": "128Mi"
+                },
+                "requests": {
+                  "cpu": "100m",
+                  "memory": "32Mi"
+                }
+              },
+              "x-piri-k8s-type": "core/v1.ResourceRequirements"
+            },
+            "securityContext": {
+              "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+              "default": {
+                "allowPrivilegeEscalation": false,
+                "capabilities": {
+                  "drop": [
+                    "ALL"
+                  ]
+                },
+                "readOnlyRootFilesystem": true
+              },
+              "description": "Container security context.",
+              "x-piri-k8s-type": "core/v1.SecurityContext"
+            },
+            "service": {
+              "additionalProperties": false,
+              "properties": {
+                "port": {
+                  "default": 6379,
+                  "description": "Service port.",
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "serviceAccountName": {
+              "description": "ServiceAccount the pod runs as. Unset means the namespace's `default` account.",
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "type": "string",
+              "x-piri-format": "dns-label",
+              "x-piri-optional": true
+            },
+            "tolerations": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+                "x-piri-k8s-type": "core/v1.Toleration"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object",
+          "x-piri-dep": "redis"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Deploy the bundled Redis cache (the `redis` package) and point podinfo at it.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "replicaCount": {
+      "default": 1,
+      "description": "Number of pods. With `hpa.enabled`, the HPA's `minReplicas`.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "resources": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+      "default": {
+        "limits": {
+          "memory": "128Mi"
+        },
+        "requests": {
+          "cpu": "1m",
+          "memory": "16Mi"
+        }
+      },
+      "description": "Container resources. Values set here merge over the default.",
+      "x-piri-k8s-type": "core/v1.ResourceRequirements"
+    },
+    "securityContext": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+      "description": "Container security context.",
+      "x-piri-k8s-type": "core/v1.SecurityContext",
+      "x-piri-optional": true
+    },
+    "service": {
+      "additionalProperties": false,
+      "properties": {
+        "additionalLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Create the Service.",
+          "type": "boolean"
+        },
+        "externalPort": {
+          "default": 9898,
+          "description": "Service port for HTTP.",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "externalTrafficPolicy": {
+          "description": "Only used when `type` is `LoadBalancer`.",
+          "enum": [
+            "Cluster",
+            "Local"
+          ],
+          "x-piri-optional": true
+        },
+        "grpcPort": {
+          "default": 9999,
+          "description": "gRPC port (`--grpc-port`), on the container and the Service. 0 disables it.",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "grpcService": {
+          "default": "podinfo",
+          "description": "gRPC service name (`--grpc-service-name`).",
+          "type": "string"
+        },
+        "hostPort": {
+          "description": "Bind the HTTP port to the node. Adds `NET_BIND_SERVICE` unless `securityContext` is set.",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "httpPort": {
+          "default": 9898,
+          "description": "Container HTTP port (`--port`).",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "metricsPort": {
+          "default": 9797,
+          "description": "Container port for Prometheus metrics (`--port-metrics`). 0 disables it.",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodePort": {
+          "description": "Fixed HTTP node port when `type` is `NodePort`. Unset lets Kubernetes pick one.",
+          "maximum": 32767,
+          "minimum": 30000,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "trafficDistribution": {
+          "enum": [
+            "PreferClose",
+            "PreferSameZone",
+            "PreferSameNode"
+          ],
+          "x-piri-optional": true
+        },
+        "type": {
+          "default": "ClusterIP",
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "serviceAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Create a ServiceAccount and run podinfo (and Redis) as it.",
+          "type": "boolean"
+        },
+        "imagePullSecrets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference",
+            "x-piri-k8s-type": "core/v1.LocalObjectReference"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "ServiceAccount name. Unset means the fullname. Without `enabled`, an existing account to run as.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "type": "string",
+          "x-piri-format": "dns-label",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "serviceMonitor": {
+      "additionalProperties": false,
+      "description": "Prometheus Operator ServiceMonitor. Rendered only when the cluster serves `monitoring.coreos.com/v1/ServiceMonitor`.",
+      "properties": {
+        "additionalLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "interval": {
+          "default": "15s",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+          "type": "string",
+          "x-piri-format": "duration"
+        }
+      },
+      "type": "object"
+    },
+    "spiffe": {
+      "additionalProperties": false,
+      "description": "Serve the TLS port with SPIFFE mTLS (needs SPIRE and the SPIFFE CSI driver, and `tls.enabled`).",
+      "properties": {
+        "authorizedIDs": {
+          "default": [],
+          "description": "Client SPIFFE IDs allowed to connect. Empty allows any ID in podinfo's trust domain.",
+          "items": {
+            "pattern": "^spiffe://",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "backendIDs": {
+          "default": [],
+          "description": "Server SPIFFE IDs accepted from backends. Needs `backendMTLS`.",
+          "items": {
+            "pattern": "^spiffe://",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "backendMTLS": {
+          "default": false,
+          "description": "Call https backends with SPIFFE mTLS.",
+          "type": "boolean"
+        },
+        "csiDriver": {
+          "default": "csi.spiffe.io",
+          "description": "CSI driver that mounts the Workload API socket.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "endpointSocket": {
+          "default": "unix:///spiffe-workload-api/spire-agent.sock",
+          "description": "SPIFFE Workload API socket. Its directory is the CSI volume's mount path.",
+          "pattern": "^unix:///.+/[^/]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "tls": {
+      "additionalProperties": false,
+      "properties": {
+        "certPath": {
+          "default": "/data/cert",
+          "description": "Where the certificate is mounted (`--cert-path`).",
+          "pattern": "^/",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Serve HTTPS on `tls.port` (`--secure-port`).",
+          "type": "boolean"
+        },
+        "hostPort": {
+          "description": "Bind the HTTPS port to the node.",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "port": {
+          "default": 9899,
+          "description": "HTTPS port on the container and the Service.",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "secretName": {
+          "description": "Secret with `tls.crt`/`tls.key`. Unset means `<fullname>-tls`.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "type": "string",
+          "x-piri-format": "dns-label",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "tolerations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+        "x-piri-k8s-type": "core/v1.Toleration"
+      },
+      "type": "array"
+    },
+    "topologySpreadConstraints": {
+      "default": [],
+      "description": "Pod topology spread. Constraints without a `labelSelector` select podinfo's pods.",
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.TopologySpreadConstraint",
+        "x-piri-k8s-type": "core/v1.TopologySpreadConstraint"
+      },
+      "type": "array"
+    },
+    "ui": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "default": "#34577c",
+          "description": "UI background color (`PODINFO_UI_COLOR`). Empty leaves it unset.",
+          "type": "string"
+        },
+        "logo": {
+          "default": "",
+          "description": "UI logo URL (`PODINFO_UI_LOGO`).",
+          "type": "string"
+        },
+        "message": {
+          "default": "",
+          "description": "UI greeting (`PODINFO_UI_MESSAGE`).",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "type": "object"
+}

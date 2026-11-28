@@ -1,0 +1,4255 @@
+{
+  "$defs": {
+    "io.k8s.api.apps.v1.DeploymentStrategy": {
+      "additionalProperties": false,
+      "properties": {
+        "rollingUpdate": {
+          "$ref": "#/$defs/io.k8s.api.apps.v1.RollingUpdateDeployment"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.apps.v1.RollingUpdateDeployment": {
+      "additionalProperties": false,
+      "properties": {
+        "maxSurge": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true
+        },
+        "maxUnavailable": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.AWSElasticBlockStoreVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "partition": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "volumeID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Affinity": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeAffinity"
+        },
+        "podAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinity"
+        },
+        "podAntiAffinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAntiAffinity"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.AppArmorProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "localhostProfile": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.AzureDiskVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "cachingMode": {
+          "type": "string"
+        },
+        "diskName": {
+          "type": "string"
+        },
+        "diskURI": {
+          "type": "string"
+        },
+        "fsType": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.AzureFileVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretName": {
+          "type": "string"
+        },
+        "shareName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.CSIVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "driver": {
+          "type": "string"
+        },
+        "fsType": {
+          "type": "string"
+        },
+        "nodePublishSecretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "volumeAttributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "drop": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.CephFSVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "monitors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretFile": {
+          "type": "string"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.CinderVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "volumeID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ClusterTrustBundleProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "signerName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ConfigMapEnvSource": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ConfigMapKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ConfigMapProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.KeyToPath"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ConfigMapVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultMode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.KeyToPath"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Container": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "env": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar"
+          },
+          "type": "array"
+        },
+        "envFrom": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.EnvFromSource"
+          },
+          "type": "array"
+        },
+        "image": {
+          "type": "string"
+        },
+        "imagePullPolicy": {
+          "type": "string"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Lifecycle"
+        },
+        "livenessProbe": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Probe"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ContainerPort"
+          },
+          "type": "array"
+        },
+        "readinessProbe": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Probe"
+        },
+        "resizePolicy": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ContainerResizePolicy"
+          },
+          "type": "array"
+        },
+        "resources": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements"
+        },
+        "restartPolicy": {
+          "type": "string"
+        },
+        "restartPolicyRules": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ContainerRestartRule"
+          },
+          "type": "array"
+        },
+        "securityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext"
+        },
+        "startupProbe": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Probe"
+        },
+        "stdin": {
+          "type": "boolean"
+        },
+        "stdinOnce": {
+          "type": "boolean"
+        },
+        "terminationMessagePath": {
+          "type": "string"
+        },
+        "terminationMessagePolicy": {
+          "type": "string"
+        },
+        "tty": {
+          "type": "boolean"
+        },
+        "volumeDevices": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeDevice"
+          },
+          "type": "array"
+        },
+        "volumeMounts": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeMount"
+          },
+          "type": "array"
+        },
+        "workingDir": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ContainerPort": {
+      "additionalProperties": false,
+      "properties": {
+        "containerPort": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "hostIP": {
+          "type": "string"
+        },
+        "hostPort": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ContainerResizePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "resourceName": {
+          "type": "string"
+        },
+        "restartPolicy": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ContainerRestartRule": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "exitCodes": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ContainerRestartRuleOnExitCodes"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ContainerRestartRuleOnExitCodes": {
+      "additionalProperties": false,
+      "properties": {
+        "operator": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.DownwardAPIProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.DownwardAPIVolumeFile"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.DownwardAPIVolumeFile": {
+      "additionalProperties": false,
+      "properties": {
+        "fieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ObjectFieldSelector"
+        },
+        "mode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        },
+        "resourceFieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceFieldSelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.DownwardAPIVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultMode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.DownwardAPIVolumeFile"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EmptyDirVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "medium": {
+          "type": "string"
+        },
+        "sizeLimit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true,
+          "x-piri-format": "quantity"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EnvFromSource": {
+      "additionalProperties": false,
+      "properties": {
+        "configMapRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ConfigMapEnvSource"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecretEnvSource"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EnvVar": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "valueFrom": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.EnvVarSource"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EnvVarSource": {
+      "additionalProperties": false,
+      "properties": {
+        "configMapKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ConfigMapKeySelector"
+        },
+        "fieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ObjectFieldSelector"
+        },
+        "fileKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.FileKeySelector"
+        },
+        "resourceFieldRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceFieldSelector"
+        },
+        "secretKeyRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecretKeySelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.EphemeralVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "volumeClaimTemplate": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PersistentVolumeClaimTemplate"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ExecAction": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.FCVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "lun": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "targetWWNs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wwids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.FileKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "volumeName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.FlexVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "driver": {
+          "type": "string"
+        },
+        "fsType": {
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.FlockerVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "datasetName": {
+          "type": "string"
+        },
+        "datasetUUID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.GCEPersistentDiskVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "partition": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "pdName": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.GRPCAction": {
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "service": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.GitRepoVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.GlusterfsVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoints": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.HTTPGetAction": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "httpHeaders": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.HTTPHeader"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true
+        },
+        "scheme": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.HTTPHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.HostAlias": {
+      "additionalProperties": false,
+      "properties": {
+        "hostnames": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ip": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.HostPathVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ISCSIVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "chapAuthDiscovery": {
+          "type": "boolean"
+        },
+        "chapAuthSession": {
+          "type": "boolean"
+        },
+        "fsType": {
+          "type": "string"
+        },
+        "initiatorName": {
+          "type": "string"
+        },
+        "iqn": {
+          "type": "string"
+        },
+        "iscsiInterface": {
+          "type": "string"
+        },
+        "lun": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "portals": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "targetPortal": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ImageVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "pullPolicy": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.KeyToPath": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "mode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Lifecycle": {
+      "additionalProperties": false,
+      "properties": {
+        "postStart": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LifecycleHandler"
+        },
+        "preStop": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LifecycleHandler"
+        },
+        "stopSignal": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.LifecycleHandler": {
+      "additionalProperties": false,
+      "properties": {
+        "exec": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ExecAction"
+        },
+        "httpGet": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.HTTPGetAction"
+        },
+        "sleep": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SleepAction"
+        },
+        "tcpSocket": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.TCPSocketAction"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.LocalObjectReference": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NFSVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PreferredSchedulingTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeSelectorTerms": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelectorRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.NodeSelectorTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorRequirement"
+          },
+          "type": "array"
+        },
+        "matchFields": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorRequirement"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ObjectFieldSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": {
+          "type": "string"
+        },
+        "fieldPath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PersistentVolumeClaimSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "accessModes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dataSource": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.TypedLocalObjectReference"
+        },
+        "dataSourceRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.TypedObjectReference"
+        },
+        "resources": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.VolumeResourceRequirements"
+        },
+        "selector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "storageClassName": {
+          "type": "string"
+        },
+        "volumeAttributesClassName": {
+          "type": "string"
+        },
+        "volumeMode": {
+          "type": "string"
+        },
+        "volumeName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PersistentVolumeClaimTemplate": {
+      "additionalProperties": false,
+      "properties": {
+        "metadata": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"
+        },
+        "spec": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PersistentVolumeClaimSpec"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PersistentVolumeClaimVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "claimName": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PhotonPersistentDiskVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "pdID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.WeightedPodAffinityTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "matchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mismatchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "namespaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "topologyKey": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodAntiAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.WeightedPodAffinityTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodCertificateProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "certificateChainPath": {
+          "type": "string"
+        },
+        "credentialBundlePath": {
+          "type": "string"
+        },
+        "keyPath": {
+          "type": "string"
+        },
+        "keyType": {
+          "type": "string"
+        },
+        "maxExpirationSeconds": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "signerName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodDNSConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "nameservers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.PodDNSConfigOption"
+          },
+          "type": "array"
+        },
+        "searches": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodDNSConfigOption": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PodSecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "appArmorProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AppArmorProfile"
+        },
+        "fsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "fsGroupChangePolicy": {
+          "type": "string"
+        },
+        "runAsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "seLinuxChangePolicy": {
+          "type": "string"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SELinuxOptions"
+        },
+        "seccompProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SeccompProfile"
+        },
+        "supplementalGroups": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "supplementalGroupsPolicy": {
+          "type": "string"
+        },
+        "sysctls": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Sysctl"
+          },
+          "type": "array"
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.WindowsSecurityContextOptions"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PortworxVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "volumeID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.PreferredSchedulingTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "preference": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NodeSelectorTerm"
+        },
+        "weight": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Probe": {
+      "additionalProperties": false,
+      "properties": {
+        "exec": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ExecAction"
+        },
+        "failureThreshold": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "grpc": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.GRPCAction"
+        },
+        "httpGet": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.HTTPGetAction"
+        },
+        "initialDelaySeconds": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "periodSeconds": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "successThreshold": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "tcpSocket": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.TCPSocketAction"
+        },
+        "terminationGracePeriodSeconds": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "timeoutSeconds": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ProjectedVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultMode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeProjection"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.QuobyteVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "tenant": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        },
+        "volume": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.RBDVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "keyring": {
+          "type": "string"
+        },
+        "monitors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceFieldSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "containerName": {
+          "type": "string"
+        },
+        "divisor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true,
+          "x-piri-format": "quantity"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ResourceClaim"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SELinuxOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ScaleIOVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "gateway": {
+          "type": "string"
+        },
+        "protectionDomain": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "sslEnabled": {
+          "type": "boolean"
+        },
+        "storageMode": {
+          "type": "string"
+        },
+        "storagePool": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string"
+        },
+        "volumeName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SeccompProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "localhostProfile": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecretEnvSource": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecretKeySelector": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecretProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.KeyToPath"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecretVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultMode": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.KeyToPath"
+          },
+          "type": "array"
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "secretName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "allowPrivilegeEscalation": {
+          "type": "boolean"
+        },
+        "appArmorProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AppArmorProfile"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Capabilities"
+        },
+        "privileged": {
+          "type": "boolean"
+        },
+        "procMount": {
+          "type": "string"
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "runAsGroup": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "seLinuxOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SELinuxOptions"
+        },
+        "seccompProfile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SeccompProfile"
+        },
+        "windowsOptions": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.WindowsSecurityContextOptions"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ServiceAccountTokenProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "type": "string"
+        },
+        "expirationSeconds": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.SleepAction": {
+      "additionalProperties": false,
+      "properties": {
+        "seconds": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.StorageOSVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "secretRef": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference"
+        },
+        "volumeName": {
+          "type": "string"
+        },
+        "volumeNamespace": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Sysctl": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.TCPSocketAction": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Toleration": {
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "tolerationSeconds": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.TopologySpreadConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "matchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "maxSkew": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "minDomains": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "nodeAffinityPolicy": {
+          "type": "string"
+        },
+        "nodeTaintsPolicy": {
+          "type": "string"
+        },
+        "topologyKey": {
+          "type": "string"
+        },
+        "whenUnsatisfiable": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.TypedLocalObjectReference": {
+      "additionalProperties": false,
+      "properties": {
+        "apiGroup": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.TypedObjectReference": {
+      "additionalProperties": false,
+      "properties": {
+        "apiGroup": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.Volume": {
+      "additionalProperties": false,
+      "properties": {
+        "awsElasticBlockStore": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AWSElasticBlockStoreVolumeSource"
+        },
+        "azureDisk": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AzureDiskVolumeSource"
+        },
+        "azureFile": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.AzureFileVolumeSource"
+        },
+        "cephfs": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.CephFSVolumeSource"
+        },
+        "cinder": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.CinderVolumeSource"
+        },
+        "configMap": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ConfigMapVolumeSource"
+        },
+        "csi": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.CSIVolumeSource"
+        },
+        "downwardAPI": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.DownwardAPIVolumeSource"
+        },
+        "emptyDir": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.EmptyDirVolumeSource"
+        },
+        "ephemeral": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.EphemeralVolumeSource"
+        },
+        "fc": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.FCVolumeSource"
+        },
+        "flexVolume": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.FlexVolumeSource"
+        },
+        "flocker": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.FlockerVolumeSource"
+        },
+        "gcePersistentDisk": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.GCEPersistentDiskVolumeSource"
+        },
+        "gitRepo": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.GitRepoVolumeSource"
+        },
+        "glusterfs": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.GlusterfsVolumeSource"
+        },
+        "hostPath": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.HostPathVolumeSource"
+        },
+        "image": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ImageVolumeSource"
+        },
+        "iscsi": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ISCSIVolumeSource"
+        },
+        "name": {
+          "type": "string"
+        },
+        "nfs": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.NFSVolumeSource"
+        },
+        "persistentVolumeClaim": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PersistentVolumeClaimVolumeSource"
+        },
+        "photonPersistentDisk": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PhotonPersistentDiskVolumeSource"
+        },
+        "portworxVolume": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PortworxVolumeSource"
+        },
+        "projected": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ProjectedVolumeSource"
+        },
+        "quobyte": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.QuobyteVolumeSource"
+        },
+        "rbd": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.RBDVolumeSource"
+        },
+        "scaleIO": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ScaleIOVolumeSource"
+        },
+        "secret": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecretVolumeSource"
+        },
+        "storageos": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.StorageOSVolumeSource"
+        },
+        "vsphereVolume": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.VsphereVirtualDiskVolumeSource"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.VolumeDevice": {
+      "additionalProperties": false,
+      "properties": {
+        "devicePath": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.VolumeMount": {
+      "additionalProperties": false,
+      "properties": {
+        "mountPath": {
+          "type": "string"
+        },
+        "mountPropagation": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "recursiveReadOnly": {
+          "type": "string"
+        },
+        "subPath": {
+          "type": "string"
+        },
+        "subPathExpr": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.VolumeProjection": {
+      "additionalProperties": false,
+      "properties": {
+        "clusterTrustBundle": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ClusterTrustBundleProjection"
+        },
+        "configMap": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ConfigMapProjection"
+        },
+        "downwardAPI": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.DownwardAPIProjection"
+        },
+        "podCertificate": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodCertificateProjection"
+        },
+        "secret": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecretProjection"
+        },
+        "serviceAccountToken": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ServiceAccountTokenProjection"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.VolumeResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "limits": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.VsphereVirtualDiskVolumeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "fsType": {
+          "type": "string"
+        },
+        "storagePolicyID": {
+          "type": "string"
+        },
+        "storagePolicyName": {
+          "type": "string"
+        },
+        "volumePath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.WeightedPodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "podAffinityTerm": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodAffinityTerm"
+        },
+        "weight": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.WindowsSecurityContextOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "gmsaCredentialSpec": {
+          "type": "string"
+        },
+        "gmsaCredentialSpecName": {
+          "type": "string"
+        },
+        "hostProcess": {
+          "type": "boolean"
+        },
+        "runAsUserName": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.networking.v1.IPBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "cidr": {
+          "type": "string"
+        },
+        "except": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.networking.v1.NetworkPolicyEgressRule": {
+      "additionalProperties": false,
+      "properties": {
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyPort"
+          },
+          "type": "array"
+        },
+        "to": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyPeer"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.networking.v1.NetworkPolicyIngressRule": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyPeer"
+          },
+          "type": "array"
+        },
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyPort"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.networking.v1.NetworkPolicyPeer": {
+      "additionalProperties": false,
+      "properties": {
+        "ipBlock": {
+          "$ref": "#/$defs/io.k8s.api.networking.v1.IPBlock"
+        },
+        "namespaceSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        },
+        "podSelector": {
+          "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.networking.v1.NetworkPolicyPort": {
+      "additionalProperties": false,
+      "properties": {
+        "endPort": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "x-kubernetes-int-or-string": true
+        },
+        "protocol": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelectorRequirement"
+          },
+          "type": "array"
+        },
+        "matchLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelectorRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.ManagedFieldsEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": {
+          "type": "string"
+        },
+        "fieldsType": {
+          "type": "string"
+        },
+        "fieldsV1": {
+          "x-kubernetes-preserve-unknown-fields": true
+        },
+        "manager": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "subresource": {
+          "type": "string"
+        },
+        "time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "creationTimestamp": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "deletionGracePeriodSeconds": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "deletionTimestamp": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "finalizers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "generateName": {
+          "type": "string"
+        },
+        "generation": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "managedFields": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.ManagedFieldsEntry"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "ownerReferences": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.OwnerReference"
+          },
+          "type": "array"
+        },
+        "resourceVersion": {
+          "type": "string"
+        },
+        "selfLink": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.apimachinery.pkg.apis.meta.v1.OwnerReference": {
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": {
+          "type": "string"
+        },
+        "blockOwnerDeletion": {
+          "type": "boolean"
+        },
+        "controller": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "acmesolver": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "additionalProperties": false,
+          "description": "Image of the component. Built from `imageRegistry`/`imageNamespace`/`name` unless `repository` is set.",
+          "properties": {
+            "digest": {
+              "description": "Image digest. With `tag`, the reference is `repo:tag@digest`.",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string",
+              "x-piri-optional": true
+            },
+            "name": {
+              "default": "cert-manager-acmesolver",
+              "description": "Image name, prefixed with `imageRegistry` and `imageNamespace`.",
+              "type": "string"
+            },
+            "pullPolicy": {
+              "default": "IfNotPresent",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "repository": {
+              "default": "",
+              "description": "Full image repository. Overrides `imageRegistry`, `imageNamespace` and `name`.",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag. Unset means the package appVersion.",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "runtimeClassName": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "affinity": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+      "default": {},
+      "x-piri-k8s-type": "core/v1.Affinity"
+    },
+    "approveSignerNames": {
+      "default": [
+        "issuers.cert-manager.io/*",
+        "clusterissuers.cert-manager.io/*"
+      ],
+      "description": "Signer names the built-in approver may approve.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "automountServiceAccountToken": {
+      "description": "Pod-level automountServiceAccountToken (unset: not rendered).",
+      "type": "boolean",
+      "x-piri-optional": true
+    },
+    "cainjector": {
+      "additionalProperties": false,
+      "properties": {
+        "affinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+          "default": {},
+          "x-piri-k8s-type": "core/v1.Affinity"
+        },
+        "automountServiceAccountToken": {
+          "description": "Pod-level automountServiceAccountToken (unset: not rendered).",
+          "type": "boolean",
+          "x-piri-optional": true
+        },
+        "config": {
+          "additionalProperties": {},
+          "default": {},
+          "description": "Component configuration file (`--config`), rendered into a ConfigMap. `apiVersion`/`kind` are filled in.",
+          "type": "object"
+        },
+        "containerSecurityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+          "default": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            },
+            "readOnlyRootFilesystem": true
+          },
+          "description": "Container security context.",
+          "x-piri-k8s-type": "core/v1.SecurityContext"
+        },
+        "deploymentAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "enableServiceLinks": {
+          "default": false,
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Deploy the CA injector (needed by the webhook unless you inject the CA yourself).",
+          "type": "boolean"
+        },
+        "extraArgs": {
+          "default": [],
+          "description": "Extra command-line arguments.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "extraEnv": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar",
+            "x-piri-k8s-type": "core/v1.EnvVar"
+          },
+          "type": "array"
+        },
+        "featureGates": {
+          "default": "",
+          "description": "Comma-separated `--feature-gates`.",
+          "type": "string"
+        },
+        "image": {
+          "additionalProperties": false,
+          "description": "Image of the component. Built from `imageRegistry`/`imageNamespace`/`name` unless `repository` is set.",
+          "properties": {
+            "digest": {
+              "description": "Image digest. With `tag`, the reference is `repo:tag@digest`.",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string",
+              "x-piri-optional": true
+            },
+            "name": {
+              "default": "cert-manager-cainjector",
+              "description": "Image name, prefixed with `imageRegistry` and `imageNamespace`.",
+              "type": "string"
+            },
+            "pullPolicy": {
+              "default": "IfNotPresent",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "repository": {
+              "default": "",
+              "description": "Full image repository. Overrides `imageRegistry`, `imageNamespace` and `name`.",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag. Unset means the package appVersion.",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "networkPolicy": {
+          "additionalProperties": false,
+          "description": "NetworkPolicies allowing the listed ingress and egress (an incorrect policy drops traffic).",
+          "properties": {
+            "egress": {
+              "default": [
+                {
+                  "ports": [
+                    {
+                      "port": 80,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 443,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 53,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 53,
+                      "protocol": "UDP"
+                    },
+                    {
+                      "port": 6443,
+                      "protocol": "TCP"
+                    }
+                  ]
+                }
+              ],
+              "items": {
+                "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyEgressRule",
+                "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyEgressRule"
+              },
+              "type": "array"
+            },
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "ingress": {
+              "default": [
+                {
+                  "ports": [
+                    {
+                      "port": "http-metrics",
+                      "protocol": "TCP"
+                    }
+                  ]
+                }
+              ],
+              "items": {
+                "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyIngressRule",
+                "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyIngressRule"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {
+            "kubernetes.io/os": "linux"
+          },
+          "description": "Merged with `global.nodeSelector`; global keys win, as in the chart.",
+          "type": "object"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "podDisruptionBudget": {
+          "additionalProperties": false,
+          "description": "PodDisruptionBudget for the cainjector. With neither `minAvailable` nor `maxUnavailable`, `minAvailable` is 1.",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "maxUnavailable": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^[0-9]+%$",
+                  "type": "string"
+                }
+              ],
+              "x-piri-optional": true
+            },
+            "minAvailable": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^[0-9]+%$",
+                  "type": "string"
+                }
+              ],
+              "x-piri-optional": true
+            },
+            "unhealthyPodEvictionPolicy": {
+              "enum": [
+                "IfHealthyBudget",
+                "AlwaysAllow"
+              ],
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "podLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "replicaCount": {
+          "default": 1,
+          "description": "Number of cainjector replicas.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resources": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+          "default": {},
+          "description": "Container resources. Empty, as in the chart.",
+          "x-piri-k8s-type": "core/v1.ResourceRequirements"
+        },
+        "runtimeClassName": {
+          "default": "",
+          "description": "Overrides `global.runtimeClassName`.",
+          "type": "string"
+        },
+        "securityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+          "default": {
+            "runAsNonRoot": true,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "description": "Pod security context.",
+          "x-piri-k8s-type": "core/v1.PodSecurityContext"
+        },
+        "serviceAccount": {
+          "additionalProperties": false,
+          "description": "ServiceAccount of the cainjector.",
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "automountServiceAccountToken": {
+              "default": true,
+              "type": "boolean"
+            },
+            "create": {
+              "default": true,
+              "description": "Create the ServiceAccount.",
+              "type": "boolean"
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "name": {
+              "description": "ServiceAccount name. Unset means the component's full name (or `default` when `create` is false).",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "serviceAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "serviceLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "strategy": {
+          "$ref": "#/$defs/io.k8s.api.apps.v1.DeploymentStrategy",
+          "default": {},
+          "description": "Deployment update strategy.",
+          "x-piri-k8s-type": "apps/v1.DeploymentStrategy"
+        },
+        "tolerations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+            "x-piri-k8s-type": "core/v1.Toleration"
+          },
+          "type": "array"
+        },
+        "topologySpreadConstraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.TopologySpreadConstraint",
+            "x-piri-k8s-type": "core/v1.TopologySpreadConstraint"
+          },
+          "type": "array"
+        },
+        "volumeMounts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeMount",
+            "x-piri-k8s-type": "core/v1.VolumeMount"
+          },
+          "type": "array"
+        },
+        "volumes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Volume",
+            "x-piri-k8s-type": "core/v1.Volume"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "clusterResourceNamespace": {
+      "default": "",
+      "description": "Namespace for ClusterIssuer secrets. Empty means the release namespace.",
+      "type": "string"
+    },
+    "config": {
+      "additionalProperties": {},
+      "default": {},
+      "description": "Component configuration file (`--config`), rendered into a ConfigMap. `apiVersion`/`kind` are filled in.",
+      "type": "object"
+    },
+    "containerSecurityContext": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+      "default": {
+        "allowPrivilegeEscalation": false,
+        "capabilities": {
+          "drop": [
+            "ALL"
+          ]
+        },
+        "readOnlyRootFilesystem": true
+      },
+      "description": "Container security context.",
+      "x-piri-k8s-type": "core/v1.SecurityContext"
+    },
+    "crds": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Install the cert-manager CRDs (in the `crds` phase).",
+          "type": "boolean"
+        },
+        "keep": {
+          "default": true,
+          "description": "Never prune the CRDs (`piri.dev/prune: \"false\"`), even with `--prune-crds`.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "deploymentAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "disableAutoApproval": {
+      "default": false,
+      "description": "Disable the built-in CertificateRequest approver.",
+      "type": "boolean"
+    },
+    "dns01RecursiveNameservers": {
+      "default": "",
+      "description": "Comma-separated `host:port` (or DoH URLs) for DNS01 self-checks.",
+      "type": "string"
+    },
+    "dns01RecursiveNameserversOnly": {
+      "default": false,
+      "type": "boolean"
+    },
+    "enableCertificateOwnerRef": {
+      "default": false,
+      "description": "Delete a Certificate's Secret when the Certificate is deleted.",
+      "type": "boolean"
+    },
+    "enableServiceLinks": {
+      "default": false,
+      "type": "boolean"
+    },
+    "extraArgs": {
+      "default": [],
+      "description": "Extra command-line arguments.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "extraContainers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.Container",
+        "x-piri-k8s-type": "core/v1.Container"
+      },
+      "type": "array"
+    },
+    "extraEnv": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar",
+        "x-piri-k8s-type": "core/v1.EnvVar"
+      },
+      "type": "array"
+    },
+    "featureGates": {
+      "default": "",
+      "description": "Comma-separated `--feature-gates`.",
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "description": "Base name of every object instead of `<release>-cert-manager`.",
+      "maxLength": 52,
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "type": "string",
+      "x-piri-format": "dns-label",
+      "x-piri-optional": true
+    },
+    "global": {
+      "additionalProperties": false,
+      "properties": {
+        "commonLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Labels added to every object and pod (and as ACME solver labels).",
+          "type": "object"
+        },
+        "hostUsers": {
+          "description": "Pod `hostUsers` (user namespaces).",
+          "type": "boolean",
+          "x-piri-optional": true
+        },
+        "imagePullSecrets": {
+          "default": [],
+          "description": "Pull secrets, set on the ServiceAccounts (or pods when a ServiceAccount isn't created).",
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.LocalObjectReference",
+            "x-piri-k8s-type": "core/v1.LocalObjectReference"
+          },
+          "type": "array"
+        },
+        "leaderElection": {
+          "additionalProperties": false,
+          "properties": {
+            "leaseDuration": {
+              "description": "`--leader-election-lease-duration`.",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+              "type": "string",
+              "x-piri-format": "duration",
+              "x-piri-optional": true
+            },
+            "namespace": {
+              "default": "kube-system",
+              "description": "Namespace of the leader-election Leases and Roles (outside the release namespace by default).",
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "type": "string",
+              "x-piri-format": "dns-label"
+            },
+            "renewDeadline": {
+              "description": "`--leader-election-renew-deadline`.",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+              "type": "string",
+              "x-piri-format": "duration",
+              "x-piri-optional": true
+            },
+            "retryPeriod": {
+              "description": "`--leader-election-retry-period`.",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+              "type": "string",
+              "x-piri-format": "duration",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "logLevel": {
+          "default": 2,
+          "description": "`--v` for every component.",
+          "maximum": 6,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Node selector for every component; wins over the component's.",
+          "type": "object"
+        },
+        "priorityClassName": {
+          "default": "",
+          "type": "string"
+        },
+        "rbac": {
+          "additionalProperties": false,
+          "properties": {
+            "aggregateClusterRoles": {
+              "default": true,
+              "description": "Aggregate the view/edit ClusterRoles into the built-in roles.",
+              "type": "boolean"
+            },
+            "create": {
+              "default": true,
+              "description": "Create RBAC objects.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "revisionHistoryLimit": {
+          "minimum": 0,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "runtimeClassName": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "hostAliases": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.HostAlias",
+        "x-piri-k8s-type": "core/v1.HostAlias"
+      },
+      "type": "array"
+    },
+    "http_proxy": {
+      "description": "HTTP_PROXY for the controller.",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "https_proxy": {
+      "description": "HTTPS_PROXY for the controller.",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "image": {
+      "additionalProperties": false,
+      "description": "Image of the component. Built from `imageRegistry`/`imageNamespace`/`name` unless `repository` is set.",
+      "properties": {
+        "digest": {
+          "description": "Image digest. With `tag`, the reference is `repo:tag@digest`.",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "name": {
+          "default": "cert-manager-controller",
+          "description": "Image name, prefixed with `imageRegistry` and `imageNamespace`.",
+          "type": "string"
+        },
+        "pullPolicy": {
+          "default": "IfNotPresent",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "repository": {
+          "default": "",
+          "description": "Full image repository. Overrides `imageRegistry`, `imageNamespace` and `name`.",
+          "type": "string"
+        },
+        "tag": {
+          "description": "Image tag. Unset means the package appVersion.",
+          "type": "string",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "imageNamespace": {
+      "default": "jetstack",
+      "description": "Repository namespace of every image.",
+      "type": "string"
+    },
+    "imageRegistry": {
+      "default": "quay.io",
+      "description": "Registry of every image.",
+      "type": "string"
+    },
+    "ingressShim": {
+      "additionalProperties": false,
+      "properties": {
+        "defaultIssuerGroup": {
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "defaultIssuerKind": {
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "defaultIssuerName": {
+          "type": "string",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "installCRDs": {
+      "default": false,
+      "deprecated": true,
+      "description": "Deprecated: use `crds.enabled`.",
+      "type": "boolean",
+      "x-piri-deprecated": "use crds.enabled and crds.keep"
+    },
+    "livenessProbe": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "failureThreshold": {
+          "default": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "initialDelaySeconds": {
+          "default": 10,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "periodSeconds": {
+          "default": 10,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "successThreshold": {
+          "default": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeoutSeconds": {
+          "default": 15,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "maxConcurrentChallenges": {
+      "default": 60,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "networkPolicy": {
+      "additionalProperties": false,
+      "description": "NetworkPolicies allowing the listed ingress and egress (an incorrect policy drops traffic).",
+      "properties": {
+        "egress": {
+          "default": [
+            {
+              "ports": [
+                {
+                  "port": 80,
+                  "protocol": "TCP"
+                },
+                {
+                  "port": 443,
+                  "protocol": "TCP"
+                },
+                {
+                  "port": 53,
+                  "protocol": "TCP"
+                },
+                {
+                  "port": 53,
+                  "protocol": "UDP"
+                },
+                {
+                  "port": 6443,
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyEgressRule",
+            "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyEgressRule"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ingress": {
+          "default": [
+            {
+              "ports": [
+                {
+                  "port": "http-metrics",
+                  "protocol": "TCP"
+                },
+                {
+                  "port": "http-healthz",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyIngressRule",
+            "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyIngressRule"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "no_proxy": {
+      "description": "NO_PROXY for the controller.",
+      "type": "string",
+      "x-piri-optional": true
+    },
+    "nodeSelector": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {
+        "kubernetes.io/os": "linux"
+      },
+      "description": "Merged with `global.nodeSelector`; global keys win, as in the chart.",
+      "type": "object"
+    },
+    "podAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "podDisruptionBudget": {
+      "additionalProperties": false,
+      "description": "PodDisruptionBudget for the controller. With neither `minAvailable` nor `maxUnavailable`, `minAvailable` is 1.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "maxUnavailable": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+%$",
+              "type": "string"
+            }
+          ],
+          "x-piri-optional": true
+        },
+        "minAvailable": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "pattern": "^[0-9]+%$",
+              "type": "string"
+            }
+          ],
+          "x-piri-optional": true
+        },
+        "unhealthyPodEvictionPolicy": {
+          "enum": [
+            "IfHealthyBudget",
+            "AlwaysAllow"
+          ],
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "podDnsConfig": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.PodDNSConfig",
+      "x-piri-k8s-type": "core/v1.PodDNSConfig",
+      "x-piri-optional": true
+    },
+    "podDnsPolicy": {
+      "enum": [
+        "ClusterFirst",
+        "ClusterFirstWithHostNet",
+        "Default",
+        "None"
+      ],
+      "x-piri-optional": true
+    },
+    "podLabels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "prometheus": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "Expose metrics (metrics Services, scrape annotations when no ServiceMonitor).",
+          "type": "boolean"
+        },
+        "servicemonitor": {
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "enabled": {
+              "default": false,
+              "description": "Create a ServiceMonitor (only when the cluster serves monitoring.coreos.com/v1).",
+              "type": "boolean"
+            },
+            "honorLabels": {
+              "default": false,
+              "type": "boolean"
+            },
+            "interval": {
+              "default": "60s",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+              "type": "string",
+              "x-piri-format": "duration"
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "namespace": {
+              "description": "Namespace of the ServiceMonitor. Unset means the release namespace.",
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "type": "string",
+              "x-piri-format": "dns-label",
+              "x-piri-optional": true
+            },
+            "path": {
+              "default": "/metrics",
+              "type": "string"
+            },
+            "prometheusInstance": {
+              "default": "default",
+              "description": "Value of the `prometheus` label.",
+              "type": "string"
+            },
+            "scrapeTimeout": {
+              "default": "30s",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+              "type": "string",
+              "x-piri-format": "duration"
+            },
+            "targetPort": {
+              "default": "http-metrics",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "replicaCount": {
+      "default": 1,
+      "description": "Number of controller replicas.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "resources": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+      "default": {},
+      "description": "Container resources. Empty, as in the chart.",
+      "x-piri-k8s-type": "core/v1.ResourceRequirements"
+    },
+    "runtimeClassName": {
+      "default": "",
+      "description": "Overrides `global.runtimeClassName`.",
+      "type": "string"
+    },
+    "securityContext": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+      "default": {
+        "runAsNonRoot": true,
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      },
+      "description": "Pod security context.",
+      "x-piri-k8s-type": "core/v1.PodSecurityContext"
+    },
+    "serviceAccount": {
+      "additionalProperties": false,
+      "description": "ServiceAccount of the controller.",
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "automountServiceAccountToken": {
+          "default": true,
+          "type": "boolean"
+        },
+        "create": {
+          "default": true,
+          "description": "Create the ServiceAccount.",
+          "type": "boolean"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "name": {
+          "description": "ServiceAccount name. Unset means the component's full name (or `default` when `create` is false).",
+          "type": "string",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "serviceAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "serviceIPFamilies": {
+      "default": [],
+      "items": {
+        "enum": [
+          "IPv4",
+          "IPv6"
+        ]
+      },
+      "type": "array"
+    },
+    "serviceIPFamilyPolicy": {
+      "enum": [
+        "SingleStack",
+        "PreferDualStack",
+        "RequireDualStack"
+      ],
+      "x-piri-optional": true
+    },
+    "serviceLabels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "startupapicheck": {
+      "additionalProperties": false,
+      "properties": {
+        "affinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+          "default": {},
+          "x-piri-k8s-type": "core/v1.Affinity"
+        },
+        "automountServiceAccountToken": {
+          "type": "boolean",
+          "x-piri-optional": true
+        },
+        "backoffLimit": {
+          "default": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "containerSecurityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+          "default": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            },
+            "readOnlyRootFilesystem": true
+          },
+          "description": "Container security context.",
+          "x-piri-k8s-type": "core/v1.SecurityContext"
+        },
+        "enableServiceLinks": {
+          "default": false,
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Run the startupapicheck Job in the `startupapicheck` phase after install.",
+          "type": "boolean"
+        },
+        "extraArgs": {
+          "default": [
+            "-v"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "extraEnv": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar",
+            "x-piri-k8s-type": "core/v1.EnvVar"
+          },
+          "type": "array"
+        },
+        "image": {
+          "additionalProperties": false,
+          "description": "Image of the component. Built from `imageRegistry`/`imageNamespace`/`name` unless `repository` is set.",
+          "properties": {
+            "digest": {
+              "description": "Image digest. With `tag`, the reference is `repo:tag@digest`.",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string",
+              "x-piri-optional": true
+            },
+            "name": {
+              "default": "cert-manager-startupapicheck",
+              "description": "Image name, prefixed with `imageRegistry` and `imageNamespace`.",
+              "type": "string"
+            },
+            "pullPolicy": {
+              "default": "IfNotPresent",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "repository": {
+              "default": "",
+              "description": "Full image repository. Overrides `imageRegistry`, `imageNamespace` and `name`.",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag. Unset means the package appVersion.",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "jobAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Job annotations. The chart's helm.sh/hook defaults are replaced by the phase.",
+          "type": "object"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {
+            "kubernetes.io/os": "linux"
+          },
+          "type": "object"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "podLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "rbac": {
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "resources": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+          "default": {},
+          "x-piri-k8s-type": "core/v1.ResourceRequirements"
+        },
+        "runtimeClassName": {
+          "default": "",
+          "type": "string"
+        },
+        "securityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+          "default": {
+            "runAsNonRoot": true,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "description": "Pod security context.",
+          "x-piri-k8s-type": "core/v1.PodSecurityContext"
+        },
+        "serviceAccount": {
+          "additionalProperties": false,
+          "description": "ServiceAccount of the startupapicheck.",
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "automountServiceAccountToken": {
+              "default": true,
+              "type": "boolean"
+            },
+            "create": {
+              "default": true,
+              "description": "Create the ServiceAccount.",
+              "type": "boolean"
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "name": {
+              "description": "ServiceAccount name. Unset means the component's full name (or `default` when `create` is false).",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "timeout": {
+          "default": "1m",
+          "description": "How long the check waits for the API (`--wait`).",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+          "type": "string",
+          "x-piri-format": "duration"
+        },
+        "tolerations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+            "x-piri-k8s-type": "core/v1.Toleration"
+          },
+          "type": "array"
+        },
+        "ttlSecondsAfterFinished": {
+          "minimum": 0,
+          "type": "integer",
+          "x-piri-optional": true
+        },
+        "volumeMounts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeMount",
+            "x-piri-k8s-type": "core/v1.VolumeMount"
+          },
+          "type": "array"
+        },
+        "volumes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Volume",
+            "x-piri-k8s-type": "core/v1.Volume"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "strategy": {
+      "$ref": "#/$defs/io.k8s.api.apps.v1.DeploymentStrategy",
+      "default": {},
+      "description": "Deployment update strategy.",
+      "x-piri-k8s-type": "apps/v1.DeploymentStrategy"
+    },
+    "tolerations": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+        "x-piri-k8s-type": "core/v1.Toleration"
+      },
+      "type": "array"
+    },
+    "topologySpreadConstraints": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.TopologySpreadConstraint",
+        "x-piri-k8s-type": "core/v1.TopologySpreadConstraint"
+      },
+      "type": "array"
+    },
+    "volumeMounts": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.VolumeMount",
+        "x-piri-k8s-type": "core/v1.VolumeMount"
+      },
+      "type": "array"
+    },
+    "volumes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/io.k8s.api.core.v1.Volume",
+        "x-piri-k8s-type": "core/v1.Volume"
+      },
+      "type": "array"
+    },
+    "webhook": {
+      "additionalProperties": false,
+      "properties": {
+        "affinity": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.Affinity",
+          "default": {},
+          "x-piri-k8s-type": "core/v1.Affinity"
+        },
+        "apiserverClientCertSubjects": {
+          "default": "",
+          "description": "`--client-subject-names`.",
+          "type": "string"
+        },
+        "automountServiceAccountToken": {
+          "description": "Pod-level automountServiceAccountToken (unset: not rendered).",
+          "type": "boolean",
+          "x-piri-optional": true
+        },
+        "clientCAFile": {
+          "default": "",
+          "description": "`--client-ca-path`.",
+          "type": "string"
+        },
+        "config": {
+          "additionalProperties": {},
+          "default": {},
+          "description": "Component configuration file (`--config`), rendered into a ConfigMap. `apiVersion`/`kind` are filled in.",
+          "type": "object"
+        },
+        "containerSecurityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.SecurityContext",
+          "default": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            },
+            "readOnlyRootFilesystem": true
+          },
+          "description": "Container security context.",
+          "x-piri-k8s-type": "core/v1.SecurityContext"
+        },
+        "deploymentAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "enableClientVerification": {
+          "default": false,
+          "description": "Verify API server client certificates.",
+          "type": "boolean"
+        },
+        "enableServiceLinks": {
+          "default": false,
+          "type": "boolean"
+        },
+        "extraArgs": {
+          "default": [],
+          "description": "Extra command-line arguments.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "extraEnv": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.EnvVar",
+            "x-piri-k8s-type": "core/v1.EnvVar"
+          },
+          "type": "array"
+        },
+        "featureGates": {
+          "default": "",
+          "description": "Comma-separated `--feature-gates`.",
+          "type": "string"
+        },
+        "hostNetwork": {
+          "default": false,
+          "description": "Run the webhook in the host network (e.g. for custom CNIs on EKS).",
+          "type": "boolean"
+        },
+        "image": {
+          "additionalProperties": false,
+          "description": "Image of the component. Built from `imageRegistry`/`imageNamespace`/`name` unless `repository` is set.",
+          "properties": {
+            "digest": {
+              "description": "Image digest. With `tag`, the reference is `repo:tag@digest`.",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string",
+              "x-piri-optional": true
+            },
+            "name": {
+              "default": "cert-manager-webhook",
+              "description": "Image name, prefixed with `imageRegistry` and `imageNamespace`.",
+              "type": "string"
+            },
+            "pullPolicy": {
+              "default": "IfNotPresent",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "repository": {
+              "default": "",
+              "description": "Full image repository. Overrides `imageRegistry`, `imageNamespace` and `name`.",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag. Unset means the package appVersion.",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "livenessProbe": {
+          "additionalProperties": false,
+          "properties": {
+            "failureThreshold": {
+              "default": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "initialDelaySeconds": {
+              "default": 60,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periodSeconds": {
+              "default": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "successThreshold": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "loadBalancerIP": {
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "mutatingWebhookConfiguration": {
+          "additionalProperties": false,
+          "properties": {
+            "namespaceSelector": {
+              "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector",
+              "default": {},
+              "x-piri-k8s-type": "meta/v1.LabelSelector"
+            }
+          },
+          "type": "object"
+        },
+        "mutatingWebhookConfigurationAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "networkPolicy": {
+          "additionalProperties": false,
+          "description": "NetworkPolicies allowing the listed ingress and egress (an incorrect policy drops traffic).",
+          "properties": {
+            "egress": {
+              "default": [
+                {
+                  "ports": [
+                    {
+                      "port": 80,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 443,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 53,
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": 53,
+                      "protocol": "UDP"
+                    },
+                    {
+                      "port": 6443,
+                      "protocol": "TCP"
+                    }
+                  ]
+                }
+              ],
+              "items": {
+                "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyEgressRule",
+                "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyEgressRule"
+              },
+              "type": "array"
+            },
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "ingress": {
+              "default": [
+                {
+                  "ports": [
+                    {
+                      "port": "https",
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": "healthcheck",
+                      "protocol": "TCP"
+                    },
+                    {
+                      "port": "http-metrics",
+                      "protocol": "TCP"
+                    }
+                  ]
+                }
+              ],
+              "items": {
+                "$ref": "#/$defs/io.k8s.api.networking.v1.NetworkPolicyIngressRule",
+                "x-piri-k8s-type": "networking.k8s.io/v1.NetworkPolicyIngressRule"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {
+            "kubernetes.io/os": "linux"
+          },
+          "description": "Merged with `global.nodeSelector`; global keys win, as in the chart.",
+          "type": "object"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "podDisruptionBudget": {
+          "additionalProperties": false,
+          "description": "PodDisruptionBudget for the webhook. With neither `minAvailable` nor `maxUnavailable`, `minAvailable` is 1.",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "maxUnavailable": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^[0-9]+%$",
+                  "type": "string"
+                }
+              ],
+              "x-piri-optional": true
+            },
+            "minAvailable": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "pattern": "^[0-9]+%$",
+                  "type": "string"
+                }
+              ],
+              "x-piri-optional": true
+            },
+            "unhealthyPodEvictionPolicy": {
+              "enum": [
+                "IfHealthyBudget",
+                "AlwaysAllow"
+              ],
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "podLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "readinessProbe": {
+          "additionalProperties": false,
+          "properties": {
+            "failureThreshold": {
+              "default": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "initialDelaySeconds": {
+              "default": 5,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "periodSeconds": {
+              "default": 5,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "successThreshold": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "replicaCount": {
+          "default": 1,
+          "description": "Number of webhook replicas.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resources": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+          "default": {},
+          "description": "Container resources. Empty, as in the chart.",
+          "x-piri-k8s-type": "core/v1.ResourceRequirements"
+        },
+        "runtimeClassName": {
+          "default": "",
+          "description": "Overrides `global.runtimeClassName`.",
+          "type": "string"
+        },
+        "securePort": {
+          "default": 10250,
+          "description": "HTTPS port of the webhook (unless `config.securePort` is set).",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "securityContext": {
+          "$ref": "#/$defs/io.k8s.api.core.v1.PodSecurityContext",
+          "default": {
+            "runAsNonRoot": true,
+            "seccompProfile": {
+              "type": "RuntimeDefault"
+            }
+          },
+          "description": "Pod security context.",
+          "x-piri-k8s-type": "core/v1.PodSecurityContext"
+        },
+        "serviceAccount": {
+          "additionalProperties": false,
+          "description": "ServiceAccount of the webhook.",
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "automountServiceAccountToken": {
+              "default": true,
+              "type": "boolean"
+            },
+            "create": {
+              "default": true,
+              "description": "Create the ServiceAccount.",
+              "type": "boolean"
+            },
+            "labels": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "type": "object"
+            },
+            "name": {
+              "description": "ServiceAccount name. Unset means the component's full name (or `default` when `create` is false).",
+              "type": "string",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "serviceAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "serviceIPFamilies": {
+          "default": [],
+          "items": {
+            "enum": [
+              "IPv4",
+              "IPv6"
+            ]
+          },
+          "type": "array"
+        },
+        "serviceIPFamilyPolicy": {
+          "enum": [
+            "SingleStack",
+            "PreferDualStack",
+            "RequireDualStack"
+          ],
+          "x-piri-optional": true
+        },
+        "serviceLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "serviceType": {
+          "default": "ClusterIP",
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "strategy": {
+          "$ref": "#/$defs/io.k8s.api.apps.v1.DeploymentStrategy",
+          "default": {},
+          "description": "Deployment update strategy.",
+          "x-piri-k8s-type": "apps/v1.DeploymentStrategy"
+        },
+        "timeoutSeconds": {
+          "default": 30,
+          "description": "Webhook timeout used by the API server.",
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tolerations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Toleration",
+            "x-piri-k8s-type": "core/v1.Toleration"
+          },
+          "type": "array"
+        },
+        "topologySpreadConstraints": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.TopologySpreadConstraint",
+            "x-piri-k8s-type": "core/v1.TopologySpreadConstraint"
+          },
+          "type": "array"
+        },
+        "url": {
+          "additionalProperties": false,
+          "description": "Reach the webhook by URL instead of the Service.",
+          "properties": {
+            "host": {
+              "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
+              "type": "string",
+              "x-piri-format": "hostname",
+              "x-piri-optional": true
+            }
+          },
+          "type": "object"
+        },
+        "validatingWebhookConfiguration": {
+          "additionalProperties": false,
+          "properties": {
+            "namespaceSelector": {
+              "$ref": "#/$defs/io.k8s.apimachinery.pkg.apis.meta.v1.LabelSelector",
+              "default": {
+                "matchExpressions": [
+                  {
+                    "key": "cert-manager.io/disable-validation",
+                    "operator": "NotIn",
+                    "values": [
+                      "true"
+                    ]
+                  }
+                ]
+              },
+              "x-piri-k8s-type": "meta/v1.LabelSelector"
+            }
+          },
+          "type": "object"
+        },
+        "validatingWebhookConfigurationAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "volumeMounts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.VolumeMount",
+            "x-piri-k8s-type": "core/v1.VolumeMount"
+          },
+          "type": "array"
+        },
+        "volumes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.Volume",
+            "x-piri-k8s-type": "core/v1.Volume"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "type": "object"
+}

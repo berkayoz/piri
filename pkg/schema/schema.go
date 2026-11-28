@@ -62,6 +62,8 @@ type Schema struct {
 	Additional bool
 	// one_of
 	Alternatives []*Schema
+	// json is set on the root of a schema read from values.schema.json.
+	json *jsonInfo
 	// DepAlias is set on the root object of a dependency's schema
 	// embedded with s.dep(alias).
 	DepAlias string
@@ -134,6 +136,20 @@ func (a *applier) warn(path, format string, args ...any) {
 }
 
 func (a *applier) walk(s *Schema, v any, present bool, path string) any {
+	if s.json == nil || s.json.validator == nil {
+		return a.walkNode(s, v, present, path)
+	}
+	// values.schema.json: keywords the conversion doesn't model are checked
+	// on the defaulted value by the full validator.
+	n := len(a.res.Errors)
+	out := a.walkNode(s, v, present, path)
+	if out != nil {
+		a.validateJSON(s.json, out, path, a.res.Errors[n:])
+	}
+	return out
+}
+
+func (a *applier) walkNode(s *Schema, v any, present bool, path string) any {
 	if !present || v == nil {
 		switch {
 		case s.HasDefault:

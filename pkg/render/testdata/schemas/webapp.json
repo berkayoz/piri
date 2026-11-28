@@ -1,0 +1,196 @@
+{
+  "$defs": {
+    "io.k8s.api.core.v1.ResourceClaim": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "io.k8s.api.core.v1.ResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/io.k8s.api.core.v1.ResourceClaim"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+                "type": "string"
+              }
+            ],
+            "x-kubernetes-int-or-string": true,
+            "x-piri-format": "quantity"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "env": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Extra environment variables for the web container.",
+      "type": "object"
+    },
+    "image": {
+      "additionalProperties": false,
+      "properties": {
+        "pullPolicy": {
+          "default": "IfNotPresent",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "repository": {
+          "default": "ghcr.io/example/webapp",
+          "type": "string"
+        },
+        "tag": {
+          "default": "",
+          "description": "Image tag. Empty means the package appVersion.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ingress": {
+      "additionalProperties": false,
+      "properties": {
+        "className": {
+          "type": "string",
+          "x-piri-optional": true
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "host": {
+          "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$",
+          "type": "string",
+          "x-piri-format": "hostname",
+          "x-piri-optional": true
+        },
+        "tls": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "migrations": {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "default": [
+            "webapp",
+            "migrate"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Run database migrations before each install/upgrade.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "podAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "redis": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "image": {
+          "default": "redis:7.4-alpine",
+          "type": "string"
+        },
+        "maxMemory": {
+          "default": "200mb",
+          "description": "Redis maxmemory setting.",
+          "type": "string"
+        },
+        "storage": {
+          "default": "1Gi",
+          "pattern": "^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(([KMGTPE]i)|[numkMGTPE]|([eE][+-]?[0-9]+))?$",
+          "type": "string",
+          "x-piri-format": "quantity"
+        },
+        "storageClassName": {
+          "type": "string",
+          "x-piri-optional": true
+        }
+      },
+      "type": "object"
+    },
+    "replicas": {
+      "default": 2,
+      "description": "Number of web pods.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "resources": {
+      "$ref": "#/$defs/io.k8s.api.core.v1.ResourceRequirements",
+      "default": {
+        "limits": {
+          "memory": "256Mi"
+        },
+        "requests": {
+          "cpu": "100m",
+          "memory": "128Mi"
+        }
+      },
+      "x-piri-k8s-type": "core/v1.ResourceRequirements"
+    }
+  },
+  "type": "object"
+}

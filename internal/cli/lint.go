@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/eval"
 	"piri.dev/piri/pkg/k8s/crd"
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/profile"
@@ -90,8 +91,10 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 	if !pkg.Exists("README.md") {
 		r.warnf("README.md is missing")
 	}
-	if m.Spec.Values.Schema == "" && !pkg.Exists("schema.star") && m.Spec.Type == "application" {
-		r.warnf("no values schema (schema.star); values are not validated")
+	if file, err := eval.SchemaFileOf(pkg); err != nil {
+		r.errorf("%v", err)
+	} else if file == "" && m.Spec.Type == "application" {
+		r.warnf("no values schema (schema.star or values.schema.json); values are not validated")
 	}
 	if crds, err := crd.Load(pkg); err != nil {
 		r.errorf("%v", err)
