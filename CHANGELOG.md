@@ -16,7 +16,16 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 - **Fields win over methods, with a fallback** (user decision on M0-A5). `@std//objects` gains `get(o, key, default)`, `copy(o)`, `merge(o, patch)` and `to_dict(o)`, which work even when a CRD field shadows the method, and its own helpers no longer call `o.get`. `piri lint` warns about CRD fields named `get`, `copy`, `merge` or `to_dict`.
 - **Diagnostics name the dependency**: locations in dependency files print as `redis@1.2.0 main.star:2:5`, and the call stack continues into the parent (`called from main.star:2:34 in main`). Duplicate frames from nested loads are no longer printed twice.
 
-- **Built-in policy rules PIRI001–PIRI007** (`pkg/policy`, docs/06 "Policy"), run as the last pure stage of every render (`piri render`, `lint`, the library API). Warnings print like other diagnostics (`warning[policy]: PIRI004 apps/Deployment default/web: containers[0] (web) has no readinessProbe`), with the object's source location. Error-level violations fail the render with exit code 3 (docs/09). `render.Request.Policy` sets rule levels (`error`/`warn`/`off`); the Release file and `--policy` that fill it are M3, as are Starlark policy functions. `render.Request.SkipPolicy` and `Result.Policy(cfg)` let `piri test` run policy on demand (`t.policy`).
+- **Built-in policy rules PIRI001–PIRI007** (`pkg/policy`, docs/06 "Policy"), run as the last pure stage of every render (`piri render`, `lint`, the library API). Warnings print like other diagnostics (`warning[policy]: PIRI004 apps/Deployment default/web: containers[0] (web) has no readinessProbe`), with the object's source location. Error-level violations fail the render with exit code 3 (docs/09). `render.Request.Policy` sets rule levels (`error`/`warn`/`off`). `render.Request.SkipPolicy` and `Result.Policy(cfg)` let `piri test` run policy on demand (`t.policy`). Starlark policy functions and Release files are M3.
+- **`--policy <file>`** on `piri render`, `lint` and `test` (and the Argo CD plugin parameter `policy-file`) reads a shared policy file (docs/06 "Configuration and custom rules"; pulled forward from M3 at the user's request):
+  ```yaml
+  apiVersion: piri.dev/v1alpha1
+  kind: Policy
+  rules:
+    PIRI007: warn
+    PIRI004: off
+  ```
+  docs/06 shows the Release file's `spec.policy` but not the standalone file; it follows the `TrustPolicy` style of docs/11 and holds the same fields. Unknown rules, levels and fields are errors; a `starlark:` list fails with "planned for M3". `policy.Load`/`policy.Parse` are the library equivalents (with `piri.WithPolicy`). In `piri test`, it sets the levels `t.policy()` reports.
 
 - **`@std//resources`** (docs/04): `requirements(cpu =, memory =, limit_cpu =, limit_memory =, ephemeral_storage =, ...)` (the memory limit defaults to the memory request; no default CPU limit), `merge`, `add`, `max`, `scale`, `fits(r, budget)` and `problems(r)` (requests above limits). Quantities are handled exactly with `quantity.parse()`.
 
