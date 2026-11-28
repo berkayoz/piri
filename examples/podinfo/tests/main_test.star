@@ -231,6 +231,13 @@ def test_passes_policy(t):
         "certificate": {"create": True},
     })), [])
 
+def test_null_removes_a_default_limit(t):
+    res = t.render(values = {"resources": {"limits": {"memory": None}}})
+    r = res.find(kind = "Deployment").spec.template.spec.containers[0].resources
+    t.eq(r.limits, {})
+    t.eq(r.requests["memory"], "16Mi")
+    t.eq([v.rule for v in t.policy(res)], ["PIRI002"])
+
 def test_partial_resources_keep_default_limit(t):
     res = t.render(values = {"resources": {"requests": {"cpu": "1m", "memory": "16Mi"}}})
     r = res.find(kind = "Deployment").spec.template.spec.containers[0].resources

@@ -119,7 +119,8 @@ func ValuesFromStarlark(v starlark.Value, src string) (*values.Values, error) {
 	if v == starlark.None {
 		return layer, nil
 	}
-	p, err := typed.ToPlain(v)
+	// None unsets a value, like null in a values file.
+	p, err := typed.ToPlainValues(v)
 	if err != nil {
 		return nil, fmt.Errorf("values: %v", err)
 	}

@@ -160,11 +160,12 @@ func (a *applier) walk(s *Schema, v any, present bool, path string) any {
 	}
 	switch s.Kind {
 	case Any:
-		return v
+		return values.StripNulls(v)
 	case K8s:
 		if m, ok := v.(map[string]any); ok {
 			v = a.mergeDefault(s, m, path)
 		}
+		v = values.StripNulls(v)
 		vd := &typed.Validator{Bundle: s.k8sBundle}
 		for _, err := range vd.ValidateField(s.K8sField, v, path) {
 			msg := err.Error()
@@ -273,11 +274,13 @@ func (a *applier) walk(s *Schema, v any, present bool, path string) any {
 		m = a.mergeDefault(s, m, path)
 		out := map[string]any{}
 		for _, k := range sortedKeys(m) {
-			if _, known := s.Fields[k]; known {
-				continue
+			if _, known := s.Fields[k]; known || m[k] == nil {
+				continue // a null for an unknown key unsets nothing
 			}
 			if s.Additional {
-				out[k] = m[k]
+				if m[k] != nil {
+					out[k] = values.StripNulls(m[k])
+				}
 				continue
 			}
 			a.problem(values.Key(path, k), "unknown key%s", typed.Hint(k, s.FieldOrder))
@@ -478,16 +481,22 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
+// mergeUnder returns over merged onto a copy of base. A nil in over (a
+// null marker) deletes the key from base.
 func mergeUnder(base, over map[string]any) map[string]any {
 	out := values.DeepCopy(base).(map[string]any)
 	for k, v := range over {
+		if v == nil {
+			delete(out, k)
+			continue
+		}
 		if om, ok := v.(map[string]any); ok {
 			if bm, ok := out[k].(map[string]any); ok {
 				out[k] = mergeUnder(bm, om)
 				continue
 			}
 		}
-		out[k] = v
+		out[k] = values.StripNulls(v)
 	}
 	return out
 }

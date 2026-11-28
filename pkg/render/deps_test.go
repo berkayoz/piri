@@ -372,3 +372,19 @@ func TestCRDTypes(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n    return []\n"), 0o644)
 	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "sm.spec.jobLabell=x"}}}), `unknown`, "jobLabell")
 }
+
+// None in values passed from Starlark unsets a value, like null in YAML.
+func TestDependencyValuesNone(t *testing.T) {
+	dir := depTree(t, `def main(ctx):
+    return [ctx.deps.redis.render(values = {"replicas": None, "image": "redis:8"})]
+`, nil)
+	res, err := Render(Request{PackageDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range res.Objects() {
+		if o.Kind() == "StatefulSet" && o.Data["spec"].(map[string]any)["replicas"] != int64(1) {
+			t.Errorf("replicas = %v, want the dependency default 1", o.Data["spec"].(map[string]any)["replicas"])
+		}
+	}
+}

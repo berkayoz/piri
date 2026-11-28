@@ -147,7 +147,9 @@ func DisplayPath(p string) string {
 }
 
 // Merge merges src into v: maps merge recursively, lists and scalars are
-// replaced, and nil deletes a key.
+// replaced, and nil replaces a key with a nil marker that removes it from
+// every lower layer (see schema.Apply). Use StripNulls for a tree without
+// markers.
 func (v *Values) Merge(src *Values) {
 	mergeMap(v, v.Data, src, src.Data, "")
 }
@@ -157,7 +159,10 @@ func mergeMap(dv *Values, dst map[string]any, sv *Values, src map[string]any, pa
 		p := Key(path, k)
 		s := src[k]
 		if s == nil {
-			delete(dst, k)
+			// Keep the null as a marker: the schema stage resolves it
+			// (a field resets to its default, a map entry is deleted,
+			// including from the default).
+			dst[k] = nil
 			dv.Order[path] = without(dv.Order[path], k)
 			CopyOrder(dv.Order, nil, "", p)
 			dv.dropProv(p)
@@ -175,7 +180,7 @@ func mergeMap(dv *Values, dst map[string]any, sv *Values, src map[string]any, pa
 				continue
 			}
 		}
-		if _, exists := dst[k]; !exists {
+		if prev, exists := dst[k]; !exists || prev == nil {
 			dv.Order[path] = append(dv.Order[path], k)
 		}
 		dst[k] = deepCopy(s)
@@ -219,6 +224,28 @@ func deepCopy(v any) any {
 		out := make([]any, len(x))
 		for i, e := range x {
 			out[i] = deepCopy(e)
+		}
+		return out
+	}
+	return v
+}
+
+// StripNulls returns a copy of a values tree without nil map entries
+// (the markers Merge leaves for null).
+func StripNulls(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		m := make(map[string]any, len(x))
+		for k, e := range x {
+			if e != nil {
+				m[k] = StripNulls(e)
+			}
+		}
+		return m
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = StripNulls(e)
 		}
 		return out
 	}

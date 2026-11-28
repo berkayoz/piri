@@ -520,3 +520,44 @@ def main(ctx):
 	}
 	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "replicaCount=2"}}}), `did you mean "replicas"?`)
 }
+
+// null resets a schema field to its default and deletes a key inside a map
+// value, including a key that comes from the default.
+func TestNullSemantics(t *testing.T) {
+	dir := pkg(t, map[string]string{
+		"schema.star": `load("@std//schema", "s")
+schema = s.object(
+    replicas = s.int(default = 2),
+    resources = s.k8s("core/v1", "ResourceRequirements", default = {"requests": {"cpu": "1", "memory": "1Mi"}, "limits": {"cpu": "2", "memory": "1Mi"}}),
+    annotations = s.map(s.string(), default = {"a": "1", "b": "2"}),
+    image = s.object(default = {"tag": "x"}, repo = s.string(default = "r"), tag = s.string(default = "")),
+)
+`,
+		"main.star": `def main(ctx):
+    return [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"v": json.encode(ctx.values)}}]
+`,
+		"tests/null.yaml": "replicas: 5\nresources:\n  limits:\n    cpu: null\nannotations:\n  a: null\n  c: \"3\"\nunknownKey: null\n",
+	})
+	data := func(req Request) string {
+		t.Helper()
+		req.PackageDir = dir
+		res, err := Render(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Objects()[0].Data["data"].(map[string]any)["v"].(string)
+	}
+	got := data(Request{ValuesFiles: []string{filepath.Join(dir, "tests/null.yaml")}, Sets: []SetArg{{Arg: "replicas=null,image.tag=null"}}})
+	want := `{"annotations":{"b":"2","c":"3"},"image":{"repo":"r","tag":""},"replicas":2,"resources":{"limits":{"memory":"1Mi"},"requests":{"cpu":"1","memory":"1Mi"}}}`
+	if got != want {
+		t.Errorf("null semantics:\n got %s\nwant %s", got, want)
+	}
+	// A null for a whole field resets it to its default.
+	if got := data(Request{Sets: []SetArg{{Arg: "resources.limits.cpu=5"}, {Arg: "resources=null"}}}); !strings.Contains(got, `"limits":{"cpu":"2","memory":"1Mi"}`) {
+		t.Errorf("resources=null: %s", got)
+	}
+	// A later layer can set the key again.
+	if got := data(Request{Sets: []SetArg{{Arg: "annotations.a=null"}, {Arg: "annotations.a=z"}}}); !strings.Contains(got, `"annotations":{"a":"z","b":"2"}`) {
+		t.Errorf("re-set after null: %s", got)
+	}
+}

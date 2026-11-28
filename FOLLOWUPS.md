@@ -37,10 +37,6 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 - **What:** `1.34` means 1.34.0 in `ctx.kube.version`. Patch releases rarely change OpenAPI, but `ctx.kube.version.patch` is always 0 for offline renders.
 - **Option:** generate from the latest patch at release time.
 
-#### A7. Map defaults can't lose a key (`decide`)
-- **What:** map defaults now merge with values (CHANGELOG M1 "Fixed"), and `null` resets a key to its default (docs/05), so a consumer can't remove one key of a map default, e.g. drop a default CPU limit. Helm's `null` deletes instead.
-- **Options:** keep (authors choose defaults with this in mind); or make `null` inside a map *delete* the key and keep "reset to default" for scalars and objects. Needs a docs/05 decision.
-
 #### A8. Third-party CRD types are vendored per package (`decide`)
 - **What:** `@crd` types only come from CRDs a package or a direct dependency ships. podinfo and metrics-server each copy cert-manager's Certificate CRD (metrics-server also Issuer, ~375 KB) under `crds/` as `typesOnly`.
 - **Option:** a shared `cert-manager-types` library like `examples/monitoring`, once OCI distribution (M2) makes shared libraries practical; or let a package use its own `crds.install` CRDs for consumers.
@@ -78,7 +74,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 - `docs/02`: `pkg/resolve`, `pkg/policy`, `pkg/testing` (package name `testing`), the Argo CD command; `Diagnose` returns lists.
 - `docs/04`: `@crd` kind-only exports (A1), `@std//objects` method functions, `ctx.deps.<library>` behavior.
-- `docs/05`: what schema files may load (A2).
+- `docs/05`: what schema files may load (A2); "Merge semantics": reword the `null` rule (field → reset to default; key inside a map value → deleted, also from the default).
 - `docs/09`: `piri test` takes no values flags; `piri argocd discover|generate`; exit code 3 from `render`.
 - `docs/10`: `t.render` and cases skip policy (A4); snapshot paths `tests/snapshots/<file>/<name>.yaml` use the test file name without `.star` (`main_test`).
 - `docs/12`: M1 status; bundled minors are 1.34–1.37.
@@ -198,6 +194,7 @@ Sections to update when we choose to: `docs/02` (type system, repo layout, `rend
 
 During M1 (2026-11-28):
 
+- **M1-A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
 - **A5. Object fields take precedence over methods.** Decided (user): fields keep winning. `@std//objects` now has `get`, `copy`, `merge` and `to_dict` functions that work when a CRD field shadows the method, and `piri lint` warns about CRD fields with those names.
 - **D (M1 part).** `@std//resources`, the dependency depth limit (16), policy rules PIRI001–007 (PIRI007 uses `spec.multiNamespace`), `piri test` with snapshots, `ctx.deps`/`@<alias>//` loads/`s.dep()`, and `@crd//` types/`s.crd()` are implemented (CHANGELOG M1).
 - **Kube profiles for 1.31 only.** Replaced by 1.34–1.37 (user decision: the minors in upstream support).

@@ -126,8 +126,9 @@ in the release namespace.
   `podLabels` only, as in the chart.
 - **`topologySpreadConstraints` without a `labelSelector` get the pod's selector
   labels**; the chart renders them as given, which matches no pods.
-- **Probes and the security context can't be removed** by setting them to `null`
-  (in piri, `null` resets a value to its default). Override their fields instead.
+- **Probes and the security context can't be removed** by setting them to `null`:
+  in piri, `null` on a schema field resets it to its default. `null` on a key inside
+  them (e.g. `livenessProbe.initialDelaySeconds: null`) removes that key.
 - **`serviceMonitor` needs the ServiceMonitor API**: it's rendered only when the
   cluster (or `--api-versions`) serves `monitoring.coreos.com/v1/ServiceMonitor`, and
   the package warns when it skips it. Relabelings are typed (`action`, `sourceLabels`,

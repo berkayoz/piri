@@ -14,9 +14,13 @@ import (
 // ToPlain converts a Starlark value tree into plain Go values:
 // map[string]any, []any, string, int64, float64, bool, nil.
 // Dict entries whose value is None are dropped.
-func ToPlain(v starlark.Value) (any, error) { return toPlain(v, "") }
+func ToPlain(v starlark.Value) (any, error) { return toPlain(v, "", false) }
 
-func toPlain(v starlark.Value, path string) (any, error) {
+// ToPlainValues is ToPlain for values layers: dict entries whose value is
+// None are kept as nil, the null marker that unsets a value (as in YAML).
+func ToPlainValues(v starlark.Value) (any, error) { return toPlain(v, "", true) }
+
+func toPlain(v starlark.Value, path string, keepNone bool) (any, error) {
 	switch x := v.(type) {
 	case starlark.NoneType:
 		return nil, nil
@@ -49,9 +53,12 @@ func toPlain(v starlark.Value, path string) (any, error) {
 				return nil, fmt.Errorf("%s: dict keys must be strings, got %s", pathOr(path), kv[0].Type())
 			}
 			if kv[1] == starlark.None {
+				if keepNone {
+					m[string(k)] = nil
+				}
 				continue
 			}
-			pv, err := toPlain(kv[1], path+"."+string(k))
+			pv, err := toPlain(kv[1], path+"."+string(k), keepNone)
 			if err != nil {
 				return nil, err
 			}
@@ -65,7 +72,7 @@ func toPlain(v starlark.Value, path string) (any, error) {
 			if e == starlark.None {
 				return nil, fmt.Errorf("%s[%d]: None is not allowed in lists", path, i)
 			}
-			pe, err := toPlain(e, fmt.Sprintf("%s[%d]", path, i))
+			pe, err := toPlain(e, fmt.Sprintf("%s[%d]", path, i), keepNone)
 			if err != nil {
 				return nil, err
 			}

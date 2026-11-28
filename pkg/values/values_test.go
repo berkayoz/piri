@@ -23,6 +23,7 @@ func TestMergeSemantics(t *testing.T) {
 		"image": map[string]any{"repo": "x", "tag": "2"},
 		"list":  []any{int64(3)},
 		"keep":  true,
+		"drop":  nil, // null marker, resolved by the schema stage
 	}
 	if !reflect.DeepEqual(base.Data, want) {
 		t.Fatalf("merged = %#v", base.Data)
@@ -104,8 +105,11 @@ func TestNullFromSetResetsFileValue(t *testing.T) {
 	v := mustParse(t, "a.yaml", "a: 1\nb: 2\n")
 	s, _ := ParseSet(SetInfer, "a=null")
 	v.Merge(s)
-	if _, ok := v.Data["a"]; ok {
-		t.Errorf("a not removed: %v", v.Data)
+	if a, ok := v.Data["a"]; !ok || a != nil {
+		t.Errorf("a should be a null marker: %v", v.Data)
+	}
+	if _, ok := StripNulls(v.Data).(map[string]any)["a"]; ok {
+		t.Errorf("StripNulls kept a: %v", v.Data)
 	}
 }
 
@@ -124,7 +128,7 @@ func TestKeyOrderFollowsSources(t *testing.T) {
 		".extra":   {"z", "a"},
 		".extra.a": {"y", "b"},
 	} {
-		if got := OrderedKeys(mapAt(base.Data, path), base.Order[path]); !reflect.DeepEqual(got, want) {
+		if got := OrderedKeys(mapAt(StripNulls(base.Data).(map[string]any), path), base.Order[path]); !reflect.DeepEqual(got, want) {
 			t.Errorf("order of %q = %v, want %v", path, got, want)
 		}
 	}
