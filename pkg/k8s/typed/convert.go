@@ -193,21 +193,23 @@ func prefix(path string) string {
 
 // Convert checks v against field schema f and returns the stored value.
 // Object-typed values become *Object; lists and dicts are copied with
-// converted elements.
+// converted elements. The result never shares mutable state with v.
 func (c *Converter) Convert(f *types.Field, v starlark.Value, path string) (starlark.Value, error) {
 	switch f.Kind {
 	case types.KindAny:
-		return v, nil
+		// Typed objects own their contents (copy on assignment), also in
+		// free-form fields.
+		return deepCopyValue(v), nil
 	case types.KindObject:
 		def := c.Bundle.Type(f)
 		if def == nil {
 			return v, nil
 		}
+		// Assignment copies: a field owns its value, whether it was given
+		// as a dict or as a typed object, so reusing one object in two
+		// places can't make them change together.
 		if o, ok := v.(*Object); ok && o.def == def {
-			if o.frozen {
-				return o.deepCopy(), nil
-			}
-			return o, nil
+			return o.deepCopy(), nil
 		}
 		items, ok := mappingItems(v)
 		if !ok {

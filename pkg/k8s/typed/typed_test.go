@@ -168,3 +168,38 @@ func TestModuleHint(t *testing.T) {
 		}
 	}
 }
+
+// Typed objects own their contents: assignment copies, so one object
+// reused in two places can't make them change together.
+func TestCopyOnAssignment(t *testing.T) {
+	g, err := run(t, `
+load("@k8s//core/v1", "Container", "PodSpec")
+load("@k8s//meta/v1", "ManagedFieldsEntry")
+c = Container(name = "web", image = "web:1")
+a = PodSpec(containers = [c])
+b = PodSpec(containers = [c])
+b.containers[0].image = "web:2"   # through the path: changes b only
+c.image = "web:3"                 # the original: changes neither
+b.containers.append(c)
+c.name = "late"                   # after append: no effect
+sc = {"runAsUser": 1}
+a.containers[0].securityContext = sc
+sc["runAsUser"] = 2
+raw = {"f:x": {}}
+m = ManagedFieldsEntry(fieldsV1 = raw)  # a free-form field
+raw["f:y"] = {}
+r = [
+    a.containers[0].image,
+    [x.image for x in b.containers],
+    [x.name for x in b.containers],
+    a.containers[0].securityContext.runAsUser,
+    sorted(m.fieldsV1.keys()),
+]
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := g["r"].String(); got != `["web:1", ["web:2", "web:3"], ["web", "web"], 1, ["f:x"]]` {
+		t.Errorf("got %s", got)
+	}
+}

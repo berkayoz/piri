@@ -191,6 +191,7 @@ Behavior:
 - `x-kubernetes-preserve-unknown-fields` and `additionalProperties` are respected.
 - **Required fields are checked during Normalize**, not at construction, so objects can be built up incrementally.
 - Values are **mutable until frozen**: `deploy.spec.replicas = 5` and `deploy.metadata.labels["x"] = "y"` work, and the same checks apply on assignment. The value is frozen when `main` returns it.
+- **Assignment copies.** A typed object owns its fields' values, whether they were given as dicts, lists or typed objects, so a `Container` reused in two Deployments gives two independent containers, and changing the original variable afterwards changes neither. This is unlike plain Starlark, where values are references, and matches how dicts are already converted on assignment: Kubernetes objects are data trees, and the output has no notion of two fields being the same object. To change an object after attaching it, go through the path (`deploy.spec.template.spec.containers[0].image = ...`), which returns the stored value. Plain Starlark values outside typed objects keep reference semantics.
 - Methods: `.to_dict()`, `.copy()` (deep, unfrozen), `.merge(dict)` (recursive merge with the same validation).
 - Fields that don't exist in the **selected kube profile's version** are unknown. `piri lint` evaluates a package against every minor in its `kube.versions` range to catch this early.
 

@@ -70,6 +70,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### Done
 
+- **M0-A4. Typed sub-objects were shared by reference.** Decided (user): copy on assignment, consistent with how dicts are converted; docs/04 updated. Considered: references with freezing (Starlark norm), freeze on attach, an error on a second attach.
 - **M0-A2. `@k8s` module paths.** Decided (user): API group/version, like `@crd` (`@k8s//networking.k8s.io/v1`), with `core/v1` and `meta/v1` as the only special cases. Generator, bundles, examples and docs/04 updated.
 - **A3. No CLI override for policy levels.** Fixed: `--policy <file>` (`kind: Policy`) on `render`, `lint` and `test`. Starlark policy functions and Release files stay in M3.
 - **A1. `@crd` modules exported kinds only.** Decided (user): keep one constructor per kind and add `Kind.type(path)` for nested schemas (option 2 of: keep, path-derived names, path lookup). docs/04 "@crd" updated.
@@ -87,10 +88,6 @@ Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same
 - **Why:** each minor is about 21 KB instead of tens of thousands of lines of Go, adding a version is a data change, and CRDs (M1) can use the same runtime.
 - **Open:** the bundle has no field descriptions, and editor hover docs and the LSP (M5) need them. Option: keep a separate optional descriptions bundle (about 10× the size), loaded only by tooling.
 - **Then:** update `docs/02` and `docs/04` (see E1).
-
-#### A4. Typed sub-objects are shared by reference (`decide`)
-- **What:** the same unfrozen `Container` passed to two objects is shared, so later mutation changes both (Python semantics). Frozen values are deep-copied. Lists and maps are copied on assignment; the objects inside them are shared.
-- **Option:** copy on assignment instead, which is safer but surprises Python users. Either way, document it. Not covered by the docs.
 
 #### A7. Schema DSL rules not in `docs/05` (`decide`)
 - In `s.object(...)`, a schema-valued argument is a field and anything else is an option (so fields can be called `doc` or `optional`).
