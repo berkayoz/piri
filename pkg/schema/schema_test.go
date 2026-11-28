@@ -14,7 +14,7 @@ import (
 
 func compile(t *testing.T, src string) (*Schema, error) {
 	t.Helper()
-	b, err := kubedata.Load("1.31")
+	b, err := kubedata.Load("1.34")
 	if err != nil {
 		t.Fatal(err)
 	}

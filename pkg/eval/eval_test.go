@@ -31,7 +31,7 @@ func newEval(t *testing.T, files map[string]string) (*Evaluator, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pkg.Close() })
-	prof, err := profile.New("1.31", nil)
+	prof, err := profile.New("1.34", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestLoadResolution(t *testing.T) {
 		"noext.star":   "must end in .star",
 		"dep.star":     "unknown repository @redis",
 		"crd.star":     "CRD types are not supported yet",
-		"k8sbad.star":  `unknown module @k8s//apps/v2 for Kubernetes 1.31.0`,
+		"k8sbad.star":  `unknown module @k8s//apps/v2 for Kubernetes 1.34.0`,
 		"stdbad.star":  `unknown standard library module @std//lables`,
 		"cycle_a.star": "load cycle: //cycle_a.star -> //cycle_b.star -> //cycle_a.star",
 		"schema.star":  "schema files may only load @std//schema and @k8s modules",

@@ -2,6 +2,12 @@
 
 Implementation notes per milestone. The design lives in `docs/`. Where the code differs from the design, this file records how and why. `docs/` isn't updated to match. Open decisions and to-dos are tracked in `FOLLOWUPS.md`.
 
+## M1: Testing & local dependencies (unreleased)
+
+### Added
+
+- **Kubernetes 1.34, 1.35, 1.36 and 1.37 are bundled; 1.31 was removed** (user decision: bundle the minors in upstream support). `piri lint` renders every case against each bundled minor within `spec.kube.versions`. Without `--kube-version` and `defaultProfile`, renders use the newest minor. `make gen-types` regenerates all four (`KUBE_TAGS`). Bundles are generated from the `.0` tag of each minor. `examples/webapp` and the `piri init` scaffold now declare `>=1.34.0 <1.38.0` with `defaultProfile: "1.34"`.
+
 ## M0: Render core (unreleased)
 
 ### Fixed to match the design (2026-11-28)

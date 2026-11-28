@@ -2,7 +2,7 @@
 // (docs/02-architecture.md#embedding-as-a-library): GitOps tools and
 // controllers can render packages without shelling out to the CLI.
 //
-//	r := piri.NewRenderer(piri.WithKubeVersion("1.31"))
+//	r := piri.NewRenderer(piri.WithKubeVersion("1.34"))
 //	res, err := r.Render(ctx, piri.RenderRequest{
 //	    Package: "./myapp",
 //	    Values:  []piri.ValuesSource{piri.File("prod.yaml")},

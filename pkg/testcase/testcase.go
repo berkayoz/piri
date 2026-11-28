@@ -46,7 +46,7 @@ func Discover(pkgDir string) ([]*Case, error) {
 
 // Parse reads the directives in the leading comment block of a case file:
 //
-//	# piri:test release=myapp namespace=web kube=1.31
+//	# piri:test release=myapp namespace=web kube=1.34
 //	# piri:test expect-error="ingress.host is required"
 func Parse(path string) (*Case, error) {
 	data, err := os.ReadFile(path)

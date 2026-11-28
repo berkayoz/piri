@@ -1,10 +1,10 @@
 // Command k8stypes compiles the Kubernetes OpenAPI v3 spec into piri's compact
-// type bundle (pkg/k8s/types/data/<minor>.json.gz).
+// type bundle (pkg/k8s/kubedata/<minor>.json.gz).
 //
 // Usage:
 //
-//	go run ./internal/gen/k8stypes -tag v1.31.0 -out pkg/k8s/types/data/1.31.json.gz
-//	go run ./internal/gen/k8stypes -spec-dir ./openapi -tag v1.31.0 -out ...
+//	go run ./internal/gen/k8stypes -tag v1.34.0 -out pkg/k8s/kubedata/1.34.json.gz
+//	go run ./internal/gen/k8stypes -spec-dir ./openapi -tag v1.34.0 -out ...
 //
 // With -spec-dir the files are read locally; otherwise they are downloaded from
 // github.com/kubernetes/kubernetes at -tag.
@@ -56,7 +56,7 @@ type spec struct {
 
 func main() {
 	specDir := flag.String("spec-dir", "", "directory with *_openapi.json files (default: download)")
-	tag := flag.String("tag", "", "Kubernetes release tag, e.g. v1.31.0 (required)")
+	tag := flag.String("tag", "", "Kubernetes release tag, e.g. v1.34.0 (required)")
 	out := flag.String("out", "", "output file (required)")
 	flag.Parse()
 	if *tag == "" || *out == "" {

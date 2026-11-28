@@ -23,7 +23,7 @@ type Profile struct {
 	namespaced map[string]bool
 }
 
-// New builds a profile for a Kubernetes version (e.g. "1.31" or "1.31.4").
+// New builds a profile for a Kubernetes version (e.g. "1.34" or "1.34.4").
 // The default API set is every GA resource in the bundle; extraAPIs adds
 // entries such as "monitoring.coreos.com/v1/ServiceMonitor" or "batch/v1beta1".
 func New(version string, extraAPIs []string) (*Profile, error) {
@@ -37,7 +37,7 @@ func New(version string, extraAPIs []string) (*Profile, error) {
 		return nil, err
 	}
 	if strings.Count(strings.TrimPrefix(version, "v"), ".") < 2 {
-		// "1.31" means the bundle's patch release.
+		// "1.34" means the bundle's patch release.
 		if bv, err := semver.NewVersion(b.KubeVersion); err == nil {
 			v = bv
 		}
@@ -103,7 +103,7 @@ func (p *Profile) Minor() string { return fmt.Sprintf("%d.%d", p.Version.Major()
 //
 //	apiVersion: piri.dev/v1alpha1
 //	kind: KubeProfile
-//	kubeVersion: 1.31.4
+//	kubeVersion: 1.34.4
 //	apiResources:
 //	  - {apiVersion: apps/v1, kind: Deployment, namespaced: true}
 //	  - {apiVersion: monitoring.coreos.com/v1, kind: ServiceMonitor, namespaced: true}

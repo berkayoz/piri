@@ -1,5 +1,5 @@
-KUBE_TAG ?= v1.31.0
-KUBE_MINOR ?= 1.31
+# Bundled Kubernetes minors: the ones in upstream support.
+KUBE_TAGS ?= v1.34.0 v1.35.0 v1.36.0 v1.37.0
 VERSION ?= 0.1.0-dev
 LDFLAGS := -X piri.dev/piri/internal/version.Version=$(VERSION)
 
@@ -20,7 +20,11 @@ fmt-check:
 
 # Regenerate the embedded Kubernetes type bundle from the upstream OpenAPI v3 spec.
 gen-types:
-	go run ./internal/gen/k8stypes -tag $(KUBE_TAG) -out pkg/k8s/kubedata/$(KUBE_MINOR).json.gz
+	rm -f pkg/k8s/kubedata/*.json.gz
+	for t in $(KUBE_TAGS); do \
+		m=$${t#v}; m=$${m%.*}; \
+		go run ./internal/gen/k8stypes -tag $$t -out pkg/k8s/kubedata/$$m.json.gz || exit 1; \
+	done
 
 # Accept changes to the example package's golden render output.
 update-golden:

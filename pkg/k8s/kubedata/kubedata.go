@@ -20,18 +20,29 @@ var (
 	bundles = map[string]*types.Bundle{}
 )
 
-// Available lists the embedded Kubernetes minor versions (e.g. "1.31").
+// Available lists the embedded Kubernetes minor versions (e.g. "1.34").
 func Available() []string {
 	ents, _ := dataFS.ReadDir(".")
 	var out []string
 	for _, e := range ents {
 		out = append(out, strings.TrimSuffix(e.Name(), ".json.gz"))
 	}
-	sort.Strings(out)
+	// Sort numerically, so 1.100 comes after 1.99.
+	sort.Slice(out, func(i, j int) bool { return minorLess(out[i], out[j]) })
 	return out
 }
 
-// Load returns the embedded bundle for a minor version such as "1.31".
+func minorLess(a, b string) bool {
+	var am, an, bm, bn int
+	fmt.Sscanf(a, "%d.%d", &am, &an)
+	fmt.Sscanf(b, "%d.%d", &bm, &bn)
+	if am != bm {
+		return am < bm
+	}
+	return an < bn
+}
+
+// Load returns the embedded bundle for a minor version such as "1.34".
 func Load(minor string) (*types.Bundle, error) {
 	mu.Lock()
 	defer mu.Unlock()

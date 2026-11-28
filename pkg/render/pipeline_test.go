@@ -283,10 +283,10 @@ def main(ctx):
 
 func TestKubeVersionChecks(t *testing.T) {
 	dir := pkg(t, map[string]string{
-		"piri.yaml": strings.Replace(testManifest, "spec:\n", "spec:\n  kube:\n    versions: \">=1.32.0\"\n", 1),
+		"piri.yaml": strings.Replace(testManifest, "spec:\n", "spec:\n  kube:\n    versions: \">=1.38.0\"\n", 1),
 		"main.star": "def main(ctx):\n    return []\n",
 	})
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), "supports Kubernetes >=1.32.0, target is 1.31")
+	wantErr(t, renderErr(t, Request{PackageDir: dir}), "supports Kubernetes >=1.38.0, target is 1.37")
 	if _, err := Render(Request{PackageDir: dir, SkipKubeVersionCheck: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -305,12 +305,12 @@ def main(ctx):
     }
     return [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": data}]
 `})
-	res, err := Render(Request{PackageDir: dir, KubeVersion: "1.31.4", APIVersions: []string{"monitoring.coreos.com/v1/ServiceMonitor"}})
+	res, err := Render(Request{PackageDir: dir, KubeVersion: "1.34.4", APIVersions: []string{"monitoring.coreos.com/v1/ServiceMonitor"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	data := res.Objects()[0].Data["data"].(map[string]any)
-	want := map[string]any{"apps": "True", "deploy": "True", "alpha": "False", "sm": "True", "version": "1.31.4"}
+	want := map[string]any{"apps": "True", "deploy": "True", "alpha": "False", "sm": "True", "version": "1.34.4"}
 	for k, v := range want {
 		if data[k] != v {
 			t.Errorf("%s = %v, want %v", k, data[k], v)
@@ -445,7 +445,7 @@ func TestProfileFile(t *testing.T) {
 	prof := filepath.Join(t.TempDir(), "prof.yaml")
 	os.WriteFile(prof, []byte(`apiVersion: piri.dev/v1alpha1
 kind: KubeProfile
-kubeVersion: 1.31.2-gke.100
+kubeVersion: 1.34.2-gke.100
 apiResources:
   - {apiVersion: v1, kind: ConfigMap}
   - {apiVersion: monitoring.coreos.com/v1, kind: ServiceMonitor, namespaced: true}
@@ -455,7 +455,7 @@ apiResources:
 		t.Fatal(err)
 	}
 	cm := res.Objects()[0].Data["data"].(map[string]any)
-	if cm["sm"] != "True" || cm["deploy"] != "False" || cm["version"] != "1.31.2-gke.100" {
+	if cm["sm"] != "True" || cm["deploy"] != "False" || cm["version"] != "1.34.2-gke.100" {
 		t.Errorf("profile not applied: %v", cm)
 	}
 	for _, o := range res.Objects() {
@@ -463,7 +463,7 @@ apiResources:
 			t.Errorf("profile scope not used: %q", o.Namespace())
 		}
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, ProfileFile: prof, KubeVersion: "1.31"}), "mutually exclusive")
+	wantErr(t, renderErr(t, Request{PackageDir: dir, ProfileFile: prof, KubeVersion: "1.34"}), "mutually exclusive")
 }
 
 func TestGeneratedSecretWarning(t *testing.T) {

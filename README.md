@@ -49,7 +49,7 @@ bin/piri fmt myapp
 The same pipeline is available as a Go library:
 
 ```go
-r := piri.NewRenderer(piri.WithKubeVersion("1.31"))
+r := piri.NewRenderer(piri.WithKubeVersion("1.34"))
 res, err := r.Render(ctx, piri.RenderRequest{
     Package: "./myapp",
     Values:  []piri.ValuesSource{piri.File("prod.yaml"), piri.Set("replicas=3")},

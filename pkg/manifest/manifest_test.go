@@ -15,7 +15,7 @@ metadata:
 spec:
   piriVersion: ">=0.1.0"
   kube:
-    versions: ">=1.29.0 <1.34.0"
+    versions: ">=1.34.0 <1.38.0"
 `
 
 func TestParseDefaults(t *testing.T) {
@@ -32,11 +32,11 @@ func TestParseDefaults(t *testing.T) {
 	if err := m.CheckPiriVersion("0.0.9"); err == nil {
 		t.Error("0.0.9 should not satisfy >=0.1.0")
 	}
-	if err := m.CheckKubeVersion(semver.MustParse("1.31.0")); err != nil {
+	if err := m.CheckKubeVersion(semver.MustParse("1.34.0")); err != nil {
 		t.Error(err)
 	}
-	if err := m.CheckKubeVersion(semver.MustParse("1.35.0")); err == nil {
-		t.Error("1.35 should be out of range")
+	if err := m.CheckKubeVersion(semver.MustParse("1.38.0")); err == nil {
+		t.Error("1.38 should be out of range")
 	}
 }
 
@@ -61,13 +61,13 @@ func TestValidation(t *testing.T) {
 
 func TestKubeVersionVendorSuffix(t *testing.T) {
 	m := &Manifest{}
-	m.Spec.Kube.Versions = ">=1.29.0 <1.34.0"
-	for _, v := range []string{"1.31.2-gke.100", "1.30.4+k3s1", "1.31.0"} {
+	m.Spec.Kube.Versions = ">=1.34.0 <1.38.0"
+	for _, v := range []string{"1.34.2-gke.100", "1.35.4+k3s1", "1.34.0"} {
 		if err := m.CheckKubeVersion(semver.MustParse(v)); err != nil {
 			t.Errorf("%s: %v", v, err)
 		}
 	}
-	if err := m.CheckKubeVersion(semver.MustParse("1.35.0-eks.1")); err == nil {
-		t.Error("1.35.0-eks.1 should be out of range")
+	if err := m.CheckKubeVersion(semver.MustParse("1.38.0-eks.1")); err == nil {
+		t.Error("1.38.0-eks.1 should be out of range")
 	}
 }

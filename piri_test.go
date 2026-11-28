@@ -9,7 +9,7 @@ import (
 )
 
 func TestRendererLibraryAPI(t *testing.T) {
-	r := piri.NewRenderer(piri.WithKubeVersion("1.31"))
+	r := piri.NewRenderer(piri.WithKubeVersion("1.34"))
 	req := piri.RenderRequest{
 		Package: "examples/webapp",
 		Values:  []piri.ValuesSource{piri.Values(map[string]any{"replicas": 3}), piri.Set("ingress.enabled=true,ingress.host=shop.example.com")},
