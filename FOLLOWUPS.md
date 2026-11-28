@@ -42,6 +42,8 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 #### B4. Lock renewal failures are noticed between phases only (`check`)
 - A phase that runs longer than the TTL after renewals start failing continues until it finishes.
 
+### C. Housekeeping (todo)
+
 #### C1. The e2e suite isn't in CI (`todo`)
 - `hack/e2e-kind.sh` runs locally (kind, Docker). Add a CI job (matrix over the four minors) once the repository has a remote (M0-B6). The suite takes about 4 minutes per minor.
 
