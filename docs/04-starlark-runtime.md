@@ -24,11 +24,13 @@ Standard Starlark rules apply. In particular, **`load()` statements MUST be at t
 | Label | Resolves to |
 |-------|-------------|
 | `//lib/deployment.star` | File in the **current package**, relative to its root |
-| `@k8s//apps/v1` | Generated constructors for built-in Kubernetes API group/version |
+| `@k8s//apps/v1`, `@k8s//networking.k8s.io/v1` | Generated constructors for a built-in Kubernetes API group/version |
 | `@crd//monitoring.coreos.com/v1` | Generated constructors for CRDs declared in `crds.install`/`crds.typesOnly` of this package or a direct dependency |
 | `@std//labels` | piri standard library module |
 | `@<alias>//lib/x.star` | File in **dependency** `<alias>` (library or application) |
 | `@<alias>` | Shorthand for the dependency's root `lib.star` (its public API by convention) |
+
+`@k8s` and `@crd` paths are both **API group/version, as written in `apiVersion`**, so built-in and custom types are found the same way: `@k8s//rbac.authorization.k8s.io/v1` for `apiVersion: rbac.authorization.k8s.io/v1`, `@crd//cert-manager.io/v1` for `apiVersion: cert-manager.io/v1`. Two `@k8s` paths are special because they have no group name: `@k8s//core/v1` for the core group (whose `apiVersion` is a bare `v1`), and `@k8s//meta/v1` for the shared apimachinery types (`ObjectMeta`, `LabelSelector`), which belong to no group. The same paths are used by `s.k8s(groupversion, type)` in schemas.
 
 Rules:
 

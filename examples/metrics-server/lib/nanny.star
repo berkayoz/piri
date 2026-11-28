@@ -1,7 +1,7 @@
 """The addon-resizer (pod_nanny) sidecar, which patches the Deployment's resources as the cluster grows."""
 
 load("@k8s//core/v1", "ConfigMap", "Container")
-load("@k8s//rbac/v1", "ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding")
+load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding")
 load("@std//images", image_ref = "format")
 load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
 

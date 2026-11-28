@@ -70,7 +70,7 @@ func (c *Converter) Module(path string) (starlark.StringDict, error) {
 	defs := c.Bundle.Module(path)
 	if defs == nil {
 		return nil, fmt.Errorf("unknown module @k8s//%s for Kubernetes %s%s", path, c.Bundle.KubeVersion,
-			hint(path, c.Bundle.Modules()))
+			ModuleHint(path, c.Bundle.Modules()))
 	}
 	m := make(starlark.StringDict, len(defs))
 	for name, def := range defs {
@@ -430,6 +430,20 @@ func hint(name string, candidates []string) string {
 		return fmt.Sprintf(" (did you mean %q?)", best)
 	}
 	return ""
+}
+
+// ModuleHint suggests a module for an unknown @k8s path. Module paths are
+// API group/version, so the short group spelling of a Go import
+// ("networking/v1") suggests its group ("networking.k8s.io/v1").
+func ModuleHint(path string, modules []string) string {
+	if group, version, ok := strings.Cut(path, "/"); ok {
+		for _, m := range modules {
+			if strings.HasPrefix(m, group+".") && strings.HasSuffix(m, "/"+version) {
+				return fmt.Sprintf(" (did you mean %q?)", m)
+			}
+		}
+	}
+	return hint(path, modules)
 }
 
 // Hint exposes the did-you-mean helper to other packages.

@@ -392,7 +392,7 @@ func (d *dsl) k8s(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 	}
 	mod := d.bundle.Module(gv)
 	if mod == nil {
-		return nil, fmt.Errorf("%s: unknown Kubernetes module %q%s", fn, gv, typed.Hint(gv, d.bundle.Modules()))
+		return nil, fmt.Errorf("%s: unknown Kubernetes module %q%s", fn, gv, typed.ModuleHint(gv, d.bundle.Modules()))
 	}
 	td := mod[name]
 	if td == nil {

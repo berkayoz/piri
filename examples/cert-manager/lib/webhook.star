@@ -1,6 +1,6 @@
 """The cert-manager webhook: Deployment, Service, admission webhook configurations, RBAC."""
 
-load("@k8s//admissionregistration/v1", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration")
+load("@k8s//admissionregistration.k8s.io/v1", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration")
 load("@k8s//core/v1", "Container", "Service")
 load(
     "//lib/common.star",

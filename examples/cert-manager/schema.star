@@ -52,10 +52,10 @@ def _network_policy(ingress_ports):
     return s.object(
         doc = "NetworkPolicies allowing the listed ingress and egress (an incorrect policy drops traffic).",
         enabled = s.bool(default = False),
-        ingress = s.list(s.k8s("networking/v1", "NetworkPolicyIngressRule"), default = [{
+        ingress = s.list(s.k8s("networking.k8s.io/v1", "NetworkPolicyIngressRule"), default = [{
             "ports": [{"port": p, "protocol": "TCP"} for p in ingress_ports],
         }]),
-        egress = s.list(s.k8s("networking/v1", "NetworkPolicyEgressRule"), default = [{
+        egress = s.list(s.k8s("networking.k8s.io/v1", "NetworkPolicyEgressRule"), default = [{
             "ports": [
                 {"port": 80, "protocol": "TCP"},
                 {"port": 443, "protocol": "TCP"},

@@ -70,6 +70,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### Done
 
+- **M0-A2. `@k8s` module paths.** Decided (user): API group/version, like `@crd` (`@k8s//networking.k8s.io/v1`), with `core/v1` and `meta/v1` as the only special cases. Generator, bundles, examples and docs/04 updated.
 - **A3. No CLI override for policy levels.** Fixed: `--policy <file>` (`kind: Policy`) on `render`, `lint` and `test`. Starlark policy functions and Release files stay in M3.
 - **A1. `@crd` modules exported kinds only.** Decided (user): keep one constructor per kind and add `Kind.type(path)` for nested schemas (option 2 of: keep, path-derived names, path lookup). docs/04 "@crd" updated.
 - **A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
@@ -86,12 +87,6 @@ Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same
 - **Why:** each minor is about 21 KB instead of tens of thousands of lines of Go, adding a version is a data change, and CRDs (M1) can use the same runtime.
 - **Open:** the bundle has no field descriptions, and editor hover docs and the LSP (M5) need them. Option: keep a separate optional descriptions bundle (about 10× the size), loaded only by tooling.
 - **Then:** update `docs/02` and `docs/04` (see E1).
-
-#### A2. `@k8s` module paths use Go package names (`decide`)
-- **What:** `@k8s//networking/v1`, `@k8s//rbac/v1`, `@k8s//meta/v1`, not API group names (`networking.k8s.io/v1`).
-- **Review:** consistent with the docs' own examples (`@k8s//core/v1`; `core` isn't a group name).
-- **Open:** `@crd//` uses full group names, as docs/04 specifies (implemented in M1: `@crd//monitoring.coreos.com/v1`), so the two schemes differ. Options: keep both; accept both forms for `@k8s`; or switch `@k8s` to group names.
-- **Where:** `internal/gen/k8stypes/main.go` (`moduleOf`).
 
 #### A4. Typed sub-objects are shared by reference (`decide`)
 - **What:** the same unfrozen `Container` passed to two objects is shared, so later mutation changes both (Python semantics). Frozen values are deep-copied. Lists and maps are copied on assignment; the objects inside them are shared.

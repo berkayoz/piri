@@ -1,7 +1,7 @@
 """ServiceAccount and RBAC: what metrics-server needs to read kubelet metrics and serve an aggregated API."""
 
 load("@k8s//core/v1", "ServiceAccount")
-load("@k8s//rbac/v1", "ClusterRole", "ClusterRoleBinding", "RoleBinding")
+load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole", "ClusterRoleBinding", "RoleBinding")
 load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
 
 # kube-system holds the extension-apiserver-authentication ConfigMap, which

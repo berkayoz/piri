@@ -155,3 +155,16 @@ func TestAssignmentChecks(t *testing.T) {
 		t.Errorf("SetField on frozen object: %v", err)
 	}
 }
+
+func TestModuleHint(t *testing.T) {
+	mods := []string{"apps/v1", "core/v1", "networking.k8s.io/v1", "rbac.authorization.k8s.io/v1"}
+	for path, want := range map[string]string{
+		"networking/v1": `"networking.k8s.io/v1"`,
+		"rbac/v1":       `"rbac.authorization.k8s.io/v1"`,
+		"app/v1":        `"apps/v1"`,
+	} {
+		if got := typed.ModuleHint(path, mods); !strings.Contains(got, want) {
+			t.Errorf("%s: hint %q, want %s", path, got, want)
+		}
+	}
+}

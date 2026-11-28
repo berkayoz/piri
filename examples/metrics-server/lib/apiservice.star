@@ -1,6 +1,6 @@
 """The v1beta1.metrics.k8s.io APIService, which routes the resource metrics API to the Service."""
 
-load("@k8s//apiregistration/v1", "APIService")
+load("@k8s//apiregistration.k8s.io/v1", "APIService")
 load("//lib/meta.star", "fullname", "metadata")
 
 def api_service(ctx, service):

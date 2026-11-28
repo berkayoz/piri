@@ -2,7 +2,7 @@
 
 load("@k8s//apps/v1", "Deployment")
 load("@k8s//core/v1", "ConfigMap", "ServiceAccount")
-load("@k8s//networking/v1", "NetworkPolicy")
+load("@k8s//networking.k8s.io/v1", "NetworkPolicy")
 load("@k8s//policy/v1", "PodDisruptionBudget")
 load("@monitoring", MONITORING_API = "API")
 load("@std//images", image_ref = "format")

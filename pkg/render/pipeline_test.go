@@ -103,7 +103,7 @@ func TestNormalizeErrors(t *testing.T) {
 		want []string
 	}{
 		"cluster scoped with namespace": {
-			`load("@k8s//rbac/v1", "ClusterRole")
+			`load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole")
 def main(ctx):
     return [ClusterRole(metadata = {"name": "r", "namespace": "x"})]`,
 			[]string{"cluster-scoped and must not set metadata.namespace"},
@@ -173,7 +173,7 @@ def main(ctx):
 
 func TestPhases(t *testing.T) {
 	dir := pkg(t, map[string]string{"main.star": `
-load("@k8s//apiextensions/v1", "CustomResourceDefinition")
+load("@k8s//apiextensions.k8s.io/v1", "CustomResourceDefinition")
 load("@k8s//batch/v1", "Job")
 load("@k8s//core/v1", "ConfigMap")
 load("@std//lifecycle", "phase")
@@ -495,7 +495,7 @@ schema = s.object(
     annotations = s.map(s.string(), default = {"a": "1"}),
 )
 `,
-		"main.star": `load("@k8s//rbac/v1", "ClusterRole")
+		"main.star": `load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole")
 def main(ctx):
     return [ClusterRole(metadata = {"name": "system:foo", "annotations": ctx.values.annotations}, rules = []),
             {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"r": json.encode(ctx.values.resources)}}]

@@ -1,7 +1,7 @@
 """Service and Ingress."""
 
 load("@k8s//core/v1", "Service")
-load("@k8s//networking/v1", "Ingress")
+load("@k8s//networking.k8s.io/v1", "Ingress")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 

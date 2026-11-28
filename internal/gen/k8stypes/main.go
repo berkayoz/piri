@@ -100,6 +100,10 @@ func main() {
 		Types:       map[string]*types.TypeDef{},
 		Resources:   resources,
 	}
+	groups, err := packageGroups(defs)
+	if err != nil {
+		log.Fatal(err)
+	}
 	exported := map[string]string{}
 	for _, name := range sortedKeys(defs) {
 		if types.IsSpecialDef(name) {
@@ -110,7 +114,7 @@ func main() {
 			continue // scalar alias; inlined at use sites
 		}
 		td := types.ObjectFromOpenAPI(s, defs)
-		td.Name, td.Module = moduleOf(name)
+		td.Name, td.Module = moduleOf(name, groups)
 		if td.Module != "" {
 			key := td.Module + "." + td.Name
 			if prev, dup := exported[key]; dup {
@@ -141,13 +145,58 @@ func main() {
 	fmt.Fprintf(os.Stderr, "wrote %s: %d types, %d resources\n", *out, len(b.Types), len(b.Resources))
 }
 
-func moduleOf(def string) (name, module string) {
+// moduleOf returns a definition's exported name and @k8s module path. Module
+// paths are API group/version, as in apiVersion and @crd
+// (@k8s//networking.k8s.io/v1), with two exceptions: the core group (whose
+// apiVersion is a bare "v1") is core/v1, and the apimachinery meta types,
+// which belong to no group, are meta/v1.
+func moduleOf(def string, groups map[string]string) (name, module string) {
 	parts := strings.Split(def, ".")
 	name = parts[len(parts)-1]
-	if len(parts) >= 3 && versionRe.MatchString(parts[len(parts)-2]) {
-		module = parts[len(parts)-3] + "/" + parts[len(parts)-2]
+	if len(parts) < 3 || !versionRe.MatchString(parts[len(parts)-2]) {
+		return name, ""
 	}
-	return name, module
+	pkg := strings.Join(parts[:len(parts)-1], ".")
+	version := parts[len(parts)-2]
+	if strings.HasPrefix(pkg, metaPkg) {
+		return name, "meta/" + version
+	}
+	group, ok := groups[pkg]
+	switch {
+	case !ok:
+		return name, "" // a package with no resources (e.g. apimachinery internals): not exported
+	case group == "":
+		return name, "core/" + version
+	}
+	return name, group + "/" + version
+}
+
+const metaPkg = "io.k8s.apimachinery.pkg.apis.meta."
+
+// packageGroups maps each definition package ("io.k8s.api.networking.v1")
+// to its API group, from the group/version/kind its resource types declare.
+func packageGroups(defs map[string]schema) (map[string]string, error) {
+	groups := map[string]string{}
+	for _, name := range sortedKeys(defs) {
+		gvks, ok := defs[name]["x-kubernetes-group-version-kind"].([]any)
+		if !ok || len(gvks) != 1 {
+			continue
+		}
+		pkg := name[:strings.LastIndex(name, ".")]
+		if strings.HasPrefix(pkg, metaPkg) {
+			continue
+		}
+		g := gvks[0].(map[string]any)
+		group, version := g["group"].(string), g["version"].(string)
+		if !strings.HasSuffix(pkg, "."+version) {
+			return nil, fmt.Errorf("%s: group/version %s/%s doesn't match its package", name, group, version)
+		}
+		if prev, ok := groups[pkg]; ok && prev != group {
+			return nil, fmt.Errorf("package %s has types of groups %q and %q", pkg, prev, group)
+		}
+		groups[pkg] = group
+	}
+	return groups, nil
 }
 
 func readSpecs(dir, tag string) (map[string][]byte, error) {

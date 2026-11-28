@@ -1,6 +1,6 @@
 """RBAC object constructors."""
 
-load("@k8s//rbac/v1", "ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding")
+load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding")
 
 # The chart joins these with ":" (`<name>:leaderelection`), which Kubernetes
 # allows for RBAC objects (their names are path segments).

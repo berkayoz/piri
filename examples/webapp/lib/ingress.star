@@ -1,4 +1,4 @@
-load("@k8s//networking/v1", "Ingress")
+load("@k8s//networking.k8s.io/v1", "Ingress")
 load("@std//labels", "standard_labels")
 
 def ingress(ctx, service, port_name):
