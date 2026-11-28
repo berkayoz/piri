@@ -1,0 +1,16 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: monitoring
+  version: 0.1.0
+  description: Typed Prometheus Operator ServiceMonitor objects for other packages (a library; installs nothing).
+  license: Apache-2.0
+  keywords: [prometheus, monitoring, library]
+spec:
+  type: library
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+  crds:
+    # Types only: the Prometheus Operator installs this CRD, packages
+    # just create ServiceMonitor objects.
+    typesOnly: [crds/*.yaml]
