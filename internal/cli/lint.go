@@ -133,7 +133,11 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 		r.errorf("%v", err)
 	}
 	for _, kv := range versions {
-		base := f.request(g, dir)
+		base, err := f.request(g, dir)
+		if err != nil {
+			r.errorf("%v", err)
+			return r
+		}
 		base.Debug = nil
 		base.KubeVersion = kv
 		label := "defaults"

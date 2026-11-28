@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/values"
 )
@@ -28,6 +29,7 @@ type renderFlags struct {
 	maxSteps             uint64
 	maxObjects           int
 	maxOutputMiB         int
+	policyFile           string
 }
 
 func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
@@ -48,9 +50,10 @@ func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
 	fs.Uint64Var(&f.maxSteps, "max-steps", 0, "Starlark execution step budget (default 50000000, at most 10x that)")
 	fs.IntVar(&f.maxObjects, "max-objects", render.DefaultMaxObjects, "maximum number of rendered objects")
 	fs.IntVar(&f.maxOutputMiB, "max-output", render.DefaultMaxOutput>>20, "maximum serialized output size in MiB")
+	fs.StringVar(&f.policyFile, "policy", "", "policy file (kind: Policy) setting rule levels, e.g. PIRI007: warn")
 }
 
-func (f *renderFlags) request(g *globals, dir string) render.Request {
+func (f *renderFlags) request(g *globals, dir string) (render.Request, error) {
 	req := render.Request{
 		PackageDir:           dir,
 		ValuesFiles:          f.valuesFiles,
@@ -76,7 +79,14 @@ func (f *renderFlags) request(g *globals, dir string) render.Request {
 			req.Sets = append(req.Sets, render.SetArg{Kind: s.kind, Arg: a})
 		}
 	}
-	return req
+	if f.policyFile != "" {
+		cfg, err := policy.Load(f.policyFile)
+		if err != nil {
+			return req, fmt.Errorf("--policy: %v", err)
+		}
+		req.Policy = cfg
+	}
+	return req, nil
 }
 
 func newRenderCmd(g *globals) *cobra.Command {
@@ -99,7 +109,11 @@ func newRenderCmd(g *globals) *cobra.Command {
 			if len(args) == 1 {
 				dir = args[0]
 			}
-			res, err := render.Render(f.request(g, dir))
+			req, err := f.request(g, dir)
+			if err != nil {
+				return err
+			}
+			res, err := render.Render(req)
 			if err != nil {
 				return err
 			}

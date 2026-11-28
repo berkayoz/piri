@@ -169,4 +169,18 @@ func TestPolicyExitCode(t *testing.T) {
 	if code != ExitPolicy || !strings.Contains(errOut, "error[policy]: PIRI007") {
 		t.Fatalf("exit %d:\n%s", code, errOut)
 	}
+	// --policy lowers the rule to a warning.
+	pol := filepath.Join(t.TempDir(), "policy.yaml")
+	os.WriteFile(pol, []byte("apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI007: warn\n"), 0o644)
+	out, errOut, code := run(t, "render", dir, "--policy", pol)
+	if code != 0 || !strings.Contains(errOut, "warning[policy]: PIRI007") || !strings.Contains(out, "name: c") {
+		t.Fatalf("--policy (exit %d):\n%s", code, errOut)
+	}
+	if out, _, code := run(t, "lint", dir, "--policy", pol); code != 0 || !strings.Contains(out, "warning[policy]: PIRI007") {
+		t.Fatalf("lint --policy (exit %d):\n%s", code, out)
+	}
+	os.WriteFile(pol, []byte("apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI008: warn\n"), 0o644)
+	if _, errOut, code := run(t, "render", dir, "--policy", pol); code != ExitError || !strings.Contains(errOut, `unknown rule "PIRI008"`) {
+		t.Fatalf("bad policy file (exit %d):\n%s", code, errOut)
+	}
 }

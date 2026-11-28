@@ -32,7 +32,11 @@ unless --kube-versions is given.`,
 			if len(args) == 1 {
 				dir = args[0]
 			}
-			opts := ptest.Options{Dir: dir, KubeVersions: kubeVersions, Update: update, Base: f.request(g, dir), Out: g.out}
+			base, err := f.request(g, dir)
+			if err != nil {
+				return err
+			}
+			opts := ptest.Options{Dir: dir, KubeVersions: kubeVersions, Update: update, Base: base, Out: g.out}
 			if f.kubeVersion != "" {
 				return fmt.Errorf("use --kube-versions with piri test")
 			}

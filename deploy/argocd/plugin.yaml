@@ -40,6 +40,9 @@ spec:
       - name: kube-version
         title: Kubernetes version
         tooltip: Kube profile to render against. Defaults to the destination cluster's version.
+      - name: policy-file
+        title: Policy file
+        tooltip: A kind Policy file setting policy rule levels (e.g. PIRI007 warn), relative to the application path.
       - name: cluster-apis
         title: Use the cluster's APIs
         tooltip: Pass the destination cluster's API list to ctx.kube.has() ("true" or "false").

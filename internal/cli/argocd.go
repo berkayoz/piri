@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"piri.dev/piri/pkg/manifest"
+	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/values"
 )
@@ -41,6 +42,7 @@ const (
 	paramReleaseName = "release-name" // string, default ARGOCD_APP_NAME
 	paramKubeVersion = "kube-version" // string, default KUBE_VERSION
 	paramClusterAPIs = "cluster-apis" // string "true"/"false", default true: use KUBE_API_VERSIONS
+	paramPolicyFile  = "policy-file"  // string, a kind: Policy file relative to the app directory
 )
 
 func newArgoCDCmd(g *globals) *cobra.Command {
@@ -178,6 +180,20 @@ func argoRequest(dir string, getenv func(string) string) (render.Request, error)
 			if s != "" {
 				kube = normalizeKubeVersion(s)
 			}
+		case paramPolicyFile:
+			s, err := str(p)
+			if err != nil {
+				return req, err
+			}
+			if s != "" {
+				path, err := inRepo(root, dir, s)
+				if err != nil {
+					return req, fmt.Errorf("plugin parameter %s: %v", paramPolicyFile, err)
+				}
+				if req.Policy, err = policy.Load(path); err != nil {
+					return req, fmt.Errorf("plugin parameter %s: %v", paramPolicyFile, err)
+				}
+			}
 		case paramClusterAPIs:
 			s, err := str(p)
 			if err != nil {
@@ -192,7 +208,7 @@ func argoRequest(dir string, getenv func(string) string) (render.Request, error)
 			}
 		default:
 			return req, fmt.Errorf("unknown plugin parameter %q (known: %s)", p.Name,
-				strings.Join([]string{paramValuesFiles, paramValues, paramSet, paramSetString, paramReleaseName, paramKubeVersion, paramClusterAPIs}, ", "))
+				strings.Join([]string{paramValuesFiles, paramValues, paramSet, paramSetString, paramReleaseName, paramKubeVersion, paramClusterAPIs, paramPolicyFile}, ", "))
 		}
 	}
 	req.KubeVersion = kube

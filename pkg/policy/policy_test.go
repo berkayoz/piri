@@ -79,3 +79,24 @@ func TestRules(t *testing.T) {
 		t.Error("unknown rule should be an error")
 	}
 }
+
+func TestParseFile(t *testing.T) {
+	cfg, err := Parse([]byte("apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI001: error\n  PIRI004: off\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.level("PIRI001") != Error || cfg.level("PIRI004") != Off || cfg.level("PIRI007") != Error {
+		t.Errorf("levels: %v", cfg.Rules)
+	}
+	for src, want := range map[string]string{
+		"apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI999: warn\n":       "unknown rule",
+		"apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI001: loud\n":       "level must be",
+		"apiVersion: piri.dev/v1alpha1\nkind: Policy\nrulez: {}\n":                     "field rulez not found",
+		"apiVersion: piri.dev/v1alpha1\nkind: Release\n":                               "kind Policy",
+		"apiVersion: piri.dev/v1alpha1\nkind: Policy\nstarlark:\n  - file: org.star\n": "planned for M3",
+	} {
+		if _, err := Parse([]byte(src)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %q", src, err, want)
+		}
+	}
+}

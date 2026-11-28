@@ -12,6 +12,7 @@ sidecar of `argocd-repo-server`. Argo CD calls `piri argocd generate`, which is
 | Kube profile | `KUBE_VERSION` of the destination cluster, or the `kube-version` parameter |
 | `ctx.kube.has()` extras | `KUBE_API_VERSIONS` of the destination cluster, unless `cluster-apis` is `"false"` |
 | Values | `values-files` (array), then `values` (inline YAML), then `set` and `set-string` (maps, applied in key order) |
+| Policy rule levels | `policy-file`: a `kind: Policy` file, like `piri render --policy` (must stay inside the repository) |
 
 Rendering is the same pure pipeline as `piri render`: the output is
 byte-identical for the same commit, parameters and cluster version.

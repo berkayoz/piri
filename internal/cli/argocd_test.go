@@ -50,6 +50,11 @@ func TestArgoCDRequest(t *testing.T) {
 			t.Errorf("%s: got %v, want %q", params, err, want)
 		}
 	}
+	os.WriteFile(filepath.Join(app, "policy.yaml"), []byte("apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI007: warn\n"), 0o644)
+	env["ARGOCD_APP_PARAMETERS"] = `[{"name":"policy-file","string":"policy.yaml"}]`
+	if req, err := argoRequest(app, func(k string) string { return env[k] }); err != nil || req.Policy == nil || req.Policy.Rules["PIRI007"] != "warn" {
+		t.Errorf("policy-file: %v %+v", err, req.Policy)
+	}
 	env["ARGOCD_APP_PARAMETERS"] = `[{"name":"cluster-apis","string":"false"},{"name":"kube-version","string":"1.34"}]`
 	req, err = argoRequest(app, func(k string) string { return env[k] })
 	if err != nil || req.APIVersions != nil || req.KubeVersion != "1.34" {
