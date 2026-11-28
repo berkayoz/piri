@@ -212,7 +212,10 @@ func (c *Chart) renderOnce(ctx context.Context, in Input, revision int, first bo
 		}
 	}
 	for _, m := range manifests {
-		docs, err := parseDocs([]byte(m.Content))
+		// Helm writes each manifest into the stream it applies as
+		// "<content>\n", which a keep-chomped block scalar (|+) at the
+		// end of a document keeps.
+		docs, err := parseDocs([]byte(m.Content + "\n"))
 		if err != nil {
 			return nil, fmt.Errorf("Helm chart %s: %s: %w", c.Label(), m.Name, err)
 		}
