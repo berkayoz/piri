@@ -42,11 +42,6 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 #### B4. Lock renewal failures are noticed between phases only (`check`)
 - A phase that runs longer than the TTL after renewals start failing continues until it finishes.
 
-#### B5. Strategic merge on CRDs is piri's own semantics (`check`)
-- List-map lists merge by their single key (CHANGELOG M3, choice 22), close to how server-side apply merges them. `kubectl patch --type strategic` refuses CRDs, so there's no reference behavior. Lists keyed by several fields are replaced.
-
-### C. Housekeeping (todo)
-
 #### C1. The e2e suite isn't in CI (`todo`)
 - `hack/e2e-kind.sh` runs locally (kind, Docker). Add a CI job (matrix over the four minors) once the repository has a remote (M0-B6). The suite takes about 4 minutes per minor.
 
@@ -58,7 +53,8 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 
 ### Done
 
-- **A1. Strategic merge patches link every built-in API type.** Patch metadata now comes from the type bundle, driving `strategicpatch` through `LookupPatchMeta`. The 1.37 bundle is checked against client-go's struct tags in a test. CRDs with single-key list maps merge by key.
+- **A1. Strategic merge patches link every built-in API type.** Merge metadata now comes from the target minor's type bundle, not from client-go's compiled-in Go types.
+- **B5. Merge semantics for CRDs, and for merge patches generally.** Decided (user, 2026-11-28): `patch.merge` merges as server-side apply does, for built-in kinds and CRDs alike, using structured-merge-diff with a schema from the bundles (CHANGELOG M3, choice 22). An e2e test compares it with the API server on every minor. This replaces strategic merge and the earlier single-key rule for CRDs.
 - **A4. Binary size.** Decided (user, 2026-11-28): size isn't a goal; the design and code are. The real problem was A1, where render behaviour came from compiled-in 1.37 Go types instead of the target minor's bundle. With that fixed, linking `k8s.io/api` through client-go (discovery, typed clientset for piri's own Secrets and Leases) creates no second source of truth, and client-go's well-tested discovery is better than a copy of it. A dynamic-only client with piri's own discovery was tried (31.2 MB) and reverted. The binary stays 46.6 MB (33.0 MB stripped).
 
 ## M2: Distribution

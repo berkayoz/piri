@@ -56,6 +56,8 @@ type TypeDef struct {
 	Required []string `json:"required,omitempty"`
 	// Open means unknown fields are accepted (x-kubernetes-preserve-unknown-fields).
 	Open bool `json:"open,omitempty"`
+	// MapType is x-kubernetes-map-type ("atomic" or "granular").
+	MapType string `json:"mt,omitempty"`
 }
 
 // Field is the schema of a single value.
@@ -67,13 +69,17 @@ type Field struct {
 	Enum   []string `json:"enum,omitempty"`
 	Format string   `json:"fmt,omitempty"`
 
-	// Merge metadata of a field (its OpenAPI x-kubernetes-patch-strategy,
-	// x-kubernetes-patch-merge-key, x-kubernetes-list-type and
-	// x-kubernetes-list-map-keys), for strategic merge patches.
+	// Merge metadata of a field, as server-side apply reads it from
+	// OpenAPI (pkg/k8s/merge): x-kubernetes-list-type and -list-map-keys,
+	// x-kubernetes-patch-strategy and -patch-merge-key (used when a list
+	// has no list type), x-kubernetes-map-type, and a scalar default
+	// (which fills a missing list-map key).
 	PatchStrategy string   `json:"ps,omitempty"`
 	PatchMergeKey string   `json:"pmk,omitempty"`
 	ListType      string   `json:"lt,omitempty"`
 	ListMapKeys   []string `json:"lmk,omitempty"`
+	MapType       string   `json:"mt,omitempty"`
+	Default       any      `json:"def,omitempty"`
 }
 
 // Resource is an API resource that can be created in a cluster.

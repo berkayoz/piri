@@ -35,6 +35,7 @@ func ObjectFromOpenAPI(s map[string]any, defs map[string]map[string]any) *TypeDe
 	if b, _ := s["x-kubernetes-preserve-unknown-fields"].(bool); b {
 		td.Open = true
 	}
+	td.MapType, _ = s["x-kubernetes-map-type"].(string)
 	props, _ := s["properties"].(map[string]any)
 	if len(props) > 0 {
 		td.Fields = map[string]*Field{}
@@ -132,6 +133,11 @@ func withMergeMeta(f *Field, s map[string]any) *Field {
 	f.PatchStrategy, _ = s["x-kubernetes-patch-strategy"].(string)
 	f.PatchMergeKey, _ = s["x-kubernetes-patch-merge-key"].(string)
 	f.ListType, _ = s["x-kubernetes-list-type"].(string)
+	f.MapType, _ = s["x-kubernetes-map-type"].(string)
+	switch d := s["default"].(type) {
+	case string, bool, float64, int64, int:
+		f.Default = d
+	}
 	if keys, ok := s["x-kubernetes-list-map-keys"].([]any); ok {
 		for _, k := range keys {
 			if k, ok := k.(string); ok {
