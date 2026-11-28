@@ -446,6 +446,10 @@ func newDiffCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if plan.UpToDate {
+				fmt.Fprintf(g.out, "no changes: release %s is up to date\n", in.name)
+				return nil
+			}
 			op.PrintPlan(g.out, plan, d)
 			if probs := plan.Problems(&op.Config); len(probs) > 0 {
 				for _, p := range probs {

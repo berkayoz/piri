@@ -84,6 +84,8 @@ type Revision struct {
 	// PhaseResults are the per-phase outcomes of the operation.
 	PhaseResults []PhaseResult `json:"phaseResults,omitempty"`
 	Warnings     []string      `json:"warnings,omitempty"`
+	// HistoryMax is the history limit the operation applied.
+	HistoryMax int `json:"historyMax,omitempty"`
 
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`

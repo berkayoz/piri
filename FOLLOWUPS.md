@@ -23,6 +23,44 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 #### A3. Transforms can't see ownership labels (`check`)
 - Transforms run before Normalize (docs/06), so `labelSelector: piri.dev/release=x` matches nothing, and a transform can't change ownership metadata (Normalize overwrites it). Namespaces are matched as defaulted (CHANGELOG M3, choice 1).
 
+#### A4. Binary size: 16.9 MB at M2, 46.6 MB now (33 MB stripped) (`decide`)
+- **What:** two things link every built-in API type: strategic merge for transforms (A1) and the typed clientset `pkg/kube` uses for Secrets, Leases and Namespaces. Kubernetes client code and kstatus add the rest.
+- **Options:** keep it, as kubectl and Helm are similar in size (~50 MB); or use only the dynamic client and discovery in `pkg/kube`/`pkg/release`, and A1's bundle-driven strategic merge, which together should come close to the M2 size plus client-go's REST machinery.
+
+#### A5. `-f` means both values file and Release file (`decide`)
+- docs/09 uses `-f` for both. piri tells them apart by `kind: Release` (CHANGELOG M3, choice 10). **Option:** a separate `--release-file`/`-F`, or change docs/09.
+
+#### A6. Unchanged applies record nothing and don't re-run phases (`decide`)
+- See CHANGELOG M3, choice 11. Helm re-runs hooks on every upgrade. **Option:** `--force-phases` to re-run ephemeral phases on an unchanged release.
+
+#### A7. Rollback --rerender uses the current cluster profile (`decide`)
+- The recorded profile digest is kept for explanation only (CHANGELOG M3, choice 16).
+
+### B. Risks and known limitations (fix)
+
+#### B1. Waits don't fail fast on stuck pods (`fix`, low)
+- kstatus reports `ImagePullBackOff` or `CrashLoopBackOff` pods as InProgress, so a bad image waits for the full timeout. The timeout message lists the objects that aren't ready but not their pods' reasons. **Option:** inspect the pods of workloads and Jobs, and print their waiting reasons (or fail after N minutes of back-off).
+
+#### B2. Clusters on an unbundled minor can't be applied to (`check`)
+- The discovered profile needs the cluster's minor in the type bundle (1.34–1.37). A 1.38 cluster fails with an error. **Option:** fall back to the nearest bundled minor with a warning (also M1-B1).
+
+#### B3. Admission webhooks with side effects block server dry-runs (`check`)
+- A webhook with `sideEffects: Some|Unknown` fails every dry-run of the objects it matches, so `piri apply` can't plan them. Same as `kubectl diff`. **Option:** fall back to a client-side plan for those objects with a note.
+
+#### B4. Lock renewal failures are noticed between phases only (`check`)
+- A phase that runs longer than the TTL after renewals start failing continues until it finishes.
+
+### C. Housekeeping (todo)
+
+#### C1. The e2e suite isn't in CI (`todo`)
+- `hack/e2e-kind.sh` runs locally (kind, Docker). Add a CI job (matrix over the four minors) once the repository has a remote (M0-B6). The suite takes about 4 minutes per minor.
+
+### D. Deferred (todo)
+
+- **`piri migrate helm`** and Helm-managed objects as adoption (docs/08): M4.
+- **Argo CD plugin** (M1-B1): Release files now exist, so the plugin can run `piri render` from one.
+- **Cosign helper flags** on `apply` (M2-A11), still deferred.
+
 ### Done
 
 ## M2: Distribution
@@ -95,7 +133,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - **`piri images`** (docs/11): not an M2 roadmap item. SLSA provenance is now attached in CI (`cosign attest`, docs/11).
 - **`s.dep` from the schema layer**: docs/05 says dependency schemas can be embedded "without running the dependency's Starlark". `s.dep` still evaluates the dependency's `schema.star`, though OCI dependencies now carry an exported schema.
 - **M1-A8** (shared CRD type libraries) is now possible with OCI library dependencies; the examples still vendor the cert-manager CRDs.
-- **M3:** package digests in release revisions. **M4:** Helm chart dependencies and their provenance.
+- ~~**M3:** package digests in release revisions.~~ Done in M3. **M4:** Helm chart dependencies and their provenance.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
@@ -107,6 +145,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 
 ### Done
 
+- **D (M3 part)** (2026-11-28): release revisions record the package reference and digest (CHANGELOG M3, choice 18).
 - **M0-D (M2 part)**: `values.schema.json` packages, OCI references in the library API, `WithCache`: done (CHANGELOG M2).
 - **M1-D (M2 part)**: OCI dependencies (`ref:`), `piri.lock` and `piri deps`: done.
 - **A10. Binary size (9.6 → 38.5 MB) and Sigstore maintenance.** Decided (user, 2026-11-28): delegate signing and verification to cosign, as OCI Helm charts are signed and verified (Helm itself only has PGP `.prov` files; Sigstore is a plugin, and Flux verifies charts). `pkg/trust`, `push --sign`, `piri verify`, `--verify`, `--trust-policy`, `TrustPolicy` and `WithVerify` were removed; `deps list -o refs|json` and `piri.WithVerifier` were added; docs/03, 07, 09, 10, 11, 12 were updated. The binary is 16.9 MB (11.6 MB stripped). This also closes A4 (opt-in verification), A5 (policy globs), A6 (Rekor default for key signatures), B1 (keyless untested in piri) and B3 (verification needs the registry); what remains of them is A11 and C1.
@@ -160,7 +199,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 ### D. Deferred from the M1 design (todo)
 
 - ~~**M2:** OCI dependencies (`ref:`), `piri.lock` and `piri deps`.~~ Done in M2 (see M2 Done).
-- **M3:** `t.render(transforms =)` (fails with "planned for M3"), policy configuration from Release files, Starlark policy functions (`starlark:` in a policy file fails with "planned for M3").
+- ~~**M3:** `t.render(transforms =)`, policy configuration from Release files, Starlark policy functions.~~ Done in M3 (see M1 Done).
 - **M4:** Helm chart dependencies (`helm:`).
 
 ### E. Documentation (todo, docs left unchanged on purpose)
@@ -175,6 +214,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### Done
 
+- **D (M3 part)** (2026-11-28): `t.render(transforms =)`, `spec.policy` in Release files and Starlark policy functions are implemented (CHANGELOG M3).
 - **M0-A4. Typed sub-objects were shared by reference.** Decided (user): copy on assignment, consistent with how dicts are converted; docs/04 updated. Considered: references with freezing (Starlark norm), freeze on attach, an error on a second attach.
 - **M0-A2. `@k8s` module paths.** Decided (user): API group/version, like `@crd` (`@k8s//networking.k8s.io/v1`), with `core/v1` and `meta/v1` as the only special cases. Generator, bundles, examples and docs/04 updated.
 - **A3. No CLI override for policy levels.** Fixed: `--policy <file>` (`kind: Policy`) on `render`, `lint` and `test`. Starlark policy functions and Release files stay in M3.
@@ -281,6 +321,11 @@ Sections to update when we choose to: `docs/02` (type system, repo layout, `rend
 - `initial.md` was removed, but `docs/README.md` and `docs/01-overview.md` still link to it.
 
 ### Done
+
+During M3 (2026-11-28):
+
+- **A15. Rendered objects aren't `unstructured.Unstructured`.** Kept `render.Object`; `pkg/apply` converts at its boundary (through JSON, so numbers are `int64`/`float64` as apimachinery expects). The pure half still doesn't depend on apimachinery's types.
+- **A8 (part).** Applies render with the discovered profile, so `ctx.kube.has()` sees exactly the APIs the cluster serves, betas included. Offline renders still use GA only.
 
 During M1 (2026-11-28):
 

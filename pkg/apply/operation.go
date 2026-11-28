@@ -149,7 +149,12 @@ func (o *Operator) Diff(ctx context.Context, d *Desired) (*Plan, error) {
 	if dep == nil {
 		op = release.OpInstall
 	}
-	return o.Plan(ctx, PlanInput{Desired: d, Operation: op, Revision: nextRevision(revs), Previous: inv, Server: true})
+	plan, err := o.Plan(ctx, PlanInput{Desired: d, Operation: op, Revision: nextRevision(revs), Previous: inv, Server: true})
+	if err != nil {
+		return nil, err
+	}
+	plan.UpToDate = o.upToDate(plan, dep, d)
+	return plan, nil
 }
 
 // Apply installs or upgrades the release to the desired state.
@@ -186,8 +191,7 @@ func (o *Operator) Apply(ctx context.Context, d *Desired, ao ApplyOptions) (*Out
 		return nil, err
 	}
 	out := &Outcome{Plan: plan}
-	upToDate := dep != nil && !plan.PersistentChanges() && len(plan.Problems(&o.Config)) == 0 &&
-		dep.RenderDigest == d.RenderDigest && dep.Package.Digest == d.Package.Digest && string(dep.Values) == string(d.Values)
+	upToDate := o.upToDate(plan, dep, d)
 	if !upToDate {
 		o.PrintPlan(o.Out, plan, d)
 	}
@@ -254,6 +258,14 @@ func (o *Operator) ensureNamespace(ctx context.Context, d *Desired) error {
 	}
 	o.printf("created namespace %s (--create-namespace; not part of the release)\n", o.Namespace)
 	return nil
+}
+
+// upToDate reports whether the deployed revision already is the desired
+// state: no persistent changes and the same render, package and values.
+// Applying it again would be a no-op (CHANGELOG M3, choice 11).
+func (o *Operator) upToDate(plan *Plan, dep *release.Revision, d *Desired) bool {
+	return dep != nil && !plan.PersistentChanges() && len(plan.Problems(&o.Config)) == 0 &&
+		dep.RenderDigest == d.RenderDigest && dep.Package.Digest == d.Package.Digest && string(dep.Values) == string(d.Values)
 }
 
 func checkRequire(op string, ao ApplyOptions, name string) error {
@@ -323,7 +335,7 @@ func (o *Operator) execute(ctx context.Context, lk *release.Lock, plan *Plan, d 
 		Name: o.Release, Namespace: o.Namespace, Revision: nextRevision(revs), Status: release.PendingStatus(op), Operation: op,
 		RollbackOf: rollbackOf, Package: d.Package, Values: d.Values, Sensitive: d.Sensitive, Transforms: d.Transforms, Policy: d.Policy,
 		Profile: d.Profile, PiriVersion: version.Version, RenderDigest: d.RenderDigest, Manifest: d.Manifest, Phases: d.Phases,
-		Notes: d.Notes, StartedAt: time.Now().UTC(),
+		Notes: d.Notes, StartedAt: time.Now().UTC(), HistoryMax: o.historyMax(revs),
 	}
 	rev.Inventory = newInventory(plan, d, inv)
 	if len(rev.Values) == 0 {
@@ -365,11 +377,23 @@ func (o *Operator) execute(ctx context.Context, lk *release.Lock, plan *Plan, d 
 			}
 		}
 	}
-	if err := o.Store.TrimHistory(wctx, o.Release, o.HistoryMax); err != nil {
+	if err := o.Store.TrimHistory(wctx, o.Release, rev.HistoryMax); err != nil {
 		return rev, fmt.Errorf("trimming history: %w", err)
 	}
 	o.printf("revision %d deployed (%s)\n", rev.Revision, op)
 	return rev, nil
+}
+
+// historyMax is --history-max (or history.max), else the limit the latest
+// revision recorded, so a rollback keeps a Release file's history.max.
+func (o *Operator) historyMax(revs []*release.Revision) int {
+	if o.HistoryMax > 0 {
+		return o.HistoryMax
+	}
+	if l := release.Latest(revs); l != nil && l.HistoryMax > 0 {
+		return l.HistoryMax
+	}
+	return release.DefaultHistoryMax
 }
 
 // newInventory lists what the new revision owns: the persistent objects of

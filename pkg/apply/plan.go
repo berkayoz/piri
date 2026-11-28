@@ -117,6 +117,10 @@ type Plan struct {
 	Phases          []*PhasePlan
 	Prune           []*PruneItem
 	Warnings        []string
+	// UpToDate is set (by Operator.Diff) when applying would be a no-op:
+	// the deployed revision has the same render and nothing persistent
+	// changes.
+	UpToDate bool
 }
 
 // Items returns the items of the phases that run.
