@@ -49,6 +49,7 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 	root.SetArgs(args)
 	root.PersistentFlags().BoolVar(&g.debug, "debug", false, "verbose output, including Starlark print()")
 	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g), newVersionCmd(g))
+	root.AddCommand(newSchemaCmd(g))
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(stderr, err)
