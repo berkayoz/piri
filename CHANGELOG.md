@@ -39,7 +39,7 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
   - `null` on a **schema field** (an `s.object` field, or a whole `s.k8s`/`s.map`/scalar field) resets it to that field's default, as before (`resources: null` gives the default resources; `replicas: null` the default replica count).
   - `null` on a **key inside a map value** (`s.map` entries, keys inside `s.k8s` and `s.any` values, keys of an `s.object(default=)` layer) deletes it, including when the key comes from the default: `resources.limits.cpu: null` drops a default CPU limit, `podAnnotations.foo: null` a default annotation. A deleted key can leave an empty map (`limits: {}`), as in Helm.
   - Works the same from values files, `--set a=null`, `--set-json`, and `None` in Starlark values (`ctx.deps.x.render(values =)`, `t.render(values =)`). A `null` for a key the schema doesn't know is ignored.
-  - How: `values.Merge` keeps a nil marker instead of deleting the key, and `schema.Apply` resolves markers (field → default; map entry → delete, also from the default); `values.StripNulls` removes leftover markers. docs/05 "Merge semantics" ("`null` removes a key, which resets it to its schema default") should be reworded to the two rules; the docs weren't edited.
+  - How: `values.Merge` keeps a nil marker instead of deleting the key, and `schema.Apply` resolves markers (field → default; map entry → delete, also from the default); `values.StripNulls` removes leftover markers. docs/05 "Merge semantics" now states the two rules (updated at the user's request).
 - **RBAC object names may contain `:`**: Role, ClusterRole, RoleBinding and ClusterRoleBinding names are checked as path segments (as Kubernetes does), not DNS subdomains, so `system:metrics-server` renders.
 - **"Did you mean" also suggests names that share a long prefix** (`replicaCount` → `replicas`, the docs/05 example), not only names within a small edit distance.
 - **`# piri:test api-versions=a,b`**: a case directive that adds APIs to the profile (for `ctx.kube.has()` gates such as ServiceMonitors), honored by `piri test` and `piri lint`. docs/10 lists only `release`, `namespace`, `kube` and `expect-error`.
@@ -47,7 +47,7 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
-1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
+1. ~~`@crd` modules export one constructor per kind.~~ Decided (user, 2026-11-28) and docs/04 updated: modules export one constructor per kind, and `Kind.type(path)` returns the constructor of a nested schema (`ServiceMonitor.type("spec.endpoints[]")`; `[]` selects list items and map values). CRD sub-schemas are anonymous, so piri doesn't invent names for them. Kind constructors have type `constructor` (`typed.KindConstructor`); `@k8s` constructors are unchanged. `examples/monitoring` exports `Endpoint`.
 2. **Schema files may load library dependencies and an application dependency's schema file** (`@redis//schema.star`). docs/05 says "dependency schemas"; libraries are included so shared schema fragments can live in a library.
 3. **`spec.kube.versions` and `spec.piriVersion` are checked for every package in the tree**, not only the root.
 4. **`ctx.deps.<library>` exists**; its `render()` fails with a hint to `load()` the library.

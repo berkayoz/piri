@@ -20,25 +20,27 @@ type Converter struct {
 	Bundle  *types.Bundle
 	modules map[string]starlark.StringDict
 	ctors   map[*types.TypeDef]*starlark.Builtin
+	kinds   map[*types.TypeDef]*KindConstructor
 }
 
 // NewConverter returns a Converter for the bundle.
 func NewConverter(b *types.Bundle) *Converter {
-	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*starlark.Builtin{}}
+	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*starlark.Builtin{}, kinds: map[*types.TypeDef]*KindConstructor{}}
 }
 
-// Constructors returns constructors for a set of types keyed by exported
-// name (an @crd module). Each type gets one constructor, shared by every
-// module that exports it.
+// Constructors returns the kind constructors for a set of CRD kinds keyed
+// by exported name (an @crd module). Each kind gets one constructor, shared
+// by every module that exports it; KindConstructor.type(path) reaches the
+// nested schemas.
 func (c *Converter) Constructors(defs map[string]*types.TypeDef) starlark.StringDict {
 	m := make(starlark.StringDict, len(defs))
 	for name, def := range defs {
-		ctor, ok := c.ctors[def]
+		k, ok := c.kinds[def]
 		if !ok {
-			ctor = c.constructor(name, def)
-			c.ctors[def] = ctor
+			k = &KindConstructor{conv: c, name: name, def: def, fn: c.constructor(name, def)}
+			c.kinds[def] = k
 		}
-		m[name] = ctor
+		m[name] = k
 	}
 	return m
 }

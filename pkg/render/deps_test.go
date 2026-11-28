@@ -388,3 +388,43 @@ func TestDependencyValuesNone(t *testing.T) {
 		}
 	}
 }
+
+func TestCRDTypeAtPath(t *testing.T) {
+	dir := pkg(t, map[string]string{
+		"piri.yaml":    strings.Replace(testManifest, "spec:\n", "spec:\n  crds:\n    typesOnly: [crds/*.yaml]\n", 1),
+		"crds/sm.yaml": serviceMonitorCRD,
+		"main.star": `load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
+Endpoint = ServiceMonitor.type("spec.endpoints[]")
+Selector = ServiceMonitor.type("spec.selector")
+
+def endpoint(port):
+    e = Endpoint(port = port)
+    e.interval = "30s"
+    return e
+
+def main(ctx):
+    sm = ServiceMonitor(metadata = {"name": "x"}, spec = {"selector": Selector(matchLabels = {"app": "x"})})
+    sm.spec.endpoints = [endpoint("http")]
+    return [sm]
+`,
+	})
+	res, err := Render(Request{PackageDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := res.Objects()[0].Data["spec"].(map[string]any)
+	if ep := spec["endpoints"].([]any)[0].(map[string]any); ep["port"] != "http" || ep["interval"] != "30s" {
+		t.Errorf("endpoint = %v", ep)
+	}
+	for src, want := range map[string]string{
+		`x = ServiceMonitor.type("spec.endpoints[]")(prot = "http")`: `unknown field "prot"`,
+		`x = ServiceMonitor.type("spec.endpoint[]")`:                 `spec has no field "endpoint"`,
+		`x = ServiceMonitor.type("spec.endpoints")`:                  `spec.endpoints is a list, not an object; add "[]" for its items`,
+		`x = ServiceMonitor.type("spec.jobLabel")`:                   `spec.jobLabel is a string, not an object`,
+		`x = ServiceMonitor.type("spec[]")`:                          `spec is an object, not a list or map`,
+		`x = ServiceMonitor.type("spec..x")`:                         `invalid path segment`,
+	} {
+		os.WriteFile(filepath.Join(dir, "main.star"), []byte("load(\"@crd//monitoring.coreos.com/v1\", \"ServiceMonitor\")\n"+src+"\ndef main(ctx):\n    return []\n"), 0o644)
+		wantErr(t, renderErr(t, Request{PackageDir: dir}), want)
+	}
+}

@@ -18,7 +18,11 @@ There are no separate defaults in a `values.yaml`. The schema is the single sour
 
 - Maps merge recursively.
 - Lists are **replaced**, never concatenated.
-- `null` **removes** a key, which resets it to its schema default.
+- `null` **removes** a key from every lower layer, defaults included:
+  - on a schema field (an `s.object` field, or a whole `s.k8s`, `s.map` or scalar field) it resets the field to its schema default, e.g. `resources: null`;
+  - on a key inside a map value (an `s.map` entry, a key inside an `s.k8s` or `s.any` value) it deletes the key, even when the key comes from the default, e.g. `resources.limits.cpu: null` removes a default CPU limit. A map left empty stays as `{}`.
+
+  `None` in values passed from Starlark (`ctx.deps.x.render(values = ...)`) works the same way. Defaults are the lowest layer, so values that set part of a map default merge over it.
 - `--set` paths use dot notation with escaping: `--set 'podAnnotations.prometheus\.io/scrape=true'`. List indexes (`a[0]`) are supported. Type inference: `true`/`false` → bool, integers → int, everything else → string. Use `--set-string` to force a string.
 
 ### Strictness

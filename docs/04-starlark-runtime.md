@@ -194,7 +194,22 @@ Behavior:
 
 ### `@crd`: CRD constructors
 
-Generated at load time from the `openAPIV3Schema` of CRDs listed in `crds.install` / `crds.typesOnly` of the current package or its direct dependencies. They behave the same as `@k8s` constructors. A package that just wants typed `ServiceMonitor` objects can depend on a small library package that ships the CRD in `typesOnly`.
+Generated at load time from the `openAPIV3Schema` of CRDs listed in `crds.install` / `crds.typesOnly` of the current package or its direct dependencies. Their objects behave the same as `@k8s` objects: unknown fields fail at the call site, nested dicts and lists are coerced and checked, and required fields are checked during Normalize. `metadata` is `ObjectMeta`. A package that just wants typed `ServiceMonitor` objects can depend on a small library package that ships the CRD in `typesOnly`.
+
+Each module exports **one constructor per kind**. CRD schemas are structural: a single inline tree without `$ref`, so their nested schemas have no names to export (`@k8s` names such as `Container` come from the OpenAPI definitions). Instead, a kind constructor's `type(path)` returns the constructor of the nested object schema at a field path. `[]` selects the items of a list or the values of a map:
+
+```python
+load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
+
+Endpoint = ServiceMonitor.type("spec.endpoints[]")
+
+def endpoint(port):
+    e = Endpoint(port = port)   # checked here, like Container(...)
+    e.interval = "30s"
+    return e
+```
+
+Paths are the ones `kubectl explain` shows (`servicemonitor.spec.endpoints`). A path that doesn't exist, or that doesn't end at an object schema, is an error with a hint.
 
 ### `@std`: standard library
 

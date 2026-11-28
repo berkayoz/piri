@@ -12,10 +12,6 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### A. Design choices made during M1 (confirm or change)
 
-#### A1. `@crd` modules export kinds only (`decide`)
-- **What:** `@crd//<group>/<version>` exports one constructor per kind (`ServiceMonitor`), unlike `@k8s`, which exports every schema. CRD sub-schemas are anonymous, so there are no natural names.
-- **Option:** generate names from paths (`ServiceMonitorSpecEndpoints`), or honor a `x-piri-type-name` extension. Nested values work as dicts and are checked either way.
-
 #### A2. Schema files may load library dependencies (`decide`)
 - **What:** docs/05 lets `schema.star` load "dependency schemas". The code allows an application dependency's schema file and any file of a library dependency (so shared schema fragments can live in libraries).
 - **Option:** restrict to schema files only.
@@ -73,14 +69,15 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 ### E. Documentation (todo, docs left unchanged on purpose)
 
 - `docs/02`: `pkg/resolve`, `pkg/policy`, `pkg/testing` (package name `testing`), the Argo CD command; `Diagnose` returns lists.
-- `docs/04`: `@crd` kind-only exports (A1), `@std//objects` method functions, `ctx.deps.<library>` behavior.
-- `docs/05`: what schema files may load (A2); "Merge semantics": reword the `null` rule (field → reset to default; key inside a map value → deleted, also from the default).
+- `docs/04`: `@std//objects` method functions, `ctx.deps.<library>` behavior. (`@crd` exports and `type(path)`: done.)
+- `docs/05`: what schema files may load (A2). ("Merge semantics" `null` rule: done.)
 - `docs/09`: `piri test` takes no values flags; `piri argocd discover|generate`; exit code 3 from `render`.
 - `docs/10`: `t.render` and cases skip policy (A4); snapshot paths `tests/snapshots/<file>/<name>.yaml` use the test file name without `.star` (`main_test`).
 - `docs/12`: M1 status; bundled minors are 1.34–1.37.
 
 ### Done
 
+- **A1. `@crd` modules exported kinds only.** Decided (user): keep one constructor per kind and add `Kind.type(path)` for nested schemas (option 2 of: keep, path-derived names, path lookup). docs/04 "@crd" updated.
 - **A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
 
 ## M0: Render core

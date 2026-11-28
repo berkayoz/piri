@@ -10,9 +10,13 @@ load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
 
 API = "monitoring.coreos.com/v1/ServiceMonitor"
 
+# The typed constructor of one scrape endpoint (spec.endpoints[]), for
+# packages that build endpoints themselves.
+Endpoint = ServiceMonitor.type("spec.endpoints[]")
+
 def service_monitor(name, labels, selector, port, path = None, interval = None, scrape_timeout = None, scheme = None, tls_config = None, namespace_selector = None, extra_labels = None):
     """A ServiceMonitor that scrapes the named port of the Services matching selector."""
-    endpoint = {"port": port}
+    endpoint = Endpoint(port = port)
     if path:
         endpoint["path"] = path
     if interval:
