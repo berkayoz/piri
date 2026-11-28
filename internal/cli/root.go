@@ -14,8 +14,9 @@ import (
 
 // Exit codes (docs/09-cli.md#exit-codes).
 const (
-	ExitOK    = 0
-	ExitError = 1
+	ExitOK     = 0
+	ExitError  = 1
+	ExitPolicy = 3
 )
 
 type globals struct {
@@ -55,6 +56,9 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		if errors.As(err, &ee) {
 			return ee.code
 		}
+		if isPolicyError(err) {
+			return ExitPolicy
+		}
 		return ExitError
 	}
 	return ExitOK
@@ -76,4 +80,18 @@ func warn(g *globals, ws []*diag.Diagnostic) {
 	for _, w := range ws {
 		fmt.Fprintln(g.err, w.Format())
 	}
+}
+
+// isPolicyError reports whether err consists only of policy violations.
+func isPolicyError(err error) bool {
+	l := diag.Wrap("", err)
+	if len(l) == 0 {
+		return false
+	}
+	for _, d := range l {
+		if d.Stage != "policy" {
+			return false
+		}
+	}
+	return true
 }

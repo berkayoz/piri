@@ -16,6 +16,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 - **Fields win over methods, with a fallback** (user decision on M0-A5). `@std//objects` gains `get(o, key, default)`, `copy(o)`, `merge(o, patch)` and `to_dict(o)`, which work even when a CRD field shadows the method, and its own helpers no longer call `o.get`. `piri lint` warns about CRD fields named `get`, `copy`, `merge` or `to_dict`.
 - **Diagnostics name the dependency**: locations in dependency files print as `redis@1.2.0 main.star:2:5`, and the call stack continues into the parent (`called from main.star:2:34 in main`). Duplicate frames from nested loads are no longer printed twice.
 
+- **Built-in policy rules PIRI001–PIRI007** (`pkg/policy`, docs/06 "Policy"), run as the last pure stage of every render (`piri render`, `lint`, the library API). Warnings print like other diagnostics (`warning[policy]: PIRI004 apps/Deployment default/web: containers[0] (web) has no readinessProbe`), with the object's source location. Error-level violations fail the render with exit code 3 (docs/09). `render.Request.Policy` sets rule levels (`error`/`warn`/`off`); the Release file and `--policy` that fill it are M3, as are Starlark policy functions. `render.Request.SkipPolicy` and `Result.Policy(cfg)` let `piri test` run policy on demand (`t.policy`).
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
@@ -24,7 +26,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 4. **`ctx.deps.<library>` exists**; its `render()` fails with a hint to `load()` the library.
 5. **`res.find()` also accepts `namespace=`.** `res.filter(fn)` passes frozen copies; `res.map(fn)` passes mutable copies and accepts an object, a dict, a list or `None`.
 6. **Render-level profile copies**: CRD scopes are added to a copy of the kube profile, so a `piri.WithProfile` profile shared by concurrent renders isn't mutated (it was in M0).
-7. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
+7. **Policy rule details** where docs/06 is brief: PIRI001 accepts digests and treats a port colon (`localhost:5000/x`) as no tag; PIRI002 wants a memory limit and CPU and memory requests (a memory limit counts as the memory request, as Kubernetes defaults it); PIRI002/PIRI003 check init containers too, PIRI004 only regular containers; PIRI005 compares the decoded `data` and `stringData` of Secrets with ConfigMap `data`/`binaryData`; PIRI006 checks `apps` workloads' `matchLabels`; PIRI007 skips cluster-scoped objects.
+8. **`eval.Evaluator.Diagnose` returns `error`** (a `diag.List` when a dependency reported several values errors). `eval.New` returns an error (it reads CRDs).
 
 ## M0: Render core (unreleased)
 

@@ -20,6 +20,7 @@ import (
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/manifest"
+	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
 	"piri.dev/piri/pkg/values"
@@ -58,6 +59,11 @@ type Request struct {
 	// ReverseMapOrder makes every ctx.values map iterate in reverse source
 	// order. piri lint uses it to find output that depends on map order.
 	ReverseMapOrder bool
+
+	// Policy sets policy rule levels (nil: the defaults).
+	Policy *policy.Config
+	// SkipPolicy leaves out the Policy stage (Result.Policy runs it later).
+	SkipPolicy bool
 
 	MaxSteps uint64 // default eval.DefaultMaxSteps, at most eval.MaxStepsCap
 	// MaxObjects bounds the number of rendered objects (default DefaultMaxObjects).
@@ -149,6 +155,11 @@ type Result struct {
 	InputDigest string
 	// Schema is the package's compiled values schema.
 	Schema *schema.Schema
+	// Violations are the policy findings (empty with Request.SkipPolicy).
+	Violations []policy.Violation
+
+	sensitive []schema.SensitiveValue
+	locate    locator
 
 	maxOutput int
 }
@@ -300,7 +311,63 @@ func Render(req Request) (*Result, error) {
 	res.Warnings = append(warnings, nw...)
 	res.Warnings = append(res.Warnings, sensitiveFlows(res, r.sensitive)...)
 	res.Warnings = append(res.Warnings, generatedSecretWarnings(res)...)
+	res.sensitive, res.locate = r.sensitive, ev.Locate
+
+	// Policy.
+	if !req.SkipPolicy {
+		vs, ds, err := res.Policy(req.Policy)
+		if err != nil {
+			return nil, err
+		}
+		res.Violations = vs
+		var errs diag.List
+		for _, d := range ds {
+			if d.Severity == diag.Error {
+				errs = append(errs, d)
+			} else {
+				res.Warnings = append(res.Warnings, d)
+			}
+		}
+		if len(errs) > 0 {
+			return nil, errs
+		}
+	}
 	return res, nil
+}
+
+// Policy runs the policy rules (docs/06 "Policy") on the normalized
+// objects and returns the violations, also as diagnostics.
+func (res *Result) Policy(cfg *policy.Config) ([]policy.Violation, []*diag.Diagnostic, error) {
+	if cfg != nil {
+		if err := cfg.Validate(); err != nil {
+			return nil, nil, stageErr("policy", err)
+		}
+	}
+	objs := res.Objects()
+	in := make([]policy.Object, len(objs))
+	for i, o := range objs {
+		in[i] = policy.Object{Data: o.Data, Ref: o.Ref(), Index: i}
+	}
+	var sens []string
+	for _, s := range res.sensitive {
+		sens = append(sens, s.Value)
+	}
+	vs := policy.Check(in, policy.Input{ReleaseNamespace: res.Release.Namespace, MultiNamespace: res.Package.Spec.MultiNamespace, Sensitive: sens, Config: cfg})
+	ds := make([]*diag.Diagnostic, len(vs))
+	for i, v := range vs {
+		o := objs[v.Object]
+		d := diag.New("policy", fmt.Sprintf("%s %s: %s", v.Rule, o.Ref(), v.Message))
+		if v.Level == policy.Warn {
+			d.Severity = diag.Warning
+		}
+		if o.Pos.IsValid() && res.locate != nil {
+			d.Location, d.Excerpt = res.locate(o.Pos, "")
+		} else if o.Origin() != "" {
+			d.Origin = o.Origin()
+		}
+		ds[i] = d
+	}
+	return vs, ds, nil
 }
 
 // renderer evaluates the packages of one render: the root, and each

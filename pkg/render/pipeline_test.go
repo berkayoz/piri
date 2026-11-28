@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"piri.dev/piri/pkg/policy"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ def main(ctx):
         Namespace(metadata = {"name": "ns1"}),
     ]
 `})
-	res, err := Render(Request{PackageDir: dir, ReleaseName: "rel", Namespace: "prod"})
+	res, err := Render(Request{PackageDir: dir, ReleaseName: "rel", Namespace: "prod", SkipPolicy: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,12 +413,17 @@ schema = s.object(password = s.string(default = "hunter22", sensitive = True), p
     ]
 `,
 	})
-	res, err := Render(Request{PackageDir: dir})
+	// PIRI005 also fires here (the password is in a Secret and a ConfigMap).
+	wantErr(t, renderErr(t, Request{PackageDir: dir}), "PIRI005 ConfigMap default/c", "also stored in Secret default/s")
+	res, err := Render(Request{PackageDir: dir, Policy: &policy.Config{Rules: map[string]policy.Level{"PIRI005": policy.Warn}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
 	for _, w := range res.Warnings {
+		if w.Stage == "policy" {
+			continue
+		}
 		got = append(got, w.Message)
 	}
 	want := []string{
