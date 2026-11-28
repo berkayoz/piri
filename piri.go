@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"piri.dev/piri/pkg/k8s/profile"
+	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/values"
 )
@@ -40,6 +41,7 @@ type options struct {
 	kubeVersion string
 	maxSteps    uint64
 	strictKinds bool
+	policy      *policy.Config
 }
 
 // Option configures a Renderer.
@@ -57,6 +59,10 @@ func WithMaxSteps(n uint64) Option { return func(o *options) { o.maxSteps = n } 
 
 // WithStrictKinds fails renders that contain kinds unknown to the profile.
 func WithStrictKinds() Option { return func(o *options) { o.strictKinds = true } }
+
+// WithPolicy sets the levels of policy rules (PIRI001...). Renders fail
+// on error-level violations; the default levels are in policy.Rules.
+func WithPolicy(c *policy.Config) Option { return func(o *options) { o.policy = c } }
 
 // NewRenderer returns a Renderer.
 func NewRenderer(opts ...Option) *Renderer {
@@ -104,8 +110,8 @@ func Values(v map[string]any) ValuesSource { return ValuesSource{data: v} }
 
 // RenderRequest describes one render.
 type RenderRequest struct {
-	// Package is a local package directory. OCI references
-	// (oci://...) are planned for M2.
+	// Package is a local package directory; its path: dependencies are
+	// resolved relative to it. OCI references (oci://...) are planned for M2.
 	Package string
 	Values  []ValuesSource
 	Release ReleaseInfo
@@ -125,6 +131,7 @@ func (r *Renderer) Render(ctx context.Context, req RenderRequest) (*Result, erro
 		KubeVersion: r.opts.kubeVersion,
 		MaxSteps:    r.opts.maxSteps,
 		StrictKinds: r.opts.strictKinds,
+		Policy:      r.opts.policy,
 	}
 	if rr.Profile != nil {
 		rr.KubeVersion = ""

@@ -30,10 +30,13 @@ and rendering is hermetic and byte-for-byte deterministic.
 
 ## Status
 
-**M0 (render core)** is implemented. See [CHANGELOG.md](CHANGELOG.md) for what was built and how it differs from the design, and [docs/12-roadmap.md](docs/12-roadmap.md) for the plan.
-piri can render packages for use with `kubectl apply`, Argo CD or Flux. It does
-not talk to clusters yet: apply, releases, dependencies and registries are
-later milestones.
+**M0 (render core)** and **M1 (testing and local dependencies)** are
+implemented. See [CHANGELOG.md](CHANGELOG.md) for what was built and how it
+differs from the design, and [docs/12-roadmap.md](docs/12-roadmap.md) for the plan.
+piri renders and tests packages, with `path:` dependencies, CRD types and
+built-in policy rules, for use with `kubectl apply`, Flux or Argo CD (as a
+[Config Management Plugin](deploy/argocd)). It does not talk to clusters or
+registries yet: OCI distribution, apply and releases are later milestones.
 
 ## Usage
 
@@ -42,7 +45,9 @@ make build                       # -> bin/piri
 bin/piri init myapp              # scaffold a package
 bin/piri render myapp --set replicas=3 -n prod
 bin/piri render myapp -o inventory
-bin/piri lint myapp              # renders defaults + every tests/values/*.yaml case
+bin/piri lint myapp              # renders defaults + every tests/values/*.yaml case, runs policy
+bin/piri test myapp              # snapshot cases + tests/*_test.star, on Kubernetes 1.34-1.37
+bin/piri test myapp --update-snapshots
 bin/piri fmt myapp
 ```
 
@@ -57,9 +62,15 @@ res, err := r.Render(ctx, piri.RenderRequest{
 })
 ```
 
-The example package in [examples/webapp](examples/webapp) (a web app with a
-natively written Redis, a migration phase, and a generated secret) exercises
-most features.
+Examples:
+
+- [examples/webapp](examples/webapp): a web app with a natively written Redis,
+  a migration phase and a generated secret, with snapshot cases and Starlark tests.
+- [examples/monitoring](examples/monitoring): a library with typed
+  `ServiceMonitor` objects from a bundled CRD (`@crd`).
+- Ports of popular Helm charts: [podinfo](examples/podinfo) (with a
+  [redis](examples/redis) application dependency),
+  [metrics-server](examples/metrics-server) and [cert-manager](examples/cert-manager).
 
 ## Development
 

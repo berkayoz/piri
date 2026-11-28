@@ -1,6 +1,7 @@
-# Tests on Linux, macOS and Windows, then checks that the example package
-# renders byte-identically on all three (docs/12 M0 exit criterion:
-# "renders byte-identically across runs and machines").
+# Tests on Linux, macOS and Windows, then checks that the example packages
+# render byte-identically on all three (docs/12 M0 exit criterion:
+# "renders byte-identically across runs and machines"). Every example is
+# linted and its piri tests run (M1 exit criterion: ported packages with tests).
 name: ci
 on:
   push:
@@ -20,13 +21,28 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
-      - name: Render the example
+      - name: Build piri
+        shell: bash
+        run: go build -o "bin/piri$(go env GOEXE)" ./cmd/piri
+      - name: Lint and test the examples
+        shell: bash
+        run: |
+          bin/piri fmt --check examples
+          for d in examples/*/; do
+            bin/piri lint "$d"
+            if grep -q 'type: application' "$d/piri.yaml"; then bin/piri test "$d"; fi
+          done
+      - name: Render the examples
         shell: bash
         run: |
           mkdir -p out
-          go run ./cmd/piri render examples/webapp > out/default.yaml
-          go run ./cmd/piri render examples/webapp -f examples/webapp/tests/values/ingress.yaml > out/ingress.yaml
-          go run ./cmd/piri render examples/webapp -o json > out/default.json
+          for d in examples/*/; do
+            n=$(basename "$d")
+            grep -q 'type: application' "$d/piri.yaml" || continue
+            bin/piri render "$d" > "out/$n.yaml"
+            bin/piri render "$d" -o json > "out/$n.json"
+          done
+          bin/piri render examples/webapp -f examples/webapp/tests/values/ingress.yaml > out/webapp-ingress.yaml
       - uses: actions/upload-artifact@v4
         with:
           name: render-${{ matrix.os }}
@@ -43,7 +59,7 @@ jobs:
         run: |
           cd renders
           sha256sum */* | sort -k2
-          for f in default.yaml ingress.yaml default.json; do
+          for f in $(cd render-ubuntu-latest && ls); do
             n=$(sha256sum */"$f" | awk '{print $1}' | sort -u | wc -l)
             if [ "$n" != 1 ]; then
               echo "::error::$f differs between operating systems"

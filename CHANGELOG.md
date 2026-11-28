@@ -28,6 +28,9 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 - **Argo CD Config Management Plugin** (`deploy/argocd`, docs/02 "Embedding as a library"). `piri argocd generate` is `piri render` with inputs from Argo CD: release name `ARGOCD_APP_NAME`, namespace `ARGOCD_APP_NAMESPACE`, kube profile from the cluster's `KUBE_VERSION`, `ctx.kube.has()` extras from `KUBE_API_VERSIONS`, and the plugin parameters `values-files`, `values`, `set`, `set-string`, `release-name`, `kube-version` and `cluster-apis`. Values files must stay inside the repository checkout. `piri argocd discover` selects directories that hold an application package. The directory has the `ConfigManagementPlugin`, a `kustomization.yaml` that adds the sidecar to `argocd-repo-server`, a Dockerfile for the sidecar image, an example Application and a README that lists what Argo CD does differently from `piri apply` (phases, generated Secrets, pruning; FOLLOWUPS M0-B1).
 
+- **Library API**: `piri.WithPolicy(cfg)`; renders through `piri.NewRenderer` run policy and resolve `path:` dependencies.
+- **Examples**: `examples/monitoring` (a library with the Prometheus Operator ServiceMonitor CRD v0.95.0 in `typesOnly` and a `service_monitor()` helper). CI lints every example, runs `piri test` on every application example, and compares their renders across Linux, macOS and Windows.
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
