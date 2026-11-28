@@ -482,7 +482,8 @@ func TestCRDs(t *testing.T) {
 	}
 }
 
-// TestReleaseFile: a Release file with values, transforms and policy;
+// TestReleaseFile: a Release file with values, transforms (including a
+// strategic merge patch) and policy;
 // flags override it; rollback --rerender re-renders the stored inputs.
 func TestReleaseFile(t *testing.T) {
 	ns := namespace(t, "file")
@@ -515,6 +516,15 @@ spec:
         args: {mark: "yes"}
     - drop:
         target: {kind: Secret, name: "*-static"}
+    - patch:
+        target: {kind: Deployment}
+        merge:
+          spec:
+            template:
+              spec:
+                containers:
+                  - name: pause
+                    env: [{name: TIER, value: web}]
   policy:
     rules:
       PIRI004: "off"
@@ -536,6 +546,11 @@ spec:
 	}
 	if got := kubectl(t, "-n", ns, "get", "deploy", "rf-e2e-app", "-o", "jsonpath={.spec.replicas}"); got != "2" {
 		t.Fatalf("replicas = %q", got)
+	}
+	// The strategic merge patch merges containers by name (patch metadata
+	// from the type bundle), keeping the image.
+	if got := kubectl(t, "-n", ns, "get", "deploy", "rf-e2e-app", "-o", "jsonpath={.spec.template.spec.containers[*].name}/{.spec.template.spec.containers[0].image}/{.spec.template.spec.containers[0].env[0].value}"); !strings.HasPrefix(got, "pause/") || !strings.HasSuffix(got, "/web") || strings.Count(got, "/") < 2 {
+		t.Fatalf("containers after the merge patch = %q", got)
 	}
 	if r := ok(t, "get", "transforms", "rf", "-n", ns); !strings.Contains(r.out, "args.mark") {
 		t.Fatalf("stored transforms don't embed the Starlark source:\n%s", r.out)

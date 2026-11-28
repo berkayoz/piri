@@ -4,6 +4,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"piri.dev/piri/pkg/k8s/kubedata"
+	"piri.dev/piri/pkg/k8s/types"
 )
 
 func obj(apiVersion, kind, ns, name string, labels map[string]any) map[string]any {
@@ -71,13 +74,18 @@ func TestSelectors(t *testing.T) {
 }
 
 func TestStrategicMerge(t *testing.T) {
+	b, err := kubedata.Load("1.37")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deploy := types.PatchMeta(b, b.ForGVK(types.GVK{Group: "apps", Version: "v1", Kind: "Deployment"}), false)
 	d := obj("apps/v1", "Deployment", "", "web", nil)
 	d["spec"] = map[string]any{"replicas": int64(2), "template": map[string]any{"spec": map[string]any{
 		"containers": []any{map[string]any{"name": "web", "image": "a:1"}, map[string]any{"name": "side", "image": "b:1"}},
 	}}}
 	out, err := strategicMerge(d, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": map[string]any{
 		"containers": []any{map[string]any{"name": "side", "image": "b:2"}},
-	}}}})
+	}}}}, deploy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,17 +96,55 @@ func TestStrategicMerge(t *testing.T) {
 	if r := out["spec"].(map[string]any)["replicas"]; r != int64(2) {
 		t.Errorf("replicas = %#v, want int64(2)", r)
 	}
-
-	// Custom resources: JSON merge patch, lists are replaced.
-	cr := obj("example.com/v1", "Widget", "", "w", nil)
-	cr["spec"] = map[string]any{"items": []any{"a", "b"}, "keep": true}
-	out, err = strategicMerge(cr, map[string]any{"spec": map[string]any{"items": []any{"c"}, "size": 1.5}})
+	// retainKeys (with the directive kubectl apply would send) drops
+	// rollingUpdate when switching to Recreate.
+	d["spec"].(map[string]any)["strategy"] = map[string]any{"type": "RollingUpdate", "rollingUpdate": map[string]any{"maxSurge": int64(1)}}
+	out, err = strategicMerge(d, map[string]any{"spec": map[string]any{"strategy": map[string]any{"type": "Recreate", "$retainKeys": []any{"type"}}}}, deploy)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"items": []any{"c"}, "keep": true, "size": 1.5}
+	if st := out["spec"].(map[string]any)["strategy"]; !reflect.DeepEqual(st, map[string]any{"type": "Recreate"}) {
+		t.Errorf("retainKeys strategy: %v", st)
+	}
+
+	// Custom resources with a schema: list-type map lists merge by key.
+	crd := &types.TypeDef{Name: "Widget", Fields: map[string]*types.Field{
+		"spec": {Kind: types.KindObject, Obj: &types.TypeDef{Fields: map[string]*types.Field{
+			"ports": {Kind: types.KindArray, ListType: "map", ListMapKeys: []string{"name"}, Items: &types.Field{Kind: types.KindObject, Obj: &types.TypeDef{Fields: map[string]*types.Field{
+				"name": {Kind: types.KindString}, "port": {Kind: types.KindInteger},
+			}}}},
+			"items": {Kind: types.KindArray, Items: &types.Field{Kind: types.KindString}},
+			"extra": {Kind: types.KindObject, Obj: &types.TypeDef{Open: true}},
+		}}},
+	}}
+	cr := obj("example.com/v1", "Widget", "", "w", nil)
+	cr["spec"] = map[string]any{"ports": []any{map[string]any{"name": "a", "port": int64(1)}, map[string]any{"name": "b", "port": int64(2)}}, "items": []any{"x", "y"}, "extra": map[string]any{"k": map[string]any{"z": true}}}
+	out, err = strategicMerge(cr, map[string]any{"spec": map[string]any{
+		"ports": []any{map[string]any{"name": "b", "port": int64(3)}},
+		"items": []any{"z"},
+		"extra": map[string]any{"k": map[string]any{"q": 1}},
+	}}, types.PatchMeta(nil, crd, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"ports": []any{map[string]any{"name": "a", "port": int64(1)}, map[string]any{"name": "b", "port": int64(3)}},
+		"items": []any{"z"},
+		"extra": map[string]any{"k": map[string]any{"z": true, "q": int64(1)}},
+	}
 	if !reflect.DeepEqual(out["spec"], want) {
-		t.Errorf("CR merge: got %v, want %v", out["spec"], want)
+		t.Errorf("CR merge:\n got %v\nwant %v", out["spec"], want)
+	}
+
+	// Kinds without known types: JSON merge patch, lists are replaced.
+	cr = obj("example.com/v1", "Gadget", "", "g", nil)
+	cr["spec"] = map[string]any{"items": []any{"a", "b"}, "keep": true}
+	out, err = strategicMerge(cr, map[string]any{"spec": map[string]any{"items": []any{"c"}, "size": 1.5}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"items": []any{"c"}, "keep": true, "size": 1.5}; !reflect.DeepEqual(out["spec"], want) {
+		t.Errorf("untyped merge: got %v, want %v", out["spec"], want)
 	}
 }
 

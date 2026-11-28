@@ -10,9 +10,7 @@ import (
 
 	jsonpatch "gopkg.in/evanphx/json-patch.v4"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/strategicpatch"
-	"k8s.io/client-go/kubernetes/scheme"
 )
 
 // Object is the view of a rendered object transforms work on.
@@ -37,6 +35,10 @@ type Env struct {
 	// Starlark runs a Starlark transform (index i) on the objects and
 	// returns the new list.
 	Starlark func(i int, t *Starlark, objs []*Object) ([]*Object, error)
+	// PatchMeta returns the strategic merge metadata of a kind, from the
+	// target Kubernetes minor's types or a CRD's schema; nil for kinds
+	// whose type isn't known, which get a JSON merge patch.
+	PatchMeta func(apiVersion, kind string) strategicpatch.LookupPatchMeta
 }
 
 // Error is a transform failure, naming the transform.
@@ -99,7 +101,7 @@ func Apply(ts []Transform, objs []*Object, env Env) ([]*Object, error) {
 				n++
 				var data map[string]any
 				if t.Patch.Merge != nil {
-					data, err = strategicMerge(o.Data, t.Patch.Merge)
+					data, err = strategicMerge(o.Data, t.Patch.Merge, env.patchMeta(o.Data))
 				} else {
 					data, err = applyJSONPatch(o.Data, t.Patch.JSON)
 				}
@@ -260,11 +262,17 @@ func ref(data map[string]any) string {
 	return gk + " " + ns + str(md, "name")
 }
 
-// strategicMerge applies a strategic merge patch, using the patch
-// strategies of the built-in Kubernetes types (as kubectl patch does).
-// Kinds client-go doesn't know (custom resources) get an RFC 7386 JSON
-// merge patch, where lists are replaced.
-func strategicMerge(data, patch map[string]any) (map[string]any, error) {
+func (env Env) patchMeta(data map[string]any) strategicpatch.LookupPatchMeta {
+	if env.PatchMeta == nil {
+		return nil
+	}
+	return env.PatchMeta(str(data, "apiVersion"), str(data, "kind"))
+}
+
+// strategicMerge applies a strategic merge patch with the kind's patch
+// metadata (as kubectl patch does for built-in kinds). Kinds without
+// known types get an RFC 7386 JSON merge patch, where lists are replaced.
+func strategicMerge(data, patch map[string]any, meta strategicpatch.LookupPatchMeta) (map[string]any, error) {
 	orig, err := json.Marshal(data)
 	if err != nil {
 		return nil, err
@@ -273,11 +281,9 @@ func strategicMerge(data, patch map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	group, version := splitAPIVersion(str(data, "apiVersion"))
-	gvk := schema.GroupVersionKind{Group: group, Version: version, Kind: str(data, "kind")}
 	var out []byte
-	if obj, err := scheme.Scheme.New(gvk); err == nil {
-		out, err = strategicpatch.StrategicMergePatch(orig, p, obj)
+	if meta != nil {
+		out, err = strategicpatch.StrategicMergePatchUsingLookupPatchMeta(orig, p, meta)
 		if err != nil {
 			return nil, err
 		}

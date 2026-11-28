@@ -39,7 +39,8 @@ func ObjectFromOpenAPI(s map[string]any, defs map[string]map[string]any) *TypeDe
 	if len(props) > 0 {
 		td.Fields = map[string]*Field{}
 		for k, v := range props {
-			td.Fields[k] = fieldOf(v.(map[string]any), defs)
+			ps := v.(map[string]any)
+			td.Fields[k] = withMergeMeta(fieldOf(ps, defs), ps)
 		}
 	}
 	if req, ok := s["required"].([]any); ok {
@@ -121,6 +122,22 @@ func fieldOf(s map[string]any, defs map[string]map[string]any) *Field {
 		}
 	default:
 		f.Kind = KindAny
+	}
+	return f
+}
+
+// withMergeMeta copies a property's merge extensions onto its field. They
+// sit on the property, next to a $ref or an array type.
+func withMergeMeta(f *Field, s map[string]any) *Field {
+	f.PatchStrategy, _ = s["x-kubernetes-patch-strategy"].(string)
+	f.PatchMergeKey, _ = s["x-kubernetes-patch-merge-key"].(string)
+	f.ListType, _ = s["x-kubernetes-list-type"].(string)
+	if keys, ok := s["x-kubernetes-list-map-keys"].([]any); ok {
+		for _, k := range keys {
+			if k, ok := k.(string); ok {
+				f.ListMapKeys = append(f.ListMapKeys, k)
+			}
+		}
 	}
 	return f
 }

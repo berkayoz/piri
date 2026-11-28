@@ -9,12 +9,32 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
+	"k8s.io/apimachinery/pkg/util/strategicpatch"
 
 	"piri.dev/piri/pkg/diag"
 	"piri.dev/piri/pkg/eval"
 	"piri.dev/piri/pkg/k8s/typed"
+	"piri.dev/piri/pkg/k8s/types"
 	"piri.dev/piri/pkg/transform"
 )
+
+// patchMeta is the strategic merge metadata of a kind: the target minor's
+// built-in type, else the type of a CRD the tree knows.
+func (r *renderer) patchMeta(apiVersion, kind string) strategicpatch.LookupPatchMeta {
+	g := types.GVK{Kind: kind, Version: apiVersion}
+	if i := strings.LastIndex(apiVersion, "/"); i >= 0 {
+		g.Group, g.Version = apiVersion[:i], apiVersion[i+1:]
+	}
+	if td := r.prof.Bundle.ForGVK(g); td != nil {
+		return types.PatchMeta(r.prof.Bundle, td, false)
+	}
+	if r.ev.CRDs != nil {
+		if td := r.ev.CRDs.ForGVK(g); td != nil {
+			return types.PatchMeta(nil, td, true)
+		}
+	}
+	return nil
+}
 
 // applyTransforms runs the release transforms on the assembled result,
 // before Normalize (docs/06 "Release transforms").
@@ -49,6 +69,7 @@ func (r *renderer) applyTransforms(phases []*Phase, rel eval.Release, vals starl
 		Starlark: func(i int, s *transform.Starlark, in []*transform.Object) ([]*transform.Object, error) {
 			return r.starlarkTransform(i, s, in, byName, rel, vals)
 		},
+		PatchMeta: r.patchMeta,
 	}
 	out, err := transform.Apply(ts, objs, env)
 	if err != nil {

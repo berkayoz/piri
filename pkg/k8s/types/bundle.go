@@ -66,6 +66,14 @@ type Field struct {
 	Items  *Field   `json:"items,omitempty"` // KindArray element / KindMap value
 	Enum   []string `json:"enum,omitempty"`
 	Format string   `json:"fmt,omitempty"`
+
+	// Merge metadata of a field (its OpenAPI x-kubernetes-patch-strategy,
+	// x-kubernetes-patch-merge-key, x-kubernetes-list-type and
+	// x-kubernetes-list-map-keys), for strategic merge patches.
+	PatchStrategy string   `json:"ps,omitempty"`
+	PatchMergeKey string   `json:"pmk,omitempty"`
+	ListType      string   `json:"lt,omitempty"`
+	ListMapKeys   []string `json:"lmk,omitempty"`
 }
 
 // Resource is an API resource that can be created in a cluster.
