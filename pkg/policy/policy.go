@@ -6,8 +6,12 @@ package policy
 import (
 	"encoding/base64"
 	"fmt"
+	"path"
+	"regexp"
 	"sort"
 	"strings"
+
+	"piri.dev/piri/pkg/eval"
 )
 
 // Level is a rule's configured severity.
@@ -37,22 +41,73 @@ var Rules = []Rule{
 	{"PIRI007", Error, "object outside the release namespace without spec.multiNamespace"},
 }
 
-// Config sets rule levels; rules not listed keep their default. Release
-// files and --policy (M3) will fill it; until then callers use defaults.
+// Config is the consumer's policy configuration (docs/06 "Configuration
+// and custom rules"): rule levels and Starlark policy files. It comes from
+// a Release file's spec.policy (FromSpec) or a --policy file (Load), and is
+// plain JSON with the Starlark sources embedded, so release revisions can
+// store it.
 type Config struct {
-	Rules map[string]Level
+	// Rules sets levels; rules not listed keep their default. Keys are
+	// built-in rule IDs, or IDs the Starlark policies report.
+	Rules map[string]Level `json:"rules,omitempty" yaml:"rules,omitempty"`
+	// Starlark lists policy files defining check(obj, ctx).
+	Starlark []Starlark `json:"starlark,omitempty" yaml:"starlark,omitempty"`
 }
 
-// Validate checks rule IDs and levels.
+// Starlark is a Starlark policy file.
+type Starlark struct {
+	// File is the path as written, relative to the policy or Release file.
+	File string `json:"file" yaml:"file"`
+	// Sources are the embedded files (filled when the config is loaded).
+	Sources eval.Sources `json:"sources,omitempty" yaml:"sources,omitempty"`
+}
+
+// customID is the form of rule IDs Starlark policies report (ORG001).
+var customID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,62}$`)
+
+// CheckCustomID validates a rule ID reported by a Starlark policy. The
+// PIRI prefix is reserved for built-in rules.
+func CheckCustomID(id string) error {
+	if strings.HasPrefix(strings.ToUpper(id), "PIRI") {
+		return fmt.Errorf("rule ID %q: the PIRI prefix is reserved for built-in rules", id)
+	}
+	if !customID.MatchString(id) {
+		return fmt.Errorf("invalid rule ID %q (want letters, digits, '_', '.' or '-', starting with a letter)", id)
+	}
+	return nil
+}
+
+// Validate checks rule IDs, levels and Starlark files. IDs other than
+// built-in ones are allowed only alongside Starlark policies, since only
+// those can report them.
 func (c *Config) Validate() error {
-	for id, l := range c.Rules {
+	ids := make([]string, 0, len(c.Rules))
+	for id := range c.Rules {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		l := c.Rules[id]
 		if ruleByID(id) == nil {
-			return fmt.Errorf("policy: unknown rule %q", id)
+			if strings.HasPrefix(strings.ToUpper(id), "PIRI") || len(c.Starlark) == 0 {
+				return fmt.Errorf("policy: unknown rule %q", id)
+			}
+			if err := CheckCustomID(id); err != nil {
+				return fmt.Errorf("policy: %v", err)
+			}
 		}
 		switch l {
 		case Error, Warn, Off:
 		default:
 			return fmt.Errorf("policy: rule %s: level must be error, warn or off, got %q", id, l)
+		}
+	}
+	for i, s := range c.Starlark {
+		if s.File == "" {
+			return fmt.Errorf("policy: starlark[%d]: file is required", i)
+		}
+		if _, ok := s.Sources[path.Base(s.File)]; !ok {
+			return fmt.Errorf("policy: starlark[%d]: the source of %s is not embedded", i, s.File)
 		}
 	}
 	return nil
@@ -65,6 +120,17 @@ func (c *Config) level(id string) Level {
 		}
 	}
 	return ruleByID(id).Default
+}
+
+// LevelOf returns the configured level of a rule a Starlark policy
+// reported at level reported.
+func (c *Config) LevelOf(id string, reported Level) Level {
+	if c != nil {
+		if l, ok := c.Rules[id]; ok {
+			return l
+		}
+	}
+	return reported
 }
 
 func ruleByID(id string) *Rule {

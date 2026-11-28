@@ -183,6 +183,15 @@ func TestPolicyExitCode(t *testing.T) {
 	if _, errOut, code := run(t, "render", dir, "--policy", pol); code != ExitError || !strings.Contains(errOut, `unknown rule "PIRI008"`) {
 		t.Fatalf("bad policy file (exit %d):\n%s", code, errOut)
 	}
+
+	// Starlark policies, relative to the policy file; their violations
+	// exit with the policy code too.
+	os.MkdirAll(filepath.Join(filepath.Dir(pol), "policy"), 0o755)
+	os.WriteFile(filepath.Join(filepath.Dir(pol), "policy", "org.star"), []byte("def check(obj, ctx):\n    if obj.kind == \"ConfigMap\" and not obj.data:\n        return [violation(\"ORG001\", \"error\", \"empty ConfigMap\")]\n    return []\n"), 0o644)
+	os.WriteFile(pol, []byte("apiVersion: piri.dev/v1alpha1\nkind: Policy\nrules:\n  PIRI007: off\nstarlark:\n  - file: policy/org.star\n"), 0o644)
+	if _, errOut, code := run(t, "render", dir, "--policy", pol); code != ExitPolicy || !strings.Contains(errOut, "error[policy]: ORG001 ConfigMap elsewhere/c: empty ConfigMap") {
+		t.Fatalf("starlark policy (exit %d):\n%s", code, errOut)
+	}
 }
 
 func TestPackageReproducibleAndRenderable(t *testing.T) {

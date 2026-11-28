@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
 
 	"go.starlark.net/starlark"
@@ -387,6 +388,19 @@ func (res *Result) Policy(cfg *policy.Config) ([]policy.Violation, []*diag.Diagn
 		sens = append(sens, s.Value)
 	}
 	vs := policy.Check(in, policy.Input{ReleaseNamespace: res.Release.Namespace, MultiNamespace: res.Package.Spec.MultiNamespace, Sensitive: sens, Config: cfg})
+	custom, err := res.starlarkPolicy(cfg, objs)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(custom) > 0 {
+		vs = append(vs, custom...)
+		sort.SliceStable(vs, func(i, j int) bool {
+			if vs[i].Object != vs[j].Object {
+				return vs[i].Object < vs[j].Object
+			}
+			return vs[i].Rule < vs[j].Rule
+		})
+	}
 	ds := make([]*diag.Diagnostic, len(vs))
 	for i, v := range vs {
 		o := objs[v.Object]
