@@ -6,6 +6,25 @@ To mark an item done, move it to that milestone's **Done** list with the date an
 
 Each item has a **status**: `decide` (a choice to confirm or change), `fix` (known defect or risk), `todo` (planned work), `check` (something to verify).
 
+## M3: Releases & apply
+
+Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what was built and the divergences from `docs/`.
+
+### A. Design choices made during M3 (confirm or change)
+
+#### A1. Strategic merge patches link every built-in API type (`decide`)
+- **What:** `patch.merge` uses `k8s.io/client-go/kubernetes/scheme` for the built-in types' patch strategies (list merge keys such as containers by `name`), as `kubectl patch` does. That links every typed API group: the binary goes from about 23 MB to 40 MB for this alone. A typed clientset on the apply side would pay the same cost.
+- **Option:** record `x-kubernetes-patch-strategy`/`-patch-merge-key` (and list-map keys) in the type bundle (`internal/gen/k8stypes`) and drive `strategicpatch` from it (`LookupPatchMeta`), which would also give CRDs with list-map keys proper merges. That needs a bundle regeneration (`make gen-types`, rate-limited; M0-C4).
+
+#### A2. Transform `source` selects the innermost dependency (`decide`)
+- **What:** `source: <alias>` compares with the `piri.dev/source` annotation, which names the dependency whose render produced the object first. An object that `redis` gets from its own dependency `common` has `source: common@…`, so `source: redis` doesn't match it.
+- **Option:** match alias paths (`redis/common`), or treat `source: redis` as "redis and everything below it", which would need the alias path recorded on objects.
+
+#### A3. Transforms can't see ownership labels (`check`)
+- Transforms run before Normalize (docs/06), so `labelSelector: piri.dev/release=x` matches nothing, and a transform can't change ownership metadata (Normalize overwrites it). Namespaces are matched as defaulted (CHANGELOG M3, choice 1).
+
+### Done
+
 ## M2: Distribution
 
 Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what was built and the divergences from `docs/`.

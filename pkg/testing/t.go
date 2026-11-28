@@ -12,8 +12,10 @@ import (
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/manifest"
+	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/render/canon"
+	"piri.dev/piri/pkg/transform"
 )
 
 // tValue is the `t` argument of test functions (docs/10 "t API").
@@ -83,12 +85,14 @@ func (t *tValue) render(thread *starlark.Thread, b *starlark.Builtin, args starl
 		"kube_version?", &kube, "api_versions?", &apis, "transforms?", &transforms); err != nil {
 		return nil, err
 	}
-	if transforms != starlark.None {
-		if l, ok := transforms.(starlark.Sequence); !ok || l.Len() > 0 {
-			return nil, fmt.Errorf("%s: transforms are not supported yet (planned for M3, with Release files)", b.Name())
-		}
-	}
 	req := t.run.runner.request(t.run.version)
+	if transforms != starlark.None {
+		ts, err := t.transforms(transforms)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", b.Name(), err)
+		}
+		req.Transforms = ts
+	}
 	layer, err := render.ValuesFromStarlark(vals, "values passed to t.render()")
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", b.Name(), err)
@@ -127,6 +131,30 @@ func (t *tValue) render(thread *starlark.Thread, b *starlark.Builtin, args starl
 		return nil, err
 	}
 	return res.Value(), nil
+}
+
+// transforms converts t.render(transforms =) (a list of dicts in the
+// Release file's spec.transforms shape) into transforms. Starlark
+// transform files are relative to the package root and must be inside it.
+func (t *tValue) transforms(v starlark.Value) ([]transform.Transform, error) {
+	p, err := typed.ToPlain(v)
+	if err != nil {
+		return nil, fmt.Errorf("transforms: %v", err)
+	}
+	list, ok := p.([]any)
+	if !ok {
+		return nil, fmt.Errorf("transforms must be a list of dicts, got %s", v.Type())
+	}
+	for i, x := range list {
+		m, _ := x.(map[string]any)
+		s, _ := m["starlark"].(map[string]any)
+		if f, ok := s["file"].(string); ok {
+			if _, err := pkgsrc.Clean(f); err != nil {
+				return nil, fmt.Errorf("transforms[%d]: starlark.file: %v", i, err)
+			}
+		}
+	}
+	return transform.Load(list, t.run.runner.opts.Dir)
 }
 
 func (t *tValue) eq(want bool) func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error) {

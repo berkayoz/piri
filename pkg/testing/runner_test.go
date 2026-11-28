@@ -121,6 +121,42 @@ def test_package(t):
 	}
 }
 
+func TestRenderTransforms(t *gotesting.T) {
+	dir := writePkg(t, map[string]string{
+		"main.star":   mainStar,
+		"schema.star": schemaStar,
+		"transforms/add.star": `load("//helper.star", "suffix")
+def transform(objs, ctx, args):
+    for o in objs:
+        o.data["added"] = args.value + suffix()
+    return objs
+`,
+		"transforms/helper.star": "def suffix():\n    return \"!\"\n",
+		"tests/main_test.star": `def test_transforms(t):
+    res = t.render(transforms = [
+        {"labels": {"team": "a"}, "target": {}},
+        {"patch": {"target": {"kind": "ConfigMap"}, "merge": {"data": {"patched": "yes"}}}},
+        {"starlark": {"file": "transforms/add.star", "args": {"value": "v"}}},
+    ])
+    cm = res.find(kind = "ConfigMap")
+    t.eq(cm.metadata.labels["team"], "a")
+    t.eq(cm.data["patched"], "yes")
+    t.eq(cm.data["added"], "v!")
+
+def test_no_match(t):
+    t.fails(lambda: t.render(transforms = [{"drop": {"target": {"kind": "Secret"}}}]), "matches no objects")
+    t.eq(len(t.render(transforms = [{"drop": {"target": {"kind": "Secret"}}, "optional": True}]).objects()), 1)
+
+def test_outside_package(t):
+    t.fails(lambda: t.render(transforms = [{"starlark": {"file": "../x.star"}}]), "escapes the package root")
+`,
+	})
+	sum, out := run(t, dir, Options{})
+	if sum.Failed != 0 || sum.Passed == 0 {
+		t.Fatalf("transforms:\n%s", out)
+	}
+}
+
 func mustRead(t *gotesting.T, dir, rel string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, rel))
