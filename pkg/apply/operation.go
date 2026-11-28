@@ -8,6 +8,8 @@ import (
 	"sort"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -71,7 +73,7 @@ func (o *Operator) printf(format string, args ...any) {
 }
 
 func (o *Operator) lock(ctx context.Context) (*release.Lock, error) {
-	return release.Acquire(ctx, o.Client.Dynamic, o.Namespace, o.Release, release.LockOptions{TTL: o.LockTTL, Holder: o.LockHolder})
+	return release.Acquire(ctx, o.Client.Core, o.Namespace, o.Release, release.LockOptions{TTL: o.LockTTL, Holder: o.LockHolder})
 }
 
 // recover marks a pending revision left by an operation that ended without
@@ -236,7 +238,7 @@ func (o *Operator) ensureNamespace(ctx context.Context, d *Desired) error {
 	}
 	for _, obj := range d.Objects {
 		if obj.U.GetAPIVersion() == "v1" && obj.U.GetKind() == "Namespace" && obj.U.GetName() == o.Namespace {
-			ri, _, err := o.Client.Resource(ctx, "v1", "Namespace", "")
+			ri, _, err := o.Client.Resource("v1", "Namespace", "")
 			if err != nil {
 				return err
 			}
@@ -250,7 +252,8 @@ func (o *Operator) ensureNamespace(ctx context.Context, d *Desired) error {
 	if !o.CreateNamespace {
 		return fmt.Errorf("namespace %q not found; pass --create-namespace to create it", o.Namespace)
 	}
-	if err := o.Client.CreateNamespace(ctx, o.Namespace); err != nil {
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: o.Namespace}}
+	if _, err := o.Client.Core.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
 		return fmt.Errorf("creating namespace %s: %w", o.Namespace, err)
 	}
 	o.printf("created namespace %s (--create-namespace; not part of the release)\n", o.Namespace)
@@ -670,7 +673,7 @@ func (o *Operator) deleteInventory(ctx context.Context, inv []release.Entry, wai
 	}
 	var deleted []*unstructured.Unstructured
 	for _, e := range append(pers, eph...) {
-		ri, _, err := o.Client.Resource(ctx, e.APIVersion(), e.Kind, e.Namespace)
+		ri, _, err := o.Client.Resource(e.APIVersion(), e.Kind, e.Namespace)
 		if err != nil {
 			continue // the kind is gone
 		}

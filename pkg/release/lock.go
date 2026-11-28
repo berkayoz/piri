@@ -8,9 +8,10 @@ import (
 	"sync"
 	"time"
 
+	coordv1 "k8s.io/api/coordination/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
 )
 
 // DefaultLockTTL is the Lease duration (docs/07 "Locking").
@@ -44,7 +45,7 @@ func (e *LockedError) Error() string {
 // Lock is a held operation lock. It's renewed in the background until
 // Unlock.
 type Lock struct {
-	client    dynamic.Interface
+	core      kubernetes.Interface
 	namespace string
 	name      string
 	holder    string
@@ -65,27 +66,28 @@ type LockOptions struct {
 // Acquire takes the lock of a release, or returns a *LockedError when
 // another operation holds an unexpired Lease. An expired Lease is taken
 // over.
-func Acquire(ctx context.Context, client dynamic.Interface, namespace, release string, o LockOptions) (*Lock, error) {
+func Acquire(ctx context.Context, core kubernetes.Interface, namespace, release string, o LockOptions) (*Lock, error) {
 	if o.Holder == "" {
 		o.Holder = Holder()
 	}
 	if o.TTL <= 0 {
 		o.TTL = DefaultLockTTL
 	}
-	l := &Lock{client: client, namespace: namespace, name: LockName(release), holder: o.Holder, ttl: o.TTL}
-	lc := leases(client, namespace)
+	l := &Lock{core: core, namespace: namespace, name: LockName(release), holder: o.Holder, ttl: o.TTL}
+	leases := core.CoordinationV1().Leases(namespace)
 	now := metav1.NewMicroTime(time.Now())
 	secs := int32(o.TTL / time.Second)
 	if secs < 1 {
 		secs = 1
 	}
-	spec := leaseSpec{HolderIdentity: &l.holder, LeaseDurationSeconds: &secs, AcquireTime: &now, RenewTime: &now}
-	err := lc.Create(ctx, &lease{
+	spec := coordv1.LeaseSpec{HolderIdentity: &l.holder, LeaseDurationSeconds: &secs, AcquireTime: &now, RenewTime: &now}
+	lease := &coordv1.Lease{
 		ObjectMeta: metav1.ObjectMeta{Name: l.name, Namespace: namespace, Labels: map[string]string{LabelOwner: OwnerValue, LabelRelease: release}},
 		Spec:       spec,
-	})
+	}
+	_, err := leases.Create(ctx, lease, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {
-		cur, gerr := lc.Get(ctx, l.name)
+		cur, gerr := leases.Get(ctx, l.name, metav1.GetOptions{})
 		if gerr != nil {
 			return nil, gerr
 		}
@@ -98,7 +100,7 @@ func Acquire(ctx context.Context, client dynamic.Interface, namespace, release s
 			return nil, le
 		}
 		cur.Spec = spec
-		err = lc.Update(ctx, cur)
+		_, err = leases.Update(ctx, cur, metav1.UpdateOptions{})
 		if apierrors.IsConflict(err) {
 			return nil, &LockedError{Release: release, Namespace: namespace, Holder: "another operation (the lock changed while taking it over)"}
 		}
@@ -111,21 +113,21 @@ func Acquire(ctx context.Context, client dynamic.Interface, namespace, release s
 	return l, nil
 }
 
-func holderOf(l *lease) string {
+func holderOf(l *coordv1.Lease) string {
 	if l.Spec.HolderIdentity == nil {
 		return ""
 	}
 	return *l.Spec.HolderIdentity
 }
 
-func expiry(l *lease) time.Time {
+func expiry(l *coordv1.Lease) time.Time {
 	if l.Spec.RenewTime == nil || l.Spec.LeaseDurationSeconds == nil {
 		return time.Time{}
 	}
 	return l.Spec.RenewTime.Add(time.Duration(*l.Spec.LeaseDurationSeconds) * time.Second)
 }
 
-func expired(l *lease, now time.Time) bool {
+func expired(l *coordv1.Lease, now time.Time) bool {
 	return holderOf(l) == "" || !now.Before(expiry(l))
 }
 
@@ -151,8 +153,8 @@ func (l *Lock) renew() {
 }
 
 func (l *Lock) renewOnce(ctx context.Context) error {
-	lc := leases(l.client, l.namespace)
-	cur, err := lc.Get(ctx, l.name)
+	leases := l.core.CoordinationV1().Leases(l.namespace)
+	cur, err := leases.Get(ctx, l.name, metav1.GetOptions{})
 	if err != nil {
 		return err
 	}
@@ -161,7 +163,8 @@ func (l *Lock) renewOnce(ctx context.Context) error {
 	}
 	now := metav1.NewMicroTime(time.Now())
 	cur.Spec.RenewTime = &now
-	return lc.Update(ctx, cur)
+	_, err = leases.Update(ctx, cur, metav1.UpdateOptions{})
+	return err
 }
 
 // Err returns the last renewal error (nil while the lock is held).
@@ -175,8 +178,8 @@ func (l *Lock) Err() error {
 func (l *Lock) Unlock(ctx context.Context) error {
 	close(l.stop)
 	<-l.done
-	lc := leases(l.client, l.namespace)
-	cur, err := lc.Get(ctx, l.name)
+	leases := l.core.CoordinationV1().Leases(l.namespace)
+	cur, err := leases.Get(ctx, l.name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -186,7 +189,7 @@ func (l *Lock) Unlock(ctx context.Context) error {
 	if holderOf(cur) != l.holder {
 		return nil
 	}
-	err = lc.Delete(ctx, l.name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: &cur.ResourceVersion}})
+	err = leases.Delete(ctx, l.name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: &cur.ResourceVersion}})
 	if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
 		return nil
 	}
@@ -202,8 +205,8 @@ type LockInfo struct {
 }
 
 // Inspect returns the release's Lease, or nil if there is none.
-func Inspect(ctx context.Context, client dynamic.Interface, namespace, release string) (*LockInfo, error) {
-	cur, err := leases(client, namespace).Get(ctx, LockName(release))
+func Inspect(ctx context.Context, core kubernetes.Interface, namespace, release string) (*LockInfo, error) {
+	cur, err := core.CoordinationV1().Leases(namespace).Get(ctx, LockName(release), metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil, nil
 	}
@@ -218,8 +221,8 @@ func Inspect(ctx context.Context, client dynamic.Interface, namespace, release s
 }
 
 // BreakLock deletes the release's Lease regardless of its holder.
-func BreakLock(ctx context.Context, client dynamic.Interface, namespace, release string) error {
-	err := leases(client, namespace).Delete(ctx, LockName(release), metav1.DeleteOptions{})
+func BreakLock(ctx context.Context, core kubernetes.Interface, namespace, release string) error {
+	err := core.CoordinationV1().Leases(namespace).Delete(ctx, LockName(release), metav1.DeleteOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}

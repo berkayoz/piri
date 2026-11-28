@@ -325,7 +325,7 @@ func (c *Config) Plan(ctx context.Context, in PlanInput) (*Plan, error) {
 }
 
 func (c *Config) namespaceExists(ctx context.Context, ns string) (bool, error) {
-	_, err := c.Client.Dynamic.Resource(kube.NamespaceGVR).Get(ctx, ns, metav1.GetOptions{})
+	_, err := c.Client.Core.CoreV1().Namespaces().Get(ctx, ns, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return false, nil
 	}
@@ -356,7 +356,7 @@ func (c *Config) ownedByOther(live *unstructured.Unstructured) (owner string, ot
 
 func (c *Config) planItem(ctx context.Context, it *Item, in PlanInput, prev map[string]*unstructured.Unstructured, nsMissing bool, renderedCRDs map[string]bool, d *Desired) {
 	u := it.Obj.U
-	ri, _, err := c.Client.Resource(ctx, u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
+	ri, _, err := c.Client.Resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
 	if err != nil {
 		gv := u.GroupVersionKind()
 		if kube.IsNoMatch(err) && renderedCRDs[gv.Group+"/"+gv.Kind] {
@@ -606,7 +606,7 @@ func (c *Config) planPrune(ctx context.Context, d *Desired, prev []release.Entry
 			continue
 		}
 		pi := &PruneItem{Entry: e}
-		ri, _, err := c.Client.Resource(ctx, e.APIVersion(), e.Kind, e.Namespace)
+		ri, _, err := c.Client.Resource(e.APIVersion(), e.Kind, e.Namespace)
 		if kube.IsNoMatch(err) {
 			continue // the kind is gone, and its objects with it
 		}

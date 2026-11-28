@@ -113,7 +113,7 @@ func (c *Config) statuses(ctx context.Context, objs []*unstructured.Unstructured
 
 func (c *Config) status(ctx context.Context, u *unstructured.Unstructured, mode string) objStatus {
 	s := objStatus{ref: ref(u), short: u.GetKind() + "/" + u.GetName()}
-	ri, _, err := c.Client.Resource(ctx, u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
+	ri, _, err := c.Client.Resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
 	if err != nil {
 		s.message = err.Error()
 		return s
@@ -175,7 +175,7 @@ func (c *Config) waitGone(ctx context.Context, objs []*unstructured.Unstructured
 	for {
 		var left []string
 		for _, u := range objs {
-			ri, _, err := c.Client.Resource(ctx, u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
+			ri, _, err := c.Client.Resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
 			if err != nil {
 				continue
 			}

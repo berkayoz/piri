@@ -42,10 +42,7 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 #### B4. Lock renewal failures are noticed between phases only (`check`)
 - A phase that runs longer than the TTL after renewals start failing continues until it finishes.
 
-#### B5. kstatus links `k8s.io/api/core/v1` for a few constants (`check`, low)
-- kstatus uses only `corev1.Condition*` and `ClaimBound`, but the import adds 1.8 MB. **Option:** keep it; or copy kstatus's status rules into `pkg/apply` (Apache-2.0) and drop the dependency.
-
-#### B6. Strategic merge on CRDs is piri's own semantics (`check`)
+#### B5. Strategic merge on CRDs is piri's own semantics (`check`)
 - List-map lists merge by their single key (CHANGELOG M3, choice 22), close to how server-side apply merges them. `kubectl patch --type strategic` refuses CRDs, so there's no reference behavior. Lists keyed by several fields are replaced.
 
 ### C. Housekeeping (todo)
@@ -62,7 +59,7 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 ### Done
 
 - **A1. Strategic merge patches link every built-in API type.** Patch metadata now comes from the type bundle, driving `strategicpatch` through `LookupPatchMeta`. The 1.37 bundle is checked against client-go's struct tags in a test. CRDs with single-key list maps merge by key.
-- **A4. Binary size.** Decided (user, 2026-11-28): use the bundles and the dynamic client only, not Go types everywhere. Go types would lock piri to one minor (one `k8s.io/api` version per binary) and still need the OpenAPI runtime for CRDs. `pkg/kube` has its own aggregated discovery and REST mapper, since client-go's `discovery` imports `kubernetes/scheme`. `pkg/release` uses the dynamic client. The binary is 31.2 MB (21.7 MB stripped), down from 46.6 MB (33.0 MB). What's left of `k8s.io/api` is B5.
+- **A4. Binary size.** Decided (user, 2026-11-28): size isn't a goal; the design and code are. The real problem was A1, where render behaviour came from compiled-in 1.37 Go types instead of the target minor's bundle. With that fixed, linking `k8s.io/api` through client-go (discovery, typed clientset for piri's own Secrets and Leases) creates no second source of truth, and client-go's well-tested discovery is better than a copy of it. A dynamic-only client with piri's own discovery was tried (31.2 MB) and reverted. The binary stays 46.6 MB (33.0 MB stripped).
 
 ## M2: Distribution
 
