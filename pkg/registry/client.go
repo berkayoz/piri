@@ -366,6 +366,11 @@ func (s *Store) blobManifest(ctx context.Context, r Ref, d ocispec.Descriptor) (
 	if err != nil {
 		return nil, err
 	}
+	// The content is verified against rd.Digest, so it must be the digest
+	// asked for, whatever the registry answers.
+	if rd.Digest != d.Digest {
+		return nil, fmt.Errorf("%s: registry resolved digest %s to %s", r, d.Digest, rd.Digest)
+	}
 	return s.blob(ctx, r, rd, true)
 }
 
