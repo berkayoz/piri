@@ -6,6 +6,85 @@ To mark an item done, move it to that milestone's **Done** list with the date an
 
 Each item has a **status**: `decide` (a choice to confirm or change), `fix` (known defect or risk), `todo` (planned work), `check` (something to verify).
 
+## M1: Testing & local dependencies
+
+Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what was built and the divergences from `docs/`.
+
+### A. Design choices made during M1 (confirm or change)
+
+#### A1. `@crd` modules export kinds only (`decide`)
+- **What:** `@crd//<group>/<version>` exports one constructor per kind (`ServiceMonitor`), unlike `@k8s`, which exports every schema. CRD sub-schemas are anonymous, so there are no natural names.
+- **Option:** generate names from paths (`ServiceMonitorSpecEndpoints`), or honor a `x-piri-type-name` extension. Nested values work as dicts and are checked either way.
+
+#### A2. Schema files may load library dependencies (`decide`)
+- **What:** docs/05 lets `schema.star` load "dependency schemas". The code allows an application dependency's schema file and any file of a library dependency (so shared schema fragments can live in libraries).
+- **Option:** restrict to schema files only.
+
+#### A3. Policy runs in every render, and errors fail it (`check`)
+- **What:** docs/02 puts Policy in the pure pipeline, so `piri render`, `lint`, the library API and the Argo CD plugin all run PIRI001–007; error-level rules (PIRI005, PIRI007) fail with exit code 3. Until Release files and `--policy` exist (M3), levels can only be changed through the library (`piri.WithPolicy`).
+- **Risk:** a package that needs objects in `kube-system` (leader-election Roles, auth-reader RoleBindings) must set `spec.multiNamespace: true`, or renders fail. That is the documented rule, but there is no consumer-side override from the CLI yet.
+- **Option:** add `piri render --policy <file>` (docs/06 mentions `--policy`) before M3.
+
+#### A4. `t.render()` and values cases skip policy (`decide`)
+- **What:** `piri test` renders without the Policy stage; `t.policy(res)` runs it. docs/10 describes `t.render` as "the full pure pipeline (including transforms and normalize)" and `t.policy` as separate, so policy isn't part of `t.render`. Values-case renders skip it too; `piri lint` reports policy.
+- **Option:** fail values cases on error-level violations.
+
+#### A5. The Argo CD plugin renders against the destination cluster (`check`)
+- **What:** `piri argocd generate` uses Argo CD's `KUBE_VERSION` and `KUBE_API_VERSIONS` by default, so output depends on the cluster (like Helm in Argo CD). It's still deterministic for a given cluster, but differs from an offline `piri render` with the default profile. `cluster-apis: "false"` and `kube-version` give an offline profile.
+- **Open:** a cluster on a Kubernetes minor that isn't bundled fails to render (e.g. 1.33). Option: fall back to the nearest bundled minor with a warning.
+
+#### A6. Kubernetes bundles are generated from `.0` tags (`decide`)
+- **What:** `1.34` means 1.34.0 in `ctx.kube.version`. Patch releases rarely change OpenAPI, but `ctx.kube.version.patch` is always 0 for offline renders.
+- **Option:** generate from the latest patch at release time.
+
+#### A7. Map defaults can't lose a key (`decide`)
+- **What:** map defaults now merge with values (CHANGELOG M1 "Fixed"), and `null` resets a key to its default (docs/05), so a consumer can't remove one key of a map default, e.g. drop a default CPU limit. Helm's `null` deletes instead.
+- **Options:** keep (authors choose defaults with this in mind); or make `null` inside a map *delete* the key and keep "reset to default" for scalars and objects. Needs a docs/05 decision.
+
+#### A8. Third-party CRD types are vendored per package (`decide`)
+- **What:** `@crd` types only come from CRDs a package or a direct dependency ships. podinfo and metrics-server each copy cert-manager's Certificate CRD (metrics-server also Issuer, ~375 KB) under `crds/` as `typesOnly`.
+- **Option:** a shared `cert-manager-types` library like `examples/monitoring`, once OCI distribution (M2) makes shared libraries practical; or let a package use its own `crds.install` CRDs for consumers.
+
+#### A9. `global` values need `getattr` (`decide`)
+- **What:** Helm's `global` is a Starlark reserved word, so cert-manager's port reads `getattr(ctx.values, "global")`. Options: document it in docs/05, or let lint suggest another name for new packages.
+
+#### A10. `@monitoring` helper coverage (`todo`, low)
+- `service_monitor()` has no `targetPort`, `matchExpressions` or `honorLabels`, and there is no PodMonitor type; cert-manager builds its ServiceMonitor with the `@crd` constructor directly and skips `prometheus.podmonitor`.
+
+### B. Risks and known limitations (fix)
+
+#### B1. Argo CD plugin not tried on a real Argo CD (`check`)
+- `deploy/argocd` follows the CMP sidecar documentation, and `piri argocd generate` is tested with a simulated environment. It hasn't run in an Argo CD installation (no cluster here). **Todo:** install it on kind with Argo CD and sync `examples/webapp`.
+
+#### B2. Phases are flattened in Argo CD (`decide`)
+- Argo CD applies the plugin output in one sync, so phase order, waits and cleanup don't happen (M0-B1 decision: not emulated). The README in `deploy/argocd` says so.
+- **Option (from M0-B1):** an opt-in plugin parameter that maps phase `order` to `argocd.argoproj.io/sync-wave` and `cleanup` to hook delete policies.
+
+#### B3. Values files in the Argo CD plugin are confined by path, not by handle (`check`)
+- `values-files` must resolve inside the repository checkout, but a symlink inside the repository could point outside. Argo CD rejects out-of-bounds symlinks in repositories by default; piri relies on that.
+
+### C. Housekeeping (todo)
+
+#### C1. The CI workflow changed and still hasn't run (`todo`)
+- It now lints and tests every example and compares renders of all application examples across operating systems (M0-B6 still applies: no remote yet).
+
+### D. Deferred from the M1 design (todo)
+
+- **M2:** OCI dependencies (`ref:`), `piri.lock` and `piri deps`; dependencies currently resolve only `path:`.
+- **M3:** `t.render(transforms =)` (fails with "planned for M3"), policy configuration from Release files and `--policy`, Starlark policy functions.
+- **M4:** Helm chart dependencies (`helm:`).
+
+### E. Documentation (todo, docs left unchanged on purpose)
+
+- `docs/02`: `pkg/resolve`, `pkg/policy`, `pkg/testing` (package name `testing`), the Argo CD command; `Diagnose` returns lists.
+- `docs/04`: `@crd` kind-only exports (A1), `@std//objects` method functions, `ctx.deps.<library>` behavior.
+- `docs/05`: what schema files may load (A2).
+- `docs/09`: `piri test` takes no values flags; `piri argocd discover|generate`; exit code 3 from `render`.
+- `docs/10`: `t.render` and cases skip policy (A4); snapshot paths `tests/snapshots/<file>/<name>.yaml` use the test file name without `.star` (`main_test`).
+- `docs/12`: M1 status; bundled minors are 1.34–1.37.
+
+### Done
+
 ## M0: Render core
 
 Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same day; choices that broke the docs were fixed (see **Done**).
@@ -22,16 +101,12 @@ Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same
 #### A2. `@k8s` module paths use Go package names (`decide`)
 - **What:** `@k8s//networking/v1`, `@k8s//rbac/v1`, `@k8s//meta/v1`, not API group names (`networking.k8s.io/v1`).
 - **Review:** consistent with the docs' own examples (`@k8s//core/v1`; `core` isn't a group name).
-- **Open:** `@crd//` must use full group names, so the two schemes will differ. Options: keep both; accept both forms for `@k8s`; or switch `@k8s` to group names.
+- **Open:** `@crd//` uses full group names, as docs/04 specifies (implemented in M1: `@crd//monitoring.coreos.com/v1`), so the two schemes differ. Options: keep both; accept both forms for `@k8s`; or switch `@k8s` to group names.
 - **Where:** `internal/gen/k8stypes/main.go` (`moduleOf`).
 
 #### A4. Typed sub-objects are shared by reference (`decide`)
 - **What:** the same unfrozen `Container` passed to two objects is shared, so later mutation changes both (Python semantics). Frozen values are deep-copied. Lists and maps are copied on assignment; the objects inside them are shared.
 - **Option:** copy on assignment instead, which is safer but surprises Python users. Either way, document it. Not covered by the docs.
-
-#### A5. Object fields take precedence over methods (`decide`, before M1)
-- **What:** `get`/`copy`/`merge`/`to_dict` are shadowed by a schema field of the same name, which is only possible in CRDs.
-- **Option:** move the helpers to functions (`objects.copy(o)`) to avoid any clash. Decide before `@crd` types land, because changing it later breaks packages.
 
 #### A7. Schema DSL rules not in `docs/05` (`decide`)
 - In `s.object(...)`, a schema-valued argument is a field and anything else is an option (so fields can be called `doc` or `optional`).
@@ -108,13 +183,6 @@ Recorded 2026-11-28, after M0 was implemented. Reviewed against `docs/` the same
 
 ### D. Deferred from the M0 design (todo)
 
-- **M1:**
-  - `@std//resources`;
-  - the dependency depth limit;
-  - policy rules PIRI001–007 (PIRI007 is what uses `spec.multiNamespace`, which is read but unused until then);
-  - `piri test` with snapshot comparison;
-  - `ctx.deps`, `@<alias>//` loads and `s.dep()` (currently errors that say "planned for M1");
-  - `@crd//` types and `s.crd()` (CRD scopes already work, see Done).
 - **M2:** `values.schema.json` packages (currently an error); OCI package references in the library API; `WithCache`.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
@@ -127,6 +195,12 @@ Sections to update when we choose to: `docs/02` (type system, repo layout, `rend
 - `initial.md` was removed, but `docs/README.md` and `docs/01-overview.md` still link to it.
 
 ### Done
+
+During M1 (2026-11-28):
+
+- **A5. Object fields take precedence over methods.** Decided (user): fields keep winning. `@std//objects` now has `get`, `copy`, `merge` and `to_dict` functions that work when a CRD field shadows the method, and `piri lint` warns about CRD fields with those names.
+- **D (M1 part).** `@std//resources`, the dependency depth limit (16), policy rules PIRI001–007 (PIRI007 uses `spec.multiNamespace`), `piri test` with snapshots, `ctx.deps`/`@<alias>//` loads/`s.dep()`, and `@crd//` types/`s.crd()` are implemented (CHANGELOG M1).
+- **Kube profiles for 1.31 only.** Replaced by 1.34–1.37 (user decision: the minors in upstream support).
 
 All on 2026-11-28, after reviewing the follow-ups against `docs/`:
 
