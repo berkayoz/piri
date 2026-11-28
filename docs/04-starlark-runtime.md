@@ -196,7 +196,13 @@ Behavior:
 
 Generated at load time from the `openAPIV3Schema` of CRDs listed in `crds.install` / `crds.typesOnly` of the current package or its direct dependencies. Their objects behave the same as `@k8s` objects: unknown fields fail at the call site, nested dicts and lists are coerced and checked, and required fields are checked during Normalize. `metadata` is `ObjectMeta`. A package that just wants typed `ServiceMonitor` objects can depend on a small library package that ships the CRD in `typesOnly`.
 
-Each module exports **one constructor per kind**. CRD schemas are structural: a single inline tree without `$ref`, so their nested schemas have no names to export (`@k8s` names such as `Container` come from the OpenAPI definitions). Instead, a kind constructor's `type(path)` returns the constructor of the nested object schema at a field path. `[]` selects the items of a list or the values of a map:
+Each module exports **one constructor per kind**, unlike `@k8s`, which exports every schema. This is a limitation of CRD schemas, not a choice:
+
+- `@k8s` names come from the Kubernetes OpenAPI spec, where every schema is a named definition (`io.k8s.api.core.v1.Container`) that other schemas reference with `$ref`.
+- A CRD's `openAPIV3Schema` has no such names. Kubernetes requires it to be a [structural schema](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#specifying-a-structural-schema): one inline tree, where `$ref` isn't allowed. Generators such as controller-gen inline every Go type when they write the CRD, so a ServiceMonitor endpoint is just "the item schema of `spec.endpoints`"; its original type name (`Endpoint`) is lost.
+- Exporting names would mean inventing them from paths (`ServiceMonitorSpecEndpoints`). Such names are long, change whenever a CRD moves a field, and can collide (`spec.fooBar` and `spec.foo.bar`).
+
+Instead, a kind constructor's `type(path)` returns the constructor of the nested object schema at a field path. `[]` selects the items of a list or the values of a map:
 
 ```python
 load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
