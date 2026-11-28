@@ -18,6 +18,8 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 - **Built-in policy rules PIRI001–PIRI007** (`pkg/policy`, docs/06 "Policy"), run as the last pure stage of every render (`piri render`, `lint`, the library API). Warnings print like other diagnostics (`warning[policy]: PIRI004 apps/Deployment default/web: containers[0] (web) has no readinessProbe`), with the object's source location. Error-level violations fail the render with exit code 3 (docs/09). `render.Request.Policy` sets rule levels (`error`/`warn`/`off`); the Release file and `--policy` that fill it are M3, as are Starlark policy functions. `render.Request.SkipPolicy` and `Result.Policy(cfg)` let `piri test` run policy on demand (`t.policy`).
 
+- **`@std//resources`** (docs/04): `requirements(cpu =, memory =, limit_cpu =, limit_memory =, ephemeral_storage =, ...)` (the memory limit defaults to the memory request; no default CPU limit), `merge`, `add`, `max`, `scale`, `fits(r, budget)` and `problems(r)` (requests above limits). Quantities are handled exactly with `quantity.parse()`.
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
