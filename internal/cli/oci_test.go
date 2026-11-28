@@ -2,18 +2,12 @@ package cli
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/pem"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/secure-systems-lab/go-securesystemslib/encrypted"
 
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/lock"
@@ -162,6 +156,16 @@ def main(ctx):
 	if code != 0 || !strings.Contains(out, "└── common common@1.1.0 (library) oci://") || !strings.Contains(out, "│   └── common common@1.0.0") {
 		t.Fatalf("deps list:\n%s", out)
 	}
+	// Every registry package once, pinned, without the scheme.
+	out, _, code = e.run("deps", "list", app, "-o", "refs")
+	if refs := strings.Fields(out); code != 0 || len(refs) != 3 || !strings.HasPrefix(refs[0], e.host+"/libs/greeter@sha256:") {
+		t.Fatalf("deps list -o refs:\n%s", out)
+	}
+	out, _, _ = e.run("deps", "list", app, "-o", "json")
+	var deps []struct{ Path, Name, Ref string }
+	if err := json.Unmarshal([]byte(out), &deps); err != nil || len(deps) != 4 || deps[0].Path != "" || deps[3].Path != "common" {
+		t.Fatalf("deps list -o json: %v\n%s", err, out)
+	}
 
 	// A fresh cache works from the lockfile alone (deps build).
 	e2 := &ociEnv{t: t, host: e.host, args: []string{"--plain-http", e.host, "--cache-dir", t.TempDir(), "--registry-config", e.args[5]}}
@@ -199,7 +203,7 @@ def main(ctx):
 	}
 }
 
-func TestPushSignVerify(t *testing.T) {
+func TestPush(t *testing.T) {
 	e := newOCIEnv(t)
 	app := filepath.Join(t.TempDir(), "web")
 	if _, errOut, code := run(t, "init", app); code != 0 {
@@ -237,53 +241,11 @@ func TestPushSignVerify(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(app, "piri.yaml"), man, 0o644)
 
-	// Sign a new version with a cosign-format key.
-	keys := t.TempDir()
-	priv, pub := cosignKeyPair(t, keys, "pw")
-	t.Setenv("COSIGN_PASSWORD", "pw")
-	bump := strings.Replace(string(man), "version: 0.1.0", "version: 0.2.0", 1)
-	os.WriteFile(filepath.Join(app, "piri.yaml"), []byte(bump), 0o644)
-	out, errOut, code = e.run("push", app, e.ref("acme"), "--sign", "--key", priv, "--tlog-upload=false")
-	if code != 0 || !strings.Contains(out, "signed "+e.ref("acme/web:0.2.0@sha256:")) {
-		t.Fatalf("push --sign: %s%s", out, errOut)
+	// deps list -o refs gives the pinned reference cosign verify takes.
+	out, _, code = e.run("deps", "list", e.ref("acme/web:0.1.0"), "-o", "refs")
+	if code != 0 || !strings.HasPrefix(out, e.host+"/acme/web@sha256:") || strings.Count(out, "\n") != 1 {
+		t.Fatalf("deps list -o refs: %q", out)
 	}
-
-	policy := filepath.Join(keys, "trust.yaml")
-	os.WriteFile(policy, []byte("apiVersion: piri.dev/v1alpha1\nkind: TrustPolicy\nrules:\n  - match: "+e.ref("acme/*")+"\n    key: "+filepath.Base(pub)+"\n"), 0o644)
-	vargs := []string{"--trust-policy", policy}
-	out, errOut, code = e.run(append([]string{"verify", e.ref("acme/web:0.2.0")}, vargs...)...)
-	if code != 0 || !strings.Contains(out, "verified, signed by key "+filepath.Base(pub)) {
-		t.Fatalf("verify signed: %s%s", out, errOut)
-	}
-	// 0.1.0 is unsigned: verify and render --verify fail, plain render works.
-	if _, errOut, code := e.run(append([]string{"verify", e.ref("acme/web:0.1.0")}, vargs...)...); code == 0 || !strings.Contains(errOut, "no signature is attached") {
-		t.Fatalf("verify unsigned: %s", errOut)
-	}
-	if _, errOut, code := e.run(append([]string{"render", e.ref("acme/web:0.1.0"), "--verify"}, vargs...)...); code == 0 || !strings.Contains(errOut, "signature verification failed") {
-		t.Fatalf("render --verify unsigned: %s", errOut)
-	}
-	if _, errOut, code := e.run(append([]string{"render", e.ref("acme/web:0.2.0"), "--verify"}, vargs...)...); code != 0 {
-		t.Fatalf("render --verify signed: %s", errOut)
-	}
-	if _, errOut, code := e.run(append([]string{"pull", e.ref("acme/web:0.2.0"), "--verify", "-d", t.TempDir()}, vargs...)...); code != 0 {
-		t.Fatalf("pull --verify: %s", errOut)
-	}
-}
-
-// cosignKeyPair writes a cosign-format encrypted key pair.
-func cosignKeyPair(t *testing.T, dir, password string) (priv, pub string) {
-	t.Helper()
-	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	der, _ := x509.MarshalPKCS8PrivateKey(k)
-	enc, err := encrypted.Encrypt(der, []byte(password))
-	if err != nil {
-		t.Fatal(err)
-	}
-	priv, pub = filepath.Join(dir, "cosign.key"), filepath.Join(dir, "cosign.pub")
-	os.WriteFile(priv, pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED SIGSTORE PRIVATE KEY", Bytes: enc}), 0o600)
-	pubDER, _ := x509.MarshalPKIXPublicKey(k.Public())
-	os.WriteFile(pub, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}), 0o644)
-	return priv, pub
 }
 
 func TestShowAndLintAgainst(t *testing.T) {

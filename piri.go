@@ -18,15 +18,11 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/opencontainers/go-digest"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
-
 	"piri.dev/piri/pkg/k8s/profile"
 	"piri.dev/piri/pkg/policy"
 	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/resolve"
-	"piri.dev/piri/pkg/trust"
 	"piri.dev/piri/pkg/values"
 )
 
@@ -54,7 +50,7 @@ type options struct {
 	cacheDir       string
 	registryConfig string
 	plainHTTP      []string
-	trust          *trust.Policy
+	verify         VerifyFunc
 }
 
 // Option configures a Renderer.
@@ -91,11 +87,17 @@ func WithPlainHTTP(hosts ...string) Option {
 	return func(o *options) { o.plainHTTP = append(o.plainHTTP, hosts...) }
 }
 
-// WithVerify verifies every package fetched from a registry (the root and
-// each locked dependency) against a trust policy (see trust.Load) before
-// its code runs; renders fail when a required signature is missing or
-// invalid.
-func WithVerify(p *trust.Policy) Option { return func(o *options) { o.trust = p } }
+// VerifyFunc checks a package fetched from a registry. ref is its pinned
+// reference without the oci:// scheme (ghcr.io/acme/myapp@sha256:...), the
+// form cosign and sigstore-go take.
+type VerifyFunc func(ctx context.Context, ref string) error
+
+// WithVerifier calls v for every package fetched from a registry (the root
+// and each locked dependency) before its code runs; a non-nil error fails
+// the render. piri doesn't verify signatures itself: use it to plug in
+// cosign, sigstore-go or notation. A signature on a published root covers
+// its embedded piri.lock, which pins every dependency by digest.
+func WithVerifier(v VerifyFunc) Option { return func(o *options) { o.verify = v } }
 
 // NewRenderer returns a Renderer.
 func NewRenderer(opts ...Option) *Renderer {
@@ -107,16 +109,13 @@ func NewRenderer(opts ...Option) *Renderer {
 		CacheDir: r.opts.cacheDir,
 		Registry: registry.Options{ConfigFile: r.opts.registryConfig, PlainHTTP: r.opts.plainHTTP},
 	}
-	if p := r.opts.trust; p != nil {
+	if v := r.opts.verify; v != nil {
 		r.res.Verify = func(ctx context.Context, _ *resolve.Node, pkg *registry.Package) error {
-			s, err := r.res.RegistryStore()
-			if err != nil {
-				return err
+			ref := pkg.Ref // pinned
+			if err := v(ctx, ref.Registry+"/"+ref.Repository+"@"+ref.Digest); err != nil {
+				return fmt.Errorf("%s: verification failed: %w", ref, err)
 			}
-			v := &trust.Verifier{Policy: p, Client: s.Client, Sigstore: &trust.Sigstore{TUFCacheDir: trust.CacheDir(s.Cache.Dir)}}
-			subject := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: digest.Digest(pkg.Digest()), Size: int64(len(pkg.Raw))}
-			_, err = v.Verify(ctx, pkg.Ref, subject)
-			return err
+			return nil
 		}
 	}
 	return r

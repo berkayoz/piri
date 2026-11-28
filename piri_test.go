@@ -13,7 +13,6 @@ import (
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/registry/registrytest"
-	"piri.dev/piri/pkg/trust"
 )
 
 func TestRendererLibraryAPI(t *testing.T) {
@@ -100,13 +99,17 @@ func TestRendererOCI(t *testing.T) {
 		}
 	}
 
-	// A trust policy that requires a signature rejects the unsigned package.
-	pol, err := trust.Parse([]byte("apiVersion: piri.dev/v1alpha1\nkind: TrustPolicy\nrules:\n  - match: oci://" + host + "/acme/*\n    key: k.pub\n"))
-	if err != nil {
-		t.Fatal(err)
+	// A verifier sees the pinned reference and can reject the package.
+	errUnsigned := errors.New("no signature")
+	var got string
+	strict := piri.NewRenderer(append(opts, piri.WithVerifier(func(_ context.Context, ref string) error {
+		got = ref
+		return errUnsigned
+	}))...)
+	if _, err := strict.Render(ctx, piri.RenderRequest{Package: "oci://" + host + "/acme/webapp:0.1.0"}); !errors.Is(err, errUnsigned) {
+		t.Fatalf("rejected package rendered: %v", err)
 	}
-	strict := piri.NewRenderer(append(opts, piri.WithVerify(pol))...)
-	if _, err := strict.Render(ctx, piri.RenderRequest{Package: "oci://" + host + "/acme/webapp:0.1.0"}); !errors.Is(err, trust.ErrNotVerified) {
-		t.Fatalf("unsigned package rendered: %v", err)
+	if !strings.HasPrefix(got, host+"/acme/webapp@sha256:") {
+		t.Fatalf("verifier got %q", got)
 	}
 }

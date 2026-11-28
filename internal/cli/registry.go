@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,18 +20,10 @@ import (
 )
 
 func newDepsCmd(g *globals) *cobra.Command {
-	var verify bool
 	cmd := &cobra.Command{
 		Use:   "deps",
 		Short: "Manage package dependencies (piri.lock)",
-		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			if verify {
-				return g.enableVerify()
-			}
-			return nil
-		},
 	}
-	cmd.PersistentFlags().BoolVar(&verify, "verify", false, "verify the signatures of OCI packages against the trust policy")
 	cmd.AddCommand(&cobra.Command{
 		Use:   "update [package-dir]",
 		Short: "Resolve version constraints and write piri.lock",
@@ -87,21 +80,100 @@ cache. Transitive dependencies come from each package's embedded lockfile.`,
 			return nil
 		},
 	})
-	cmd.AddCommand(&cobra.Command{
+	cmd.AddCommand(newDepsListCmd(g))
+	return cmd
+}
+
+func newDepsListCmd(g *globals) *cobra.Command {
+	var output, version string
+	cmd := &cobra.Command{
 		Use:   "list [package]",
 		Short: "Print the dependency tree with versions and digests",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Print the dependency tree of a package (a directory, an archive or an
+oci:// reference) with versions and digests.
+
+-o refs prints the pinned reference (registry/repo@sha256:...) of every
+package from a registry, the root included, once each and without the
+oci:// scheme, for tools that check them, such as cosign. piri.lock pins
+every dependency by digest, and a published package embeds its lockfile
+in the manifest its signature covers.`,
+		Example: `  piri deps list ./myapp
+  piri deps list ./myapp -o refs | xargs -n1 cosign verify --certificate-identity-regexp ... --certificate-oidc-issuer ...
+  piri deps list oci://ghcr.io/acme/myapp:1.4.0 -o json`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			tree, err := g.resolver().Resolve(cmd.Context(), argDir(args))
+			switch output {
+			case "tree", "refs", "json":
+			default:
+				return fmt.Errorf("-o %s: want tree, refs or json", output)
+			}
+			r := g.resolver()
+			r.Version = version
+			tree, err := r.Resolve(cmd.Context(), argDir(args))
 			if err != nil {
 				return err
 			}
 			defer tree.Close()
-			printTree(g.out, tree, "")
+			switch output {
+			case "refs":
+				seen := map[string]bool{}
+				return tree.Walk(func(n *resolve.Node) error {
+					if s := pinnedRef(n); s != "" && !seen[s] {
+						seen[s] = true
+						fmt.Fprintln(g.out, s)
+					}
+					return nil
+				})
+			case "json":
+				var list []depJSON
+				_ = tree.Walk(func(n *resolve.Node) error {
+					m := n.Manifest()
+					d := depJSON{Path: n.Path, Name: m.Metadata.Name, Version: m.Metadata.Version, Type: m.Spec.Type, Ref: pinnedRef(n), Digest: n.Digest}
+					if n.Ref == "" && n.Parent != nil && n.Pkg.Dir != "" {
+						d.Dir = n.Pkg.Dir
+					}
+					list = append(list, d)
+					return nil
+				})
+				b, err := json.MarshalIndent(list, "", "  ")
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(g.out, "%s\n", b)
+			default:
+				printTree(g.out, tree, "")
+			}
 			return nil
 		},
-	})
+	}
+	cmd.Flags().StringVarP(&output, "output", "o", "tree", "tree, refs (pinned references, one per line) or json")
+	cmd.Flags().StringVar(&version, "version", "", "version constraint for an oci:// reference without a tag")
 	return cmd
+}
+
+// depJSON is one package in deps list -o json, in walk order (parents
+// before children). Path is the alias path piri.lock keys it by.
+type depJSON struct {
+	Path    string `json:"path"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Type    string `json:"type"`
+	Ref     string `json:"ref,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+	Dir     string `json:"dir,omitempty"`
+}
+
+// pinnedRef is registry/repo@sha256:... for a package from a registry, the
+// form cosign and other OCI tools take; empty otherwise.
+func pinnedRef(n *resolve.Node) string {
+	if n.Ref == "" || n.Digest == "" {
+		return ""
+	}
+	r, err := registry.ParseRef(n.Ref)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(r.Repo(), registry.Scheme) + "@" + n.Digest
 }
 
 func argDir(args []string) string {
@@ -149,7 +221,7 @@ func describeNode(n *resolve.Node) string {
 func newPullCmd(g *globals) *cobra.Command {
 	var (
 		dest, version string
-		untar, verify bool
+		untar         bool
 	)
 	cmd := &cobra.Command{
 		Use:   "pull <oci-ref>",
@@ -159,7 +231,7 @@ func newPullCmd(g *globals) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			p, data, err := fetchPackage(ctx, g, args[0], version, verify)
+			p, data, err := fetchPackage(ctx, g, args[0], version)
 			if err != nil {
 				return err
 			}
@@ -186,13 +258,11 @@ func newPullCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVarP(&dest, "destination", "d", ".", "directory to write to")
 	cmd.Flags().BoolVar(&untar, "untar", false, "extract the package into <destination>/<name>")
 	cmd.Flags().StringVar(&version, "version", "", "version constraint for a reference without a tag (e.g. ^1.4)")
-	cmd.Flags().BoolVar(&verify, "verify", false, "verify the package's signature against the trust policy")
 	return cmd
 }
 
-// fetchPackage pins a reference and fetches its manifest, config and code,
-// verifying its signature first if asked to.
-func fetchPackage(ctx context.Context, g *globals, ref, version string, verify bool) (*registry.Package, []byte, error) {
+// fetchPackage pins a reference and fetches its manifest, config and code.
+func fetchPackage(ctx context.Context, g *globals, ref, version string) (*registry.Package, []byte, error) {
 	s, err := g.store()
 	if err != nil {
 		return nil, nil, err
@@ -200,15 +270,6 @@ func fetchPackage(ctx context.Context, g *globals, ref, version string, verify b
 	p, err := pinPackage(ctx, s, ref, version)
 	if err != nil {
 		return nil, nil, err
-	}
-	if verify {
-		hook, err := g.verifyHook(nil)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := hook(ctx, nil, p); err != nil {
-			return nil, nil, err
-		}
 	}
 	_, data, err := s.Files(ctx, p)
 	return p, data, err

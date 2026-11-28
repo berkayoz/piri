@@ -2,47 +2,23 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"time"
 
-	"github.com/opencontainers/go-digest"
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/spf13/cobra"
 
-	"piri.dev/piri/internal/version"
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/lock"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/render"
-	"piri.dev/piri/pkg/resolve"
-	"piri.dev/piri/pkg/trust"
 )
 
-type signFlags struct {
-	sign          bool
-	key           string
-	identityToken string
-	tlogUpload    bool
-}
-
-func (f *signFlags) register(cmd *cobra.Command) {
-	fs := cmd.Flags()
-	fs.BoolVar(&f.sign, "sign", false, "sign the package with Sigstore (keyless unless --key)")
-	fs.StringVar(&f.key, "key", "", "sign with this private key (cosign key, password in $COSIGN_PASSWORD, or PEM)")
-	fs.StringVar(&f.identityToken, "identity-token", "", "OIDC token for keyless signing (default: $SIGSTORE_ID_TOKEN, GitHub Actions, or a browser login)")
-	fs.BoolVar(&f.tlogUpload, "tlog-upload", true, "record key signatures in the Rekor transparency log (keyless signatures always are)")
-}
-
 func newPushCmd(g *globals) *cobra.Command {
-	var (
-		force bool
-		sf    signFlags
-	)
+	var force bool
 	cmd := &cobra.Command{
 		Use:   "push <package-dir|archive> <oci-repo>",
 		Short: "Lint, package and push a package to an OCI registry",
@@ -50,18 +26,16 @@ func newPushCmd(g *globals) *cobra.Command {
 
 push lints the package (errors fail the push), rejects path: dependencies,
 and refuses to overwrite a tag that points to different content unless
---force: package versions are immutable. With --sign it signs the pushed
-manifest with Sigstore and attaches the signature through the OCI
-referrers API (compatible with cosign verify).`,
+--force: package versions are immutable. It prints the pinned reference
+(repo@sha256:...); sign that digest with cosign, which attaches the
+signature through the OCI referrers API:
+
+  cosign sign ghcr.io/acme/myapp@sha256:...`,
 		Example: `  piri push ./myapp oci://ghcr.io/acme          # -> oci://ghcr.io/acme/myapp:1.4.0
-  piri push ./myapp-1.4.0.piri.tgz oci://ghcr.io/acme --sign
-  COSIGN_PASSWORD=... piri push ./myapp oci://ghcr.io/acme --sign --key cosign.key`,
+  piri push ./myapp-1.4.0.piri.tgz oci://ghcr.io/acme`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			if sf.key != "" || sf.identityToken != "" {
-				sf.sign = true
-			}
 			target, err := registry.ParseRef(args[1])
 			if err != nil {
 				return err
@@ -112,23 +86,10 @@ referrers API (compatible with cosign verify).`,
 			} else {
 				fmt.Fprintf(g.out, "pushed %s\n", pinned)
 			}
-			if !sf.sign {
-				return nil
-			}
-			subject, err := s.Client.Resolve(ctx, pinned)
-			if err != nil {
-				return err
-			}
-			bd, err := g.signAndAttach(ctx, s, pinned, subject, &sf)
-			if err != nil {
-				return fmt.Errorf("%s was pushed, but signing failed: %w", pinned, err)
-			}
-			fmt.Fprintf(g.out, "signed %s (signature %s)\n", pinned, bd.Digest)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "overwrite a tag that points to different content")
-	sf.register(cmd)
 	return cmd
 }
 
@@ -207,122 +168,3 @@ func (g *globals) completeInput(ctx context.Context, in *registry.Input, dir str
 	}
 	return nil
 }
-
-func (g *globals) sigstore() *trust.Sigstore {
-	dir := g.cacheDir
-	if dir == "" {
-		if s, err := g.store(); err == nil {
-			dir = s.Cache.Dir
-		}
-	}
-	if dir == "" {
-		return &trust.Sigstore{}
-	}
-	return &trust.Sigstore{TUFCacheDir: trust.CacheDir(dir)}
-}
-
-func (g *globals) signAndAttach(ctx context.Context, s *registry.Store, ref registry.Ref, subject ocispec.Descriptor, sf *signFlags) (ocispec.Descriptor, error) {
-	opts := trust.SignOptions{Sigstore: g.sigstore(), TransparencyLog: sf.tlogUpload, UserAgent: "piri/" + version.Version}
-	if sf.key != "" {
-		k, err := trust.LoadPrivateKey(sf.key)
-		if err != nil {
-			return ocispec.Descriptor{}, err
-		}
-		opts.Key = k
-	} else {
-		tok, err := trust.IdentityToken(ctx, sf.identityToken, isTerminal(g.in))
-		if err != nil {
-			return ocispec.Descriptor{}, err
-		}
-		opts.IdentityToken = tok
-	}
-	b, err := trust.Sign(ctx, subject.Digest.String(), opts)
-	if err != nil {
-		return ocispec.Descriptor{}, err
-	}
-	return trust.Attach(ctx, s.Client, ref, subject, b)
-}
-
-func isTerminal(r any) bool {
-	f, ok := r.(*os.File)
-	if !ok {
-		return false
-	}
-	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
-}
-
-// verifyHook returns a resolver hook that checks every package from a
-// registry against the trust policy, and records the results.
-func (g *globals) verifyHook(results *[]*trust.Result) (func(context.Context, *resolve.Node, *registry.Package) error, error) {
-	pol, err := trust.Load(g.trustPolicy)
-	if err != nil {
-		return nil, err
-	}
-	return func(ctx context.Context, n *resolve.Node, p *registry.Package) error {
-		s, err := g.store()
-		if err != nil {
-			return err
-		}
-		v := &trust.Verifier{Policy: pol, Client: s.Client, Sigstore: g.sigstore()}
-		subject := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: digestOf(p), Size: int64(len(p.Raw))}
-		res, err := v.Verify(ctx, p.Ref, subject)
-		if err != nil {
-			return err
-		}
-		if results != nil {
-			*results = append(*results, res)
-		}
-		return nil
-	}, nil
-}
-
-// enableVerify turns on signature verification for the shared resolver.
-func (g *globals) enableVerify() error {
-	hook, err := g.verifyHook(nil)
-	if err != nil {
-		return err
-	}
-	g.resolver().Verify = hook
-	return nil
-}
-
-func newVerifyCmd(g *globals) *cobra.Command {
-	var version string
-	cmd := &cobra.Command{
-		Use:   "verify <package>",
-		Short: "Verify the signatures of a package and its dependencies against the trust policy",
-		Long: `Verify a package (an oci:// reference, or a local package whose OCI
-dependencies are checked) and every dependency in its lockfile against the
-trust policy (--trust-policy, default ~/.config/piri/trust.yaml).`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			var results []*trust.Result
-			hook, err := g.verifyHook(&results)
-			if err != nil {
-				return err
-			}
-			r := g.resolver()
-			r.Verify, r.Version = hook, version
-			tree, err := r.Resolve(cmd.Context(), args[0])
-			if err != nil {
-				if errors.Is(err, trust.ErrNotVerified) {
-					return &exitError{code: ExitError, err: err}
-				}
-				return err
-			}
-			tree.Close()
-			for _, res := range results {
-				fmt.Fprintln(g.out, res)
-			}
-			if len(results) == 0 {
-				fmt.Fprintln(g.out, "no packages from a registry to verify")
-			}
-			return nil
-		},
-	}
-	cmd.Flags().StringVar(&version, "version", "", "version constraint for a reference without a tag")
-	return cmd
-}
-
-func digestOf(p *registry.Package) digest.Digest { return digest.Digest(p.Digest()) }
