@@ -394,7 +394,7 @@ recorded as a revision.`,
 func (f *releaseFlags) operator(cmd *cobra.Command, g *globals, c *kube.Client, in *releaseInput) *apply.Operator {
 	op := &apply.Operator{
 		Config:     f.applyConfig(cmd, c, in),
-		Store:      &release.Store{Core: c.Core, Namespace: in.namespace},
+		Store:      &release.Store{Client: c.Dynamic, Namespace: in.namespace},
 		Out:        g.err,
 		Timeout:    f.timeout,
 		Atomic:     f.atomic,

@@ -237,7 +237,7 @@ func newListCmd(g *globals) *cobra.Command {
 			}
 			ctx, stop := signalContext()
 			defer stop()
-			rels, err := release.List(ctx, c.Core, ns)
+			rels, err := release.List(ctx, c.Dynamic, ns)
 			if err != nil {
 				return err
 			}
@@ -293,7 +293,7 @@ func newHistoryCmd(g *globals) *cobra.Command {
 			}
 			ctx, stop := signalContext()
 			defer stop()
-			st := &release.Store{Core: c.Core, Namespace: namespaceOf(c, namespace)}
+			st := &release.Store{Client: c.Dynamic, Namespace: namespaceOf(c, namespace)}
 			revs, err := st.History(ctx, args[0])
 			if err != nil {
 				return err
@@ -391,7 +391,7 @@ func newStatusCmd(g *globals) *cobra.Command {
 			if last == nil {
 				return fmt.Errorf("release %s not found in namespace %s", in.name, in.namespace)
 			}
-			lock, err := release.Inspect(ctx, c.Core, in.namespace, in.name)
+			lock, err := release.Inspect(ctx, c.Dynamic, in.namespace, in.name)
 			if err != nil {
 				return err
 			}
@@ -534,7 +534,7 @@ func newGetCmd(g *globals) *cobra.Command {
 			}
 			ctx, stop := signalContext()
 			defer stop()
-			st := &release.Store{Core: c.Core, Namespace: namespaceOf(c, namespace)}
+			st := &release.Store{Client: c.Dynamic, Namespace: namespaceOf(c, namespace)}
 			var r *release.Revision
 			if revision > 0 {
 				if r, err = st.Get(ctx, name, revision); err != nil {
@@ -775,7 +775,7 @@ func newUnlockCmd(g *globals) *cobra.Command {
 			ns := namespaceOf(c, namespace)
 			ctx, stop := signalContext()
 			defer stop()
-			info, err := release.Inspect(ctx, c.Core, ns, args[0])
+			info, err := release.Inspect(ctx, c.Dynamic, ns, args[0])
 			if err != nil {
 				return err
 			}
@@ -799,7 +799,7 @@ func newUnlockCmd(g *globals) *cobra.Command {
 					return apply.ErrAborted
 				}
 			}
-			if err := release.BreakLock(ctx, c.Core, ns, args[0]); err != nil {
+			if err := release.BreakLock(ctx, c.Dynamic, ns, args[0]); err != nil {
 				return err
 			}
 			fmt.Fprintf(g.err, "lock broken; the next operation marks a pending revision as failed\n")

@@ -12,20 +12,12 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 
 ### A. Design choices made during M3 (confirm or change)
 
-#### A1. Strategic merge patches link every built-in API type (`decide`)
-- **What:** `patch.merge` uses `k8s.io/client-go/kubernetes/scheme` for the built-in types' patch strategies (list merge keys such as containers by `name`), as `kubectl patch` does. That links every typed API group: the binary goes from about 23 MB to 40 MB for this alone. A typed clientset on the apply side would pay the same cost.
-- **Option:** record `x-kubernetes-patch-strategy`/`-patch-merge-key` (and list-map keys) in the type bundle (`internal/gen/k8stypes`) and drive `strategicpatch` from it (`LookupPatchMeta`), which would also give CRDs with list-map keys proper merges. That needs a bundle regeneration (`make gen-types`, rate-limited; M0-C4).
-
 #### A2. Transform `source` selects the innermost dependency (`decide`)
 - **What:** `source: <alias>` compares with the `piri.dev/source` annotation, which names the dependency whose render produced the object first. An object that `redis` gets from its own dependency `common` has `source: common@…`, so `source: redis` doesn't match it.
 - **Option:** match alias paths (`redis/common`), or treat `source: redis` as "redis and everything below it", which would need the alias path recorded on objects.
 
 #### A3. Transforms can't see ownership labels (`check`)
 - Transforms run before Normalize (docs/06), so `labelSelector: piri.dev/release=x` matches nothing, and a transform can't change ownership metadata (Normalize overwrites it). Namespaces are matched as defaulted (CHANGELOG M3, choice 1).
-
-#### A4. Binary size: 16.9 MB at M2, 46.6 MB now (33 MB stripped) (`decide`)
-- **What:** two things link every built-in API type: strategic merge for transforms (A1) and the typed clientset `pkg/kube` uses for Secrets, Leases and Namespaces. Kubernetes client code and kstatus add the rest.
-- **Options:** keep it, as kubectl and Helm are similar in size (~50 MB); or use only the dynamic client and discovery in `pkg/kube`/`pkg/release`, and A1's bundle-driven strategic merge, which together should come close to the M2 size plus client-go's REST machinery.
 
 #### A5. `-f` means both values file and Release file (`decide`)
 - docs/09 uses `-f` for both. piri tells them apart by `kind: Release` (CHANGELOG M3, choice 10). **Option:** a separate `--release-file`/`-F`, or change docs/09.
@@ -50,6 +42,12 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 #### B4. Lock renewal failures are noticed between phases only (`check`)
 - A phase that runs longer than the TTL after renewals start failing continues until it finishes.
 
+#### B5. kstatus links `k8s.io/api/core/v1` for a few constants (`check`, low)
+- kstatus uses only `corev1.Condition*` and `ClaimBound`, but the import adds 1.8 MB. **Option:** keep it; or copy kstatus's status rules into `pkg/apply` (Apache-2.0) and drop the dependency.
+
+#### B6. Strategic merge on CRDs is piri's own semantics (`check`)
+- List-map lists merge by their single key (CHANGELOG M3, choice 22), close to how server-side apply merges them. `kubectl patch --type strategic` refuses CRDs, so there's no reference behavior. Lists keyed by several fields are replaced.
+
 ### C. Housekeeping (todo)
 
 #### C1. The e2e suite isn't in CI (`todo`)
@@ -62,6 +60,9 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 - **Cosign helper flags** on `apply` (M2-A11), still deferred.
 
 ### Done
+
+- **A1. Strategic merge patches link every built-in API type.** Patch metadata now comes from the type bundle, driving `strategicpatch` through `LookupPatchMeta`. The 1.37 bundle is checked against client-go's struct tags in a test. CRDs with single-key list maps merge by key.
+- **A4. Binary size.** Decided (user, 2026-11-28): use the bundles and the dynamic client only, not Go types everywhere. Go types would lock piri to one minor (one `k8s.io/api` version per binary) and still need the OpenAPI runtime for CRDs. `pkg/kube` has its own aggregated discovery and REST mapper, since client-go's `discovery` imports `kubernetes/scheme`. `pkg/release` uses the dynamic client. The binary is 31.2 MB (21.7 MB stripped), down from 46.6 MB (33.0 MB). What's left of `k8s.io/api` is B5.
 
 ## M2: Distribution
 

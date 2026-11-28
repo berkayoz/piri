@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	"k8s.io/client-go/discovery"
-
 	"piri.dev/piri/pkg/k8s/profile"
 )
 
@@ -30,38 +28,32 @@ type Discovered struct {
 // every API resource it serves, with scopes. Rendering with it is the same
 // as rendering with the file `piri kube-profile dump` writes.
 func (c *Client) DiscoverProfile(ctx context.Context) (*Discovered, error) {
-	c.Discovery.Invalidate()
-	sv, err := c.Discovery.ServerVersion()
+	sv, err := c.ServerVersion(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("discovering the server version: %w", err)
 	}
-	_, lists, err := c.Discovery.ServerGroupsAndResources()
-	d := &Discovered{}
+	rs, err := c.ServerResources(ctx)
 	if err != nil {
-		var gd *discovery.ErrGroupDiscoveryFailed
-		if !asGroupDiscovery(err, &gd) {
-			return nil, fmt.Errorf("discovering API resources: %w", err)
-		}
-		for gv, e := range gd.Groups {
-			d.Warnings = append(d.Warnings, fmt.Sprintf("API %s: discovery failed: %v", gv, e))
-		}
-		sort.Strings(d.Warnings)
+		return nil, fmt.Errorf("discovering API resources: %w", err)
 	}
+	c.mapper.mu.Lock()
+	c.setKindsLocked(rs) // the apply that follows maps kinds with it
+	c.mapper.mu.Unlock()
+	d := &Discovered{}
+	for gv, e := range rs.Failed {
+		d.Warnings = append(d.Warnings, fmt.Sprintf("API %s: discovery failed: %v", gv, e))
+	}
+	sort.Strings(d.Warnings)
 	f := &profile.File{APIVersion: "piri.dev/v1alpha1", Kind: "KubeProfile", KubeVersion: strings.TrimPrefix(sv.GitVersion, "v")}
 	seen := map[string]bool{}
-	for _, l := range lists {
-		for _, r := range l.APIResources {
-			if strings.Contains(r.Name, "/") { // subresources
-				continue
-			}
-			key := l.GroupVersion + "/" + r.Kind
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			ns := r.Namespaced
-			f.APIResources = append(f.APIResources, profile.FileResource{APIVersion: l.GroupVersion, Kind: r.Kind, Namespaced: &ns})
+	for _, r := range rs.Resources {
+		key := r.GroupVersion.String() + "/" + r.Kind
+		if seen[key] {
+			continue
 		}
+		seen[key] = true
+		ns := r.Namespaced
+		f.APIResources = append(f.APIResources, profile.FileResource{APIVersion: r.GroupVersion.String(), Kind: r.Kind, Namespaced: &ns})
 	}
 	sort.Slice(f.APIResources, func(i, j int) bool {
 		a, b := f.APIResources[i], f.APIResources[j]
@@ -82,12 +74,4 @@ func (c *Client) DiscoverProfile(ctx context.Context) (*Discovered, error) {
 	h := sha256.Sum256(sum)
 	d.APIResourcesDigest = "sha256:" + hex.EncodeToString(h[:])
 	return d, nil
-}
-
-func asGroupDiscovery(err error, out **discovery.ErrGroupDiscoveryFailed) bool {
-	if e, ok := err.(*discovery.ErrGroupDiscoveryFailed); ok {
-		*out = e
-		return true
-	}
-	return false
 }

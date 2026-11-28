@@ -11,10 +11,9 @@ import (
 	"sort"
 	"strconv"
 
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/dynamic"
 )
 
 // Secret layout (docs/07 "Release storage").
@@ -52,21 +51,13 @@ func partName(release string, revision, part int) string {
 
 // Store reads and writes the revisions of releases in one namespace.
 type Store struct {
-	Core      kubernetes.Interface
+	Client    dynamic.Interface
 	Namespace string
 	// PartSize overrides PartSize (tests).
 	PartSize int
 }
 
-func (s *Store) secrets() interface {
-	Get(context.Context, string, metav1.GetOptions) (*corev1.Secret, error)
-	List(context.Context, metav1.ListOptions) (*corev1.SecretList, error)
-	Create(context.Context, *corev1.Secret, metav1.CreateOptions) (*corev1.Secret, error)
-	Update(context.Context, *corev1.Secret, metav1.UpdateOptions) (*corev1.Secret, error)
-	Delete(context.Context, string, metav1.DeleteOptions) error
-} {
-	return s.Core.CoreV1().Secrets(s.Namespace)
-}
+func (s *Store) secrets() typed[secret] { return secrets(s.Client, s.Namespace) }
 
 // History returns every revision of a release, oldest first. It returns
 // an empty list for a release that doesn't exist.
@@ -76,8 +67,7 @@ func (s *Store) History(ctx context.Context, name string) ([]*Revision, error) {
 		return nil, err
 	}
 	var out []*Revision
-	for i := range l.Items {
-		sec := &l.Items[i]
+	for _, sec := range l {
 		if sec.Type != SecretType {
 			continue
 		}
@@ -93,7 +83,7 @@ func (s *Store) History(ctx context.Context, name string) ([]*Revision, error) {
 
 // Get returns one revision.
 func (s *Store) Get(ctx context.Context, name string, revision int) (*Revision, error) {
-	sec, err := s.secrets().Get(ctx, SecretName(name, revision), metav1.GetOptions{})
+	sec, err := s.secrets().Get(ctx, SecretName(name, revision))
 	if apierrors.IsNotFound(err) {
 		return nil, fmt.Errorf("release %s revision %d: %w", name, revision, ErrNotFound)
 	}
@@ -103,7 +93,7 @@ func (s *Store) Get(ctx context.Context, name string, revision int) (*Revision, 
 	return s.decode(ctx, sec)
 }
 
-func (s *Store) decode(ctx context.Context, sec *corev1.Secret) (*Revision, error) {
+func (s *Store) decode(ctx context.Context, sec *secret) (*Revision, error) {
 	data := append([]byte(nil), sec.Data[dataKey]...)
 	if p := sec.Annotations[AnnotationParts]; p != "" {
 		n, err := strconv.Atoi(p)
@@ -113,7 +103,7 @@ func (s *Store) decode(ctx context.Context, sec *corev1.Secret) (*Revision, erro
 		rel, rev := sec.Labels[LabelRelease], sec.Labels[LabelRevision]
 		revN, _ := strconv.Atoi(rev)
 		for k := 1; k < n; k++ {
-			part, err := s.secrets().Get(ctx, partName(rel, revN, k), metav1.GetOptions{})
+			part, err := s.secrets().Get(ctx, partName(rel, revN, k))
 			if err != nil {
 				return nil, fmt.Errorf("part %d of %d: %w", k, n, err)
 			}
@@ -188,7 +178,7 @@ func (s *Store) write(ctx context.Context, r *Revision, create bool) error {
 	parts = append(parts, data)
 
 	var old int // number of parts the existing revision has
-	main := &corev1.Secret{
+	main := &secret{
 		ObjectMeta: metav1.ObjectMeta{Name: SecretName(r.Name, r.Revision), Namespace: s.Namespace, Labels: s.labels(r)},
 		Type:       SecretType,
 		Data:       map[string][]byte{dataKey: parts[0]},
@@ -200,7 +190,7 @@ func (s *Store) write(ctx context.Context, r *Revision, create bool) error {
 	for k := 1; k < len(parts); k++ {
 		lbl := s.labels(r)
 		lbl[LabelPart] = strconv.Itoa(k)
-		p := &corev1.Secret{
+		p := &secret{
 			ObjectMeta: metav1.ObjectMeta{Name: partName(r.Name, r.Revision, k), Namespace: s.Namespace, Labels: lbl},
 			Type:       SecretType,
 			Data:       map[string][]byte{dataKey: parts[k]},
@@ -210,14 +200,14 @@ func (s *Store) write(ctx context.Context, r *Revision, create bool) error {
 		}
 	}
 	if create {
-		if _, err := s.secrets().Create(ctx, main, metav1.CreateOptions{}); err != nil {
+		if err := s.secrets().Create(ctx, main); err != nil {
 			if apierrors.IsAlreadyExists(err) {
 				return fmt.Errorf("release %s revision %d already exists", r.Name, r.Revision)
 			}
 			return err
 		}
 	} else {
-		cur, err := s.secrets().Get(ctx, main.Name, metav1.GetOptions{})
+		cur, err := s.secrets().Get(ctx, main.Name)
 		if err != nil {
 			return err
 		}
@@ -225,7 +215,7 @@ func (s *Store) write(ctx context.Context, r *Revision, create bool) error {
 			old, _ = strconv.Atoi(p)
 		}
 		main.ResourceVersion = cur.ResourceVersion
-		if _, err := s.secrets().Update(ctx, main, metav1.UpdateOptions{}); err != nil {
+		if err := s.secrets().Update(ctx, main); err != nil {
 			return err
 		}
 	}
@@ -237,23 +227,22 @@ func (s *Store) write(ctx context.Context, r *Revision, create bool) error {
 	return nil
 }
 
-func (s *Store) upsert(ctx context.Context, sec *corev1.Secret) error {
-	_, err := s.secrets().Create(ctx, sec, metav1.CreateOptions{})
+func (s *Store) upsert(ctx context.Context, sec *secret) error {
+	err := s.secrets().Create(ctx, sec)
 	if !apierrors.IsAlreadyExists(err) {
 		return err
 	}
-	cur, err := s.secrets().Get(ctx, sec.Name, metav1.GetOptions{})
+	cur, err := s.secrets().Get(ctx, sec.Name)
 	if err != nil {
 		return err
 	}
 	sec.ResourceVersion = cur.ResourceVersion
-	_, err = s.secrets().Update(ctx, sec, metav1.UpdateOptions{})
-	return err
+	return s.secrets().Update(ctx, sec)
 }
 
 // Delete removes a revision and its parts.
 func (s *Store) Delete(ctx context.Context, name string, revision int) error {
-	sec, err := s.secrets().Get(ctx, SecretName(name, revision), metav1.GetOptions{})
+	sec, err := s.secrets().Get(ctx, SecretName(name, revision))
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -328,15 +317,14 @@ type Summary struct {
 
 // List returns the releases of a namespace ("" for all namespaces), with
 // their newest revision.
-func List(ctx context.Context, core kubernetes.Interface, namespace string) ([]Summary, error) {
-	l, err := core.CoreV1().Secrets(namespace).List(ctx, metav1.ListOptions{LabelSelector: fmt.Sprintf("%s=%s,!%s", LabelOwner, OwnerValue, LabelPart)})
+func List(ctx context.Context, client dynamic.Interface, namespace string) ([]Summary, error) {
+	l, err := secrets(client, namespace).List(ctx, metav1.ListOptions{LabelSelector: fmt.Sprintf("%s=%s,!%s", LabelOwner, OwnerValue, LabelPart)})
 	if err != nil {
 		return nil, err
 	}
-	newest := map[string]*corev1.Secret{}
-	rev := func(s *corev1.Secret) int { n, _ := strconv.Atoi(s.Labels[LabelRevision]); return n }
-	for i := range l.Items {
-		s := &l.Items[i]
+	newest := map[string]*secret{}
+	rev := func(s *secret) int { n, _ := strconv.Atoi(s.Labels[LabelRevision]); return n }
+	for _, s := range l {
 		if s.Type != SecretType {
 			continue
 		}
@@ -347,7 +335,7 @@ func List(ctx context.Context, core kubernetes.Interface, namespace string) ([]S
 	}
 	var out []Summary
 	for _, s := range newest {
-		st := &Store{Core: core, Namespace: s.Namespace}
+		st := &Store{Client: client, Namespace: s.Namespace}
 		r, err := st.decode(ctx, s)
 		if err != nil {
 			return nil, fmt.Errorf("revision Secret %s/%s: %w", s.Namespace, s.Name, err)

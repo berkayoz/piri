@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -57,8 +56,7 @@ func (c *Config) Execute(ctx context.Context, p *Plan, o ExecOptions) (*Executio
 		o.Timeout = 5 * time.Minute
 	}
 	if p.CreateNamespace {
-		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: c.Namespace}}
-		if _, err := c.Client.Core.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{}); err != nil && !apierrors.IsAlreadyExists(err) {
+		if err := c.Client.CreateNamespace(ctx, c.Namespace); err != nil {
 			return ex, &PhaseError{Phase: "namespace", Err: err}
 		}
 		o.printf("created namespace %s\n", c.Namespace)
@@ -203,7 +201,7 @@ func (c *Config) applyWave(ctx context.Context, items []*Item) ([]*unstructured.
 
 func (c *Config) applyItem(ctx context.Context, it *Item) (*unstructured.Unstructured, error) {
 	u := it.Obj.U
-	ri, _, err := c.Client.Resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
+	ri, _, err := c.Client.Resource(ctx, u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
 	}
@@ -248,7 +246,7 @@ func describeApplyError(it *Item, err error) error {
 }
 
 func (c *Config) deleteObject(ctx context.Context, u *unstructured.Unstructured, prop metav1.DeletionPropagation) error {
-	ri, _, err := c.Client.Resource(u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
+	ri, _, err := c.Client.Resource(ctx, u.GetAPIVersion(), u.GetKind(), u.GetNamespace())
 	if err != nil {
 		return err
 	}
