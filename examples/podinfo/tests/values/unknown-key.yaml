@@ -1,0 +1,3 @@
+# piri:test expect-error="unknown key \".replicas\""
+# Helm would silently ignore this typo.
+replicas: 3

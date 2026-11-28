@@ -1,0 +1,28 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: podinfo
+  version: 0.1.0
+  description: Podinfo, a tiny Go web application for testing Kubernetes deployments; ported natively from the podinfo Helm chart 6.17.0.
+  home: https://github.com/stefanprodan/podinfo
+  sources: ['https://github.com/stefanprodan/podinfo/tree/6.17.0/charts/podinfo']
+  license: Apache-2.0
+  keywords: [podinfo, demo, microservice, go]
+spec:
+  type: application
+  appVersion: "6.17.0"
+  piriVersion: ">=0.1.0"
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+    defaultProfile: "1.34"
+  crds:
+    # Types only: cert-manager installs this CRD; podinfo only creates a
+    # Certificate when certificate.create is set and the cluster serves it.
+    typesOnly: [crds/*.yaml]
+  dependencies:
+    - name: redis
+      path: ../redis
+      version: ^0.1.0
+    - name: monitoring
+      path: ../monitoring
+      version: ^0.1.0

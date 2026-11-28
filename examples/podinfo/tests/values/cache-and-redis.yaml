@@ -1,0 +1,4 @@
+# piri:test expect-error=".cache: can't be combined with redis.enabled"
+cache: tcp://redis.cache:6379
+redis:
+  enabled: true

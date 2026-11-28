@@ -1,0 +1,221 @@
+load("@std//schema", "s")
+
+def _port(default, doc):
+    return s.int(default = default, minimum = 0, maximum = 65535, doc = doc)
+
+def _probe(initial_delay, failure_threshold, doc):
+    return s.object(
+        doc = doc,
+        initialDelaySeconds = s.int(default = initial_delay, minimum = 0),
+        timeoutSeconds = s.int(default = 5, minimum = 1),
+        failureThreshold = s.int(default = failure_threshold, minimum = 1),
+        successThreshold = s.int(default = 1, minimum = 1, maximum = 1, doc = "Must be 1 for liveness and startup probes."),
+        periodSeconds = s.int(default = 10, minimum = 1),
+    )
+
+_int_or_percent = s.one_of(
+    s.int(minimum = 0),
+    s.string(pattern = "^[0-9]+%$"),
+    optional = True,
+)
+
+schema = s.object(
+    replicaCount = s.int(default = 1, minimum = 0, doc = "Number of pods. With `hpa.enabled`, the HPA's `minReplicas`."),
+    logLevel = s.enum("debug", "info", "warn", "error", "fatal", "panic", default = "info", doc = "podinfo `--level`."),
+    host = s.string(optional = True, doc = "Address to bind to (`--host`). Unset means all interfaces."),
+    backend = s.string(optional = True, format = "uri", doc = "Backend URL for `/echo` calls (`PODINFO_BACKEND_URL`)."),
+    backends = s.list(s.string(format = "uri"), default = [], doc = "Backend URLs (`--backend-url`, repeated)."),
+    image = s.object(
+        repository = s.string(default = "ghcr.io/stefanprodan/podinfo"),
+        tag = s.string(default = "", doc = "Image tag. Empty means the package appVersion."),
+        pullPolicy = s.enum("Always", "IfNotPresent", "Never", default = "IfNotPresent"),
+        pullSecrets = s.list(s.k8s("core/v1", "LocalObjectReference"), default = [], doc = "Pod `imagePullSecrets`."),
+    ),
+    prefix = s.string(default = "/", pattern = "^/", doc = "HTTP path prefix (`--prefix`)."),
+    ui = s.object(
+        color = s.string(default = "#34577c", doc = "UI background color (`PODINFO_UI_COLOR`). Empty leaves it unset."),
+        message = s.string(default = "", doc = "UI greeting (`PODINFO_UI_MESSAGE`)."),
+        logo = s.string(default = "", doc = "UI logo URL (`PODINFO_UI_LOGO`)."),
+    ),
+    faults = s.object(
+        doc = "Fault injection, for testing.",
+        delay = s.bool(default = False, doc = "Random response delays (`--random-delay`)."),
+        error = s.bool(default = False, doc = "Random 5xx responses (`--random-error`)."),
+        unhealthy = s.bool(default = False, doc = "Fail the liveness probe (`--unhealthy`)."),
+        unready = s.bool(default = False, doc = "Fail the readiness probe (`--unready`)."),
+    ),
+    service = s.object(
+        enabled = s.bool(default = True, doc = "Create the Service."),
+        annotations = s.map(s.string(), default = {}),
+        additionalLabels = s.map(s.string(), default = {}),
+        type = s.enum("ClusterIP", "NodePort", "LoadBalancer", default = "ClusterIP"),
+        metricsPort = _port(9797, "Container port for Prometheus metrics (`--port-metrics`). 0 disables it."),
+        httpPort = s.int(default = 9898, minimum = 1, maximum = 65535, doc = "Container HTTP port (`--port`)."),
+        externalPort = s.int(default = 9898, minimum = 1, maximum = 65535, doc = "Service port for HTTP."),
+        grpcPort = _port(9999, "gRPC port (`--grpc-port`), on the container and the Service. 0 disables it."),
+        grpcService = s.string(default = "podinfo", doc = "gRPC service name (`--grpc-service-name`)."),
+        nodePort = s.int(optional = True, minimum = 30000, maximum = 32767, doc = "Fixed HTTP node port when `type` is `NodePort`. Unset lets Kubernetes pick one."),
+        hostPort = s.int(optional = True, minimum = 1, maximum = 65535, doc = "Bind the HTTP port to the node. Adds `NET_BIND_SERVICE` unless `securityContext` is set."),
+        trafficDistribution = s.enum("PreferClose", "PreferSameZone", "PreferSameNode", optional = True),
+        externalTrafficPolicy = s.enum("Cluster", "Local", optional = True, doc = "Only used when `type` is `LoadBalancer`."),
+    ),
+    h2c = s.object(
+        enabled = s.bool(default = False, doc = "Serve HTTP/2 without TLS (`--h2c`)."),
+    ),
+    config = s.object(
+        path = s.string(default = "", doc = "Config file directory (`--config-path`)."),
+        name = s.string(default = "", doc = "Config file name (`--config`)."),
+    ),
+    extraArgs = s.list(s.string(), default = [], doc = "Extra podinfo command-line arguments."),
+    extraEnvs = s.list(s.k8s("core/v1", "EnvVar"), default = [], doc = "Extra environment variables."),
+    tls = s.object(
+        enabled = s.bool(default = False, doc = "Serve HTTPS on `tls.port` (`--secure-port`)."),
+        secretName = s.string(optional = True, format = "dns-label", doc = "Secret with `tls.crt`/`tls.key`. Unset means `<fullname>-tls`."),
+        certPath = s.string(default = "/data/cert", pattern = "^/", doc = "Where the certificate is mounted (`--cert-path`)."),
+        port = s.int(default = 9899, minimum = 1, maximum = 65535, doc = "HTTPS port on the container and the Service."),
+        hostPort = s.int(optional = True, minimum = 1, maximum = 65535, doc = "Bind the HTTPS port to the node."),
+    ),
+    spiffe = s.object(
+        doc = "Serve the TLS port with SPIFFE mTLS (needs SPIRE and the SPIFFE CSI driver, and `tls.enabled`).",
+        enabled = s.bool(default = False),
+        endpointSocket = s.string(default = "unix:///spiffe-workload-api/spire-agent.sock", pattern = "^unix:///.+/[^/]+$", doc = "SPIFFE Workload API socket. Its directory is the CSI volume's mount path."),
+        csiDriver = s.string(default = "csi.spiffe.io", doc = "CSI driver that mounts the Workload API socket."),
+        authorizedIDs = s.list(s.string(pattern = "^spiffe://"), default = [], doc = "Client SPIFFE IDs allowed to connect. Empty allows any ID in podinfo's trust domain."),
+        backendMTLS = s.bool(default = False, doc = "Call https backends with SPIFFE mTLS."),
+        backendIDs = s.list(s.string(pattern = "^spiffe://"), default = [], doc = "Server SPIFFE IDs accepted from backends. Needs `backendMTLS`."),
+    ),
+    certificate = s.object(
+        doc = "cert-manager Certificate for the TLS secret. Rendered only when the cluster serves `cert-manager.io/v1/Certificate`.",
+        create = s.bool(default = False),
+        issuerRef = s.object(
+            kind = s.enum("Issuer", "ClusterIssuer", default = "ClusterIssuer"),
+            name = s.string(default = "self-signed"),
+            group = s.string(optional = True, doc = "Issuer API group. Unset means `cert-manager.io`."),
+        ),
+        dnsNames = s.list(s.string(format = "hostname"), default = ["podinfo"], min_items = 1),
+    ),
+    hpa = s.object(
+        doc = "HorizontalPodAutoscaler (autoscaling/v2). Needs metrics-server.",
+        enabled = s.bool(default = False),
+        maxReplicas = s.int(default = 10, minimum = 1),
+        cpu = s.int(optional = True, minimum = 1, maximum = 100, doc = "Target average CPU utilization per pod, in percent."),
+        memory = s.string(optional = True, format = "quantity", doc = "Target average memory per pod, e.g. `200Mi`."),
+        requests = s.string(optional = True, format = "quantity", doc = "Target average `http_requests` per second per pod (needs a custom metrics adapter)."),
+    ),
+    cache = s.string(optional = True, format = "uri", doc = "External Redis address, `tcp://<host>:<port>` (`--cache-server`). Can't be combined with `redis.enabled`."),
+    redis = s.object(
+        enabled = s.bool(default = False, doc = "Deploy the bundled Redis cache (the `redis` package) and point podinfo at it."),
+        config = s.dep("redis", default = {}, doc = "Values for the `redis` package."),
+    ),
+    serviceAccount = s.object(
+        enabled = s.bool(default = False, doc = "Create a ServiceAccount and run podinfo (and Redis) as it."),
+        name = s.string(optional = True, format = "dns-label", doc = "ServiceAccount name. Unset means the fullname. Without `enabled`, an existing account to run as."),
+        imagePullSecrets = s.list(s.k8s("core/v1", "LocalObjectReference"), default = []),
+    ),
+    securityContext = s.k8s("core/v1", "SecurityContext", optional = True, doc = "Container security context."),
+    podSecurityContext = s.k8s("core/v1", "PodSecurityContext", optional = True, doc = "Pod security context."),
+    ingress = s.object(
+        enabled = s.bool(default = False),
+        className = s.string(optional = True, doc = "IngressClass name. Unset means the cluster default."),
+        additionalLabels = s.map(s.string(), default = {}),
+        annotations = s.map(s.string(), default = {}),
+        hosts = s.list(
+            s.object(
+                host = s.string(format = "hostname"),
+                paths = s.list(
+                    s.object(
+                        path = s.string(default = "/", pattern = "^/"),
+                        pathType = s.enum("Exact", "Prefix", "ImplementationSpecific", default = "ImplementationSpecific"),
+                    ),
+                    default = [{"path": "/", "pathType": "ImplementationSpecific"}],
+                    min_items = 1,
+                ),
+            ),
+            default = [{"host": "podinfo.local"}],
+        ),
+        tls = s.list(
+            s.object(
+                secretName = s.string(optional = True, format = "dns-label", doc = "Unset uses the controller's default certificate."),
+                hosts = s.list(s.string(format = "hostname"), default = []),
+            ),
+            default = [],
+        ),
+    ),
+    serviceMonitor = s.object(
+        doc = "Prometheus Operator ServiceMonitor. Rendered only when the cluster serves `monitoring.coreos.com/v1/ServiceMonitor`.",
+        enabled = s.bool(default = False),
+        interval = s.string(default = "15s", format = "duration"),
+        additionalLabels = s.map(s.string(), default = {}),
+    ),
+    resources = s.k8s("core/v1", "ResourceRequirements", default = {
+        "requests": {"cpu": "1m", "memory": "16Mi"},
+        "limits": {"memory": "128Mi"},
+    }, doc = "Container resources. Values set here merge over the default."),
+    nodeSelector = s.map(s.string(), default = {}),
+    tolerations = s.list(s.k8s("core/v1", "Toleration"), default = []),
+    affinity = s.k8s("core/v1", "Affinity", optional = True),
+    priorityClassName = s.string(optional = True),
+    podAnnotations = s.map(s.string(), default = {}),
+    topologySpreadConstraints = s.list(
+        s.k8s("core/v1", "TopologySpreadConstraint"),
+        default = [],
+        doc = "Pod topology spread. Constraints without a `labelSelector` select podinfo's pods.",
+    ),
+    podDisruptionBudget = s.object(
+        doc = "PodDisruptionBudget, created when one of the fields is set and `replicaCount` (or the HPA minimum) is above 1.",
+        minAvailable = _int_or_percent,
+        maxUnavailable = _int_or_percent,
+    ),
+    probes = s.object(
+        readiness = _probe(1, 3, "Readiness probe (`/readyz`)."),
+        liveness = _probe(1, 3, "Liveness probe (`/healthz`)."),
+        startup = s.object(
+            doc = "Startup probe (`/healthz`).",
+            enable = s.bool(default = False),
+            initialDelaySeconds = s.int(default = 10, minimum = 0),
+            timeoutSeconds = s.int(default = 5, minimum = 1),
+            failureThreshold = s.int(default = 20, minimum = 1),
+            successThreshold = s.int(default = 1, minimum = 1, maximum = 1),
+            periodSeconds = s.int(default = 10, minimum = 1),
+        ),
+    ),
+)
+
+def validate(v):
+    errors = []
+
+    def err(path, msg):
+        errors.append(s.error(path, msg))
+
+    if v.spiffe.enabled and not v.tls.enabled:
+        err(".spiffe.enabled", "requires tls.enabled")
+    if v.spiffe.backendMTLS and not v.spiffe.enabled:
+        err(".spiffe.backendMTLS", "requires spiffe.enabled")
+    if v.spiffe.backendIDs and not v.spiffe.backendMTLS:
+        err(".spiffe.backendIDs", "requires spiffe.backendMTLS")
+    if v.cache and v.redis.enabled:
+        err(".cache", "can't be combined with redis.enabled (podinfo uses one cache server)")
+    if v.ingress.enabled:
+        if not v.ingress.hosts:
+            err(".ingress.hosts", "at least one host is required when ingress.enabled is true")
+        if not v.service.enabled:
+            err(".ingress.enabled", "requires service.enabled (the Ingress routes to the Service)")
+    if v.serviceMonitor.enabled and not v.service.enabled:
+        err(".serviceMonitor.enabled", "requires service.enabled (the ServiceMonitor selects the Service)")
+    if v.hpa.enabled:
+        if v.replicaCount < 1:
+            err(".replicaCount", "must be at least 1 when hpa.enabled is true (it is the HPA's minReplicas)")
+        elif v.hpa.maxReplicas < v.replicaCount:
+            err(".hpa.maxReplicas", "must be at least replicaCount (%d)" % v.replicaCount)
+    pdb = v.podDisruptionBudget
+    if pdb.minAvailable != None and pdb.maxUnavailable != None:
+        err(".podDisruptionBudget", "set minAvailable or maxUnavailable, not both")
+    ports = {"service.httpPort": v.service.httpPort}
+    for path, port in [("service.metricsPort", v.service.metricsPort), ("service.grpcPort", v.service.grpcPort), ("tls.port", v.tls.port if v.tls.enabled else 0)]:
+        if not port:
+            continue
+        for other, p in ports.items():
+            if p == port:
+                err("." + path, "port %d is already used by %s" % (port, other))
+        ports[path] = port
+    return errors

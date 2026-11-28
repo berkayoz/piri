@@ -1,0 +1,17 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: redis
+  version: 0.1.0
+  description: Single-node, in-memory Redis cache, ported from the Redis templates of the podinfo Helm chart 6.17.0.
+  home: https://github.com/stefanprodan/podinfo
+  sources: ['https://github.com/stefanprodan/podinfo/tree/6.17.0/charts/podinfo/templates/redis']
+  license: Apache-2.0
+  keywords: [redis, cache, podinfo]
+spec:
+  type: application
+  appVersion: "8.8.0"
+  piriVersion: ">=0.1.0"
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+    defaultProfile: "1.34"

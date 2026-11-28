@@ -1,0 +1,79 @@
+# piri:test release=frontend namespace=web
+# HPA, PDB, Ingress with TLS, scheduling constraints and a hardened pod.
+replicaCount: 2
+logLevel: warn
+image:
+  pullSecrets:
+    - name: ghcr
+ui:
+  message: Hello from piri
+  color: "#2e7d32"
+backend: http://backend-podinfo:9898/echo
+backends:
+  - http://backend-podinfo:9898/echo
+hpa:
+  enabled: true
+  maxReplicas: 6
+  cpu: 80
+  memory: 200Mi
+  requests: "10"
+podDisruptionBudget:
+  maxUnavailable: 1
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - host: podinfo.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: podinfo-example-tls
+      hosts:
+        - podinfo.example.com
+serviceAccount:
+  enabled: true
+  name: frontend
+podAnnotations:
+  example.com/team: web
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 100
+  seccompProfile:
+    type: RuntimeDefault
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: web
+    effect: NoSchedule
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: podinfo
+priorityClassName: high
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+probes:
+  startup:
+    enable: true
+extraEnvs:
+  - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+    value: http://otel:4317
+extraArgs:
+  - --stress-cpu=0

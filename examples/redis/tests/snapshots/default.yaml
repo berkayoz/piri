@@ -1,0 +1,140 @@
+---
+# Phase: main
+apiVersion: v1
+data:
+  redis.conf: |
+    maxmemory 64mb
+    maxmemory-policy allkeys-lru
+    save ""
+    appendonly no
+    dir /data
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/instance: redis
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: redis
+  name: redis
+  namespace: default
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/instance: redis
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: redis
+  name: redis
+  namespace: default
+spec:
+  ports:
+    - appProtocol: redis
+      name: redis
+      port: 6379
+      protocol: TCP
+      targetPort: redis
+  selector:
+    app.kubernetes.io/instance: redis
+    app.kubernetes.io/name: redis
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/instance: redis
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: redis
+  name: redis
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: redis
+      app.kubernetes.io/name: redis
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        checksum/config: 54c1a748d10b4f1e570744d8b79a66cc2ab14bc8a8d70ef55003eaafd116272a
+      labels:
+        app.kubernetes.io/instance: redis
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/version: 8.8.0
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - command:
+            - redis-server
+            - /redis-master/redis.conf
+          image: docker.io/redis:8.8.0
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            initialDelaySeconds: 5
+            tcpSocket:
+              port: redis
+            timeoutSeconds: 5
+          name: redis
+          ports:
+            - containerPort: 6379
+              name: redis
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 128Mi
+            requests:
+              cpu: 100m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: data
+            - mountPath: /redis-master
+              name: config
+              readOnly: true
+      securityContext:
+        fsGroup: 999
+        runAsGroup: 999
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - emptyDir: {}
+          name: data
+        - configMap:
+            items:
+              - key: redis.conf
+                path: redis.conf
+            name: redis
+          name: config

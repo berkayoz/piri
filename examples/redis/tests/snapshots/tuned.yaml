@@ -1,0 +1,152 @@
+---
+# Phase: main
+apiVersion: v1
+data:
+  redis.conf: |
+    maxmemory 200mb
+    maxmemory-policy allkeys-lfu
+    save ""
+    appendonly no
+    dir /data
+    lazyfree-lazy-eviction yes
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: apps
+  labels:
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: cache
+  name: cache-redis
+  namespace: apps
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: apps
+  labels:
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: cache
+  name: cache-redis
+  namespace: apps
+spec:
+  ports:
+    - appProtocol: redis
+      name: redis
+      port: 6380
+      protocol: TCP
+      targetPort: redis
+  selector:
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/name: redis
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: apps
+  labels:
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/version: 8.8.0
+    piri.dev/release: cache
+  name: cache-redis
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: cache
+      app.kubernetes.io/name: redis
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        checksum/config: fe4c6820aa59c3ec6de69a9a8c5796ff29a6f53161025b107547831b64c9d683
+        example.com/team: platform
+      labels:
+        app.kubernetes.io/instance: cache
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/version: 8.8.0
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - command:
+            - redis-server
+            - /redis-master/redis.conf
+          image: registry.example.com/mirror/redis:8.8.0-alpine
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            initialDelaySeconds: 5
+            tcpSocket:
+              port: redis
+            timeoutSeconds: 5
+          name: redis
+          ports:
+            - containerPort: 6379
+              name: redis
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 5
+            timeoutSeconds: 5
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 256Mi
+            requests:
+              cpu: 50m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /data
+              name: data
+            - mountPath: /redis-master
+              name: config
+              readOnly: true
+      imagePullSecrets:
+        - name: registry-credentials
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        fsGroup: 999
+        runAsGroup: 999
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: cache
+      tolerations:
+        - effect: NoSchedule
+          key: dedicated
+          operator: Equal
+          value: cache
+      volumes:
+        - emptyDir: {}
+          name: data
+        - configMap:
+            items:
+              - key: redis.conf
+                path: redis.conf
+            name: cache-redis
+          name: config

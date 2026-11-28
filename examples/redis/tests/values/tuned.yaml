@@ -1,0 +1,28 @@
+# piri:test release=cache namespace=apps
+image:
+  repository: registry.example.com/mirror/redis
+  tag: "8.8.0-alpine"
+  pullSecrets:
+    - name: registry-credentials
+maxMemory: 200mb
+maxMemoryPolicy: allkeys-lfu
+extraConfig:
+  - "lazyfree-lazy-eviction yes"
+service:
+  port: 6380
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi
+  limits:
+    memory: 256Mi
+serviceAccountName: cache
+podAnnotations:
+  example.com/team: platform
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: cache
+    effect: NoSchedule

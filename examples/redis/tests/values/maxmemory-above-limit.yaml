@@ -1,0 +1,2 @@
+# piri:test expect-error=".maxMemory: 1gb is above the container memory limit 128Mi"
+maxMemory: 1gb

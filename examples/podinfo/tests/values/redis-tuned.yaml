@@ -1,0 +1,14 @@
+# piri:test release=demo namespace=apps
+# Redis values are forwarded to the redis package.
+redis:
+  enabled: true
+  config:
+    maxMemory: 100mb
+    service:
+      port: 6380
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 256Mi

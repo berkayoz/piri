@@ -1,0 +1,299 @@
+---
+# Phase: main
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend
+  namespace: web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend-podinfo
+  namespace: web
+spec:
+  ports:
+    - name: http
+      port: 9898
+      protocol: TCP
+      targetPort: http
+    - name: grpc
+      port: 9999
+      protocol: TCP
+      targetPort: grpc
+  selector:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/name: podinfo
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend-podinfo
+  namespace: web
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: frontend
+      app.kubernetes.io/name: podinfo
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        example.com/team: web
+        prometheus.io/port: "9898"
+        prometheus.io/scrape: "true"
+      labels:
+        app.kubernetes.io/instance: frontend
+        app.kubernetes.io/name: podinfo
+        app.kubernetes.io/version: 6.17.0
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: podinfo
+                topologyKey: kubernetes.io/hostname
+              weight: 100
+      containers:
+        - command:
+            - ./podinfo
+            - --port=9898
+            - --prefix=/
+            - --port-metrics=9797
+            - --grpc-port=9999
+            - --grpc-service-name=podinfo
+            - --backend-url=http://backend-podinfo:9898/echo
+            - --level=warn
+            - --random-delay=false
+            - --random-error=false
+            - --stress-cpu=0
+          env:
+            - name: PODINFO_UI_MESSAGE
+              value: Hello from piri
+            - name: PODINFO_UI_COLOR
+              value: '#2e7d32'
+            - name: PODINFO_BACKEND_URL
+              value: http://backend-podinfo:9898/echo
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: http://otel:4317
+          image: ghcr.io/stefanprodan/podinfo:6.17.0
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            exec:
+              command:
+                - podcli
+                - check
+                - http
+                - localhost:9898/healthz
+            failureThreshold: 3
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          name: podinfo
+          ports:
+            - containerPort: 9898
+              name: http
+              protocol: TCP
+            - containerPort: 9797
+              name: http-metrics
+              protocol: TCP
+            - containerPort: 9999
+              name: grpc
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command:
+                - podcli
+                - check
+                - http
+                - localhost:9898/readyz
+            failureThreshold: 3
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 1m
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          startupProbe:
+            exec:
+              command:
+                - podcli
+                - check
+                - http
+                - localhost:9898/healthz
+            failureThreshold: 20
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          volumeMounts:
+            - mountPath: /data
+              name: data
+      imagePullSecrets:
+        - name: ghcr
+      nodeSelector:
+        kubernetes.io/os: linux
+      priorityClassName: high
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: frontend
+      terminationGracePeriodSeconds: 30
+      tolerations:
+        - effect: NoSchedule
+          key: dedicated
+          operator: Equal
+          value: web
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: frontend
+              app.kubernetes.io/name: podinfo
+          maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+      volumes:
+        - emptyDir: {}
+          name: data
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend-podinfo
+  namespace: web
+spec:
+  maxReplicas: 6
+  metrics:
+    - resource:
+        name: cpu
+        target:
+          averageUtilization: 80
+          type: Utilization
+      type: Resource
+    - resource:
+        name: memory
+        target:
+          averageValue: 200Mi
+          type: AverageValue
+      type: Resource
+    - pods:
+        metric:
+          name: http_requests
+        target:
+          averageValue: "10"
+          type: AverageValue
+      type: Pods
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend-podinfo
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend-podinfo
+  namespace: web
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: podinfo.example.com
+      http:
+        paths:
+          - backend:
+              service:
+                name: frontend-podinfo
+                port:
+                  number: 9898
+            path: /
+            pathType: Prefix
+  tls:
+    - hosts:
+        - podinfo.example.com
+      secretName: podinfo-example-tls
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: web
+  labels:
+    app.kubernetes.io/instance: frontend
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: frontend
+  name: frontend-podinfo
+  namespace: web
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: frontend
+      app.kubernetes.io/name: podinfo

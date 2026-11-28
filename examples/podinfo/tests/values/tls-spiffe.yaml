@@ -1,0 +1,19 @@
+# TLS served with SPIFFE mTLS, a NodePort Service and a path prefix.
+prefix: /api/
+tls:
+  enabled: true
+spiffe:
+  enabled: true
+  authorizedIDs:
+    - spiffe://example.org/ns/default/sa/client
+  backendMTLS: true
+  backendIDs:
+    - spiffe://example.org/ns/default/sa/backend
+backends:
+  - https://backend:9899/echo
+service:
+  type: NodePort
+  nodePort: 31198
+  trafficDistribution: PreferClose
+h2c:
+  enabled: true

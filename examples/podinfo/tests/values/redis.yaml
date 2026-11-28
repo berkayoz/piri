@@ -1,0 +1,5 @@
+# The bundled Redis cache, running as podinfo's ServiceAccount.
+redis:
+  enabled: true
+serviceAccount:
+  enabled: true

@@ -1,0 +1,2 @@
+# piri:test expect-error=".maxMemoryPolicy"
+maxMemoryPolicy: lru

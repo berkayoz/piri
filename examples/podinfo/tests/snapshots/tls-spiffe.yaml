@@ -1,0 +1,152 @@
+---
+# Phase: main
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/instance: podinfo
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: podinfo
+  name: podinfo
+  namespace: default
+spec:
+  ports:
+    - name: http
+      nodePort: 31198
+      port: 9898
+      protocol: TCP
+      targetPort: http
+    - name: https
+      port: 9899
+      protocol: TCP
+      targetPort: https
+    - name: grpc
+      port: 9999
+      protocol: TCP
+      targetPort: grpc
+  selector:
+    app.kubernetes.io/instance: podinfo
+    app.kubernetes.io/name: podinfo
+  trafficDistribution: PreferClose
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: default
+  labels:
+    app.kubernetes.io/instance: podinfo
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: podinfo
+    app.kubernetes.io/version: 6.17.0
+    piri.dev/release: podinfo
+  name: podinfo
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: podinfo
+      app.kubernetes.io/name: podinfo
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        prometheus.io/port: "9898"
+        prometheus.io/scrape: "true"
+      labels:
+        app.kubernetes.io/instance: podinfo
+        app.kubernetes.io/name: podinfo
+        app.kubernetes.io/version: 6.17.0
+    spec:
+      containers:
+        - command:
+            - ./podinfo
+            - --port=9898
+            - --prefix=/api/
+            - --secure-port=9899
+            - --spiffe-endpoint-socket=unix:///spiffe-workload-api/spire-agent.sock
+            - --spiffe-authorized-ids=spiffe://example.org/ns/default/sa/client
+            - --spiffe-backend-mtls
+            - --spiffe-backend-ids=spiffe://example.org/ns/default/sa/backend
+            - --port-metrics=9797
+            - --grpc-port=9999
+            - --grpc-service-name=podinfo
+            - --backend-url=https://backend:9899/echo
+            - --level=info
+            - --random-delay=false
+            - --random-error=false
+            - --h2c
+          env:
+            - name: PODINFO_UI_COLOR
+              value: '#34577c'
+          image: ghcr.io/stefanprodan/podinfo:6.17.0
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            exec:
+              command:
+                - podcli
+                - check
+                - http
+                - localhost:9898/api/healthz
+            failureThreshold: 3
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          name: podinfo
+          ports:
+            - containerPort: 9898
+              name: http
+              protocol: TCP
+            - containerPort: 9899
+              name: https
+              protocol: TCP
+            - containerPort: 9797
+              name: http-metrics
+              protocol: TCP
+            - containerPort: 9999
+              name: grpc
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command:
+                - podcli
+                - check
+                - http
+                - localhost:9898/api/readyz
+            failureThreshold: 3
+            initialDelaySeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 5
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 1m
+              memory: 16Mi
+          volumeMounts:
+            - mountPath: /data
+              name: data
+            - mountPath: /spiffe-workload-api
+              name: spiffe-workload-api
+              readOnly: true
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - emptyDir: {}
+          name: data
+        - csi:
+            driver: csi.spiffe.io
+            readOnly: true
+          name: spiffe-workload-api
