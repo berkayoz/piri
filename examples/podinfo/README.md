@@ -29,8 +29,7 @@ piri test examples/podinfo
 
 When `serviceMonitor.enabled` or `certificate.create` is set but the kube profile
 doesn't serve the API, nothing is rendered and a warning says so. Offline profiles
-only list built-in APIs, so pass `--api-versions` (or render against the cluster's
-API list, e.g. with the Argo CD plugin).
+only list built-in APIs, so pass `--api-versions` (or a `--profile` with the cluster's API list).
 
 ## Dependencies
 

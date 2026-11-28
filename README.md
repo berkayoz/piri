@@ -34,8 +34,7 @@ and rendering is hermetic and byte-for-byte deterministic.
 implemented. See [CHANGELOG.md](CHANGELOG.md) for what was built and how it
 differs from the design, and [docs/12-roadmap.md](docs/12-roadmap.md) for the plan.
 piri renders and tests packages, with `path:` dependencies, CRD types and
-built-in policy rules, for use with `kubectl apply`, Flux or Argo CD (as a
-[Config Management Plugin](deploy/argocd)). It does not talk to clusters or
+built-in policy rules, for use with `kubectl apply`, Flux or Argo CD. It does not talk to clusters or
 registries yet: OCI distribution, apply and releases are later milestones.
 
 ## Usage

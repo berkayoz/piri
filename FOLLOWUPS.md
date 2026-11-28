@@ -20,10 +20,6 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 - **What:** `piri test` renders without the Policy stage; `t.policy(res)` runs it. docs/10 describes `t.render` as "the full pure pipeline (including transforms and normalize)" and `t.policy` as separate, so policy isn't part of `t.render`. Values-case renders skip it too; `piri lint` reports policy.
 - **Option:** fail values cases on error-level violations.
 
-#### A5. The Argo CD plugin renders against the destination cluster (`check`)
-- **What:** `piri argocd generate` uses Argo CD's `KUBE_VERSION` and `KUBE_API_VERSIONS` by default, so output depends on the cluster (like Helm in Argo CD). It's still deterministic for a given cluster, but differs from an offline `piri render` with the default profile. `cluster-apis: "false"` and `kube-version` give an offline profile.
-- **Open:** a cluster on a Kubernetes minor that isn't bundled fails to render (e.g. 1.33). Option: fall back to the nearest bundled minor with a warning.
-
 #### A6. Kubernetes bundles are generated from `.0` tags (`decide`)
 - **What:** `1.34` means 1.34.0 in `ctx.kube.version`. Patch releases rarely change OpenAPI, but `ctx.kube.version.patch` is always 0 for offline renders.
 - **Option:** generate from the latest patch at release time.
@@ -40,15 +36,16 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### B. Risks and known limitations (fix)
 
-#### B1. Argo CD plugin not tried on a real Argo CD (`check`)
-- `deploy/argocd` follows the CMP sidecar documentation, and `piri argocd generate` is tested with a simulated environment. It hasn't run in an Argo CD installation (no cluster here). **Todo:** install it on kind with Argo CD and sync `examples/webapp`.
-
-#### B2. Phases are flattened in Argo CD (`decide`)
-- Argo CD applies the plugin output in one sync, so phase order, waits and cleanup don't happen (M0-B1 decision: not emulated). The README in `deploy/argocd` says so.
-- **Option (from M0-B1):** an opt-in plugin parameter that maps phase `order` to `argocd.argoproj.io/sync-wave` and `cleanup` to hook delete policies.
-
-#### B3. Values files in the Argo CD plugin are confined by path, not by handle (`check`)
-- `values-files` must resolve inside the repository checkout, but a symlink inside the repository could point outside. Argo CD rejects out-of-bounds symlinks in repositories by default; piri relies on that.
+#### B1. Argo CD plugin deferred (`todo`)
+- **Decision (user, 2026-11-28):** no Argo CD command in the piri CLI. The plugin (a docs/12 M1 item) will be a **separate repository** built on the library API (`piri.NewRenderer`), done later.
+- **Carry over from the removed prototype** (`piri argocd generate|discover` and `deploy/argocd`, in git history at `5cc8924`):
+  - inputs: release `ARGOCD_APP_NAME`, namespace `ARGOCD_APP_NAMESPACE`, profile from `KUBE_VERSION`, `ctx.kube.has()` extras from `KUBE_API_VERSIONS`; parameters arrive as JSON in `ARGOCD_APP_PARAMETERS` (the `PARAM_*` env form loses map-key case and dots);
+  - confine values and policy files to the repository checkout (and rely on Argo CD rejecting out-of-bounds symlinks);
+  - a cluster on an unbundled minor fails to render; consider falling back to the nearest bundled minor with a warning;
+  - phases, waits, cleanup and generated Secret data don't happen under Argo CD (M0-B1); an opt-in mapping of phase `order` to `argocd.argoproj.io/sync-wave` remains an option;
+  - test on kind with a real Argo CD.
+- **Library API gaps it will need:** an option for extra API versions (today only through `WithProfile(profile.New(v, apis))`), and values from an in-memory YAML string.
+- **Alternative:** with Release files (M3) the plugin can be a one-line `piri render -f release.yaml ...`, configuration living in Git.
 
 ### C. Housekeeping (todo)
 
@@ -63,17 +60,17 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
-- `docs/02`: `pkg/resolve`, `pkg/policy`, `pkg/testing` (package name `testing`), the Argo CD command; `Diagnose` returns lists.
+- `docs/02`: `pkg/resolve`, `pkg/policy`, `pkg/testing` (package name `testing`); `Diagnose` returns lists.
 - `docs/04`: `@std//objects` method functions, `ctx.deps.<library>` behavior. (`@crd` exports and `type(path)`: done.)
 - `docs/05`: what schema files may load (A2). ("Merge semantics" `null` rule: done.)
 - `docs/06`: the standalone `kind: Policy` file format for `--policy`.
-- `docs/09`: `piri test` takes no values flags; `--policy` on `render`/`lint`/`test`; `piri argocd discover|generate` (incl. `policy-file`); exit code 3 from `render`.
+- `docs/09`: `piri test` takes no values flags; `--policy` on `render`/`lint`/`test`; exit code 3 from `render`.
 - `docs/10`: `t.render` and cases skip policy (A4); snapshot paths `tests/snapshots/<file>/<name>.yaml` use the test file name without `.star` (`main_test`).
-- `docs/12`: M1 status; bundled minors are 1.34–1.37.
+- `docs/12`: M1 status (the Argo CD plugin moved out, B1); bundled minors are 1.34–1.37.
 
 ### Done
 
-- **A3. No CLI override for policy levels.** Fixed: `--policy <file>` (`kind: Policy`) on `render`, `lint` and `test`, and `policy-file` in the Argo CD plugin. Starlark policy functions and Release files stay in M3.
+- **A3. No CLI override for policy levels.** Fixed: `--policy <file>` (`kind: Policy`) on `render`, `lint` and `test`. Starlark policy functions and Release files stay in M3.
 - **A1. `@crd` modules exported kinds only.** Decided (user): keep one constructor per kind and add `Kind.type(path)` for nested schemas (option 2 of: keep, path-derived names, path lookup). docs/04 "@crd" updated.
 - **A7. Map defaults couldn't lose a key.** Fixed (user chose option 1): `null` deletes a key inside a map value, including from the default, and still resets a schema field to its default (CHANGELOG M1 "Fixed").
 
