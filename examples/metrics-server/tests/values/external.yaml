@@ -1,0 +1,21 @@
+# No ServiceAccount, RBAC or APIService: they are managed elsewhere.
+# piri:test namespace=kube-system
+serviceAccount:
+  create: false
+  name: metrics-server-sa
+rbac:
+  create: false
+apiService:
+  create: false
+service:
+  type: NodePort
+  port: 8443
+  labels:
+    kubernetes.io/cluster-service: "true"
+    kubernetes.io/name: Metrics-server
+image:
+  repository: mirror.example.com/metrics-server
+  tag: v0.9.1
+  pullPolicy: Always
+imagePullSecrets:
+  - name: mirror-pull

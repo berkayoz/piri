@@ -1,0 +1,3 @@
+# piri:test expect-error=".args[0]: --metric-resolution is set by the package; use .metricResolution instead"
+args:
+  - --metric-resolution=30s

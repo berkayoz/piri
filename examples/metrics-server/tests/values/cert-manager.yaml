@@ -1,0 +1,11 @@
+# Serving certificate from cert-manager; cainjector fills the APIService caBundle.
+# piri:test namespace=kube-system
+tls:
+  type: cert-manager
+  certManager:
+    duration: 2160h
+    renewBefore: 360h
+    labels:
+      cert: metrics-server
+apiService:
+  insecureSkipTLSVerify: false

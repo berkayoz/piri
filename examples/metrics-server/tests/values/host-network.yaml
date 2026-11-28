@@ -1,0 +1,10 @@
+# hostNetwork for overlays the API server can't reach (e.g. Weave on EKS).
+# Policy PIRI003 warns about hostNetwork; that is expected here.
+# piri:test namespace=kube-system
+hostNetwork:
+  enabled: true
+containerPort: 4443
+dnsConfig:
+  options:
+    - name: ndots
+      value: "2"

@@ -1,0 +1,3 @@
+# piri:test expect-error="must be false when apiService.caBundle is set"
+apiService:
+  caBundle: "-----BEGIN CERTIFICATE-----"

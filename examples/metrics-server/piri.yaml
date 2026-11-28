@@ -1,0 +1,27 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: metrics-server
+  version: 0.1.0
+  description: Kubernetes Metrics Server (resource metrics API for HPA, VPA and kubectl top), ported natively from the metrics-server Helm chart 3.14.0.
+  home: https://github.com/kubernetes-sigs/metrics-server
+  sources: ['https://github.com/kubernetes-sigs/metrics-server/tree/metrics-server-helm-chart-3.14.0/charts/metrics-server']
+  license: Apache-2.0
+  keywords: [metrics, metrics-server, autoscaling, example]
+spec:
+  type: application
+  appVersion: "0.9.0"
+  piriVersion: ">=0.1.0"
+  # The RoleBinding to extension-apiserver-authentication-reader must live
+  # in kube-system, whatever the release namespace (policy PIRI007).
+  multiNamespace: true
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+    defaultProfile: "1.34"
+  crds:
+    # cert-manager Certificate and Issuer types for tls.type=cert-manager.
+    # cert-manager installs these CRDs; this package only creates objects.
+    typesOnly: [crds/*.yaml]
+  dependencies:
+    - name: monitoring
+      path: ../monitoring

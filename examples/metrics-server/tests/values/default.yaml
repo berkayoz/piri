@@ -1,0 +1,2 @@
+# Defaults, installed in kube-system as upstream recommends.
+# piri:test namespace=kube-system

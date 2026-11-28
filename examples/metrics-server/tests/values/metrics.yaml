@@ -1,0 +1,8 @@
+# /metrics readable without auth. serviceMonitor is set, but the offline
+# profile doesn't serve the ServiceMonitor API, so none is rendered (a render
+# warning says so); tests/main_test.star covers the API-available case.
+# piri:test namespace=kube-system
+metrics:
+  enabled: true
+serviceMonitor:
+  enabled: true

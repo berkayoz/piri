@@ -1,0 +1,9 @@
+# Installed outside kube-system: the auth-reader RoleBinding stays in
+# kube-system (spec.multiNamespace), everything namespaced follows the release.
+# piri:test release=ms namespace=monitoring
+fullnameOverride: metrics
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/metrics-server
+commonLabels:
+  team: platform

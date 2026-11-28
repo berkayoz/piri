@@ -1,0 +1,16 @@
+# cert-manager with a ClusterIssuer that already exists: no Issuer is rendered.
+# piri:test namespace=kube-system
+tls:
+  type: cert-manager
+  certManager:
+    addInjectorAnnotations: false
+    existingIssuer:
+      enabled: true
+      kind: ClusterIssuer
+      name: internal-ca
+apiService:
+  insecureSkipTLSVerify: false
+  caBundle: |
+    -----BEGIN CERTIFICATE-----
+    MIIBdzCCAR2gAwIBAgIBADAKBggqhkjOPQQDAjAjMSEwHwYDVQQDDBhrM3Mtc2Vy
+    -----END CERTIFICATE-----

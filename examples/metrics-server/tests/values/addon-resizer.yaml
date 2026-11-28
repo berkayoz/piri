@@ -1,0 +1,7 @@
+# The addon-resizer sidecar scales metrics-server's resources with the cluster.
+# piri:test namespace=kube-system
+addonResizer:
+  enabled: true
+  nanny:
+    extraMemory: 4Mi
+    minClusterSize: 50

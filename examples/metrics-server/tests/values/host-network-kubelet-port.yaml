@@ -1,0 +1,3 @@
+# piri:test expect-error="10250 is the kubelet's port"
+hostNetwork:
+  enabled: true
