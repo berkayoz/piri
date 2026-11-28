@@ -9,6 +9,7 @@ import (
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
+	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/schema"
 )
 
@@ -31,15 +32,21 @@ func (e *Evaluator) Schema(s *Scope) (*schema.Schema, starlark.Value, error) {
 
 func (e *Evaluator) loadSchema(s *Scope) (*schema.Schema, starlark.Value, error) {
 	pkg := s.Package()
-	file := pkg.Manifest.Spec.Values.Schema
+	file, err := SchemaFileOf(pkg)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %v", s.Label, err)
+	}
 	if file == "" {
-		if !pkg.Exists("schema.star") {
-			return schema.Open(), nil, nil
-		}
-		file = "schema.star"
+		return schema.Open(), nil, nil
 	}
 	if strings.HasSuffix(file, ".json") {
-		return nil, nil, fmt.Errorf("%s: JSON Schema values files are not supported yet (planned for M2); use schema.star", s.Filename(file))
+		// docs/05: the JSON Schema is used directly; no validate() hook.
+		data, err := pkg.ReadFile(file)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", s.Filename(file), err)
+		}
+		sch, err := schema.FromJSON(s.Filename(file), data)
+		return sch, nil, err
 	}
 	globals, err := e.LoadModuleIn(s, file)
 	if err != nil {
@@ -61,6 +68,25 @@ func (e *Evaluator) loadSchema(s *Scope) (*schema.Schema, starlark.Value, error)
 		validateFn = v
 	}
 	return sch, validateFn, nil
+}
+
+// SchemaFileOf returns a package's values schema file: spec.values.schema,
+// else schema.star or values.schema.json if present (docs/03: exactly one).
+// It returns "" for packages without a schema.
+func SchemaFileOf(pkg *pkgsrc.Package) (string, error) {
+	if f := pkg.Manifest.Spec.Values.Schema; f != "" {
+		return f, nil
+	}
+	star, js := pkg.Exists("schema.star"), pkg.Exists("values.schema.json")
+	switch {
+	case star && js:
+		return "", fmt.Errorf("both schema.star and values.schema.json exist; a package has exactly one values schema (set spec.values.schema to choose)")
+	case star:
+		return "schema.star", nil
+	case js:
+		return "values.schema.json", nil
+	}
+	return "", nil
 }
 
 // depSchema implements s.dep(alias) for the calling package.
