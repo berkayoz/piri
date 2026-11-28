@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"go.starlark.net/syntax"
 
@@ -91,7 +92,12 @@ func normalize(res *Result, prof *profile.Profile, crds *crd.Set, strictKinds bo
 				report(o, diag.Error, where+": metadata.name is required")
 				continue
 			}
-			if len(name) > 253 || !dnsSubdomain.MatchString(name) {
+			if o.Group() == "rbac.authorization.k8s.io" {
+				// RBAC names are path segments, so "system:metrics-server" is valid.
+				if name == "." || name == ".." || strings.ContainsAny(name, "/%") {
+					report(o, diag.Error, fmt.Sprintf("%s: metadata.name %q is not a valid path segment name (no \"/\" or \"%%\", not \".\" or \"..\")", where, name))
+				}
+			} else if len(name) > 253 || !dnsSubdomain.MatchString(name) {
 				report(o, diag.Error, fmt.Sprintf("%s: metadata.name %q is not a valid DNS subdomain name", where, name))
 			}
 

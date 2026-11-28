@@ -404,19 +404,27 @@ func seqElems(v starlark.Value) ([]starlark.Value, bool) {
 
 // hint returns a ` (did you mean "x"?)` suffix when a close match exists.
 func hint(name string, candidates []string) string {
-	best, bestD := "", math.MaxInt
-	sort.Strings(candidates)
-	for _, c := range candidates {
-		d := levenshtein(strings.ToLower(name), strings.ToLower(c))
-		if d < bestD {
-			best, bestD = c, d
-		}
-	}
 	limit := len(name) / 3
 	if limit < 2 {
 		limit = 2
 	}
-	if best != "" && bestD <= limit {
+	best, bestD := "", math.MaxInt
+	sort.Strings(candidates)
+	ln := strings.ToLower(name)
+	for _, c := range candidates {
+		lc := strings.ToLower(c)
+		d := levenshtein(ln, lc)
+		// Close by edit distance, or sharing a long prefix
+		// (replicaCount -> replicas).
+		p := commonPrefix(ln, lc)
+		if d > limit && (p < 5 || float64(p) < 0.6*float64(min(len(ln), len(lc)))) {
+			continue
+		}
+		if d < bestD {
+			best, bestD = c, d
+		}
+	}
+	if best != "" {
 		return fmt.Sprintf(" (did you mean %q?)", best)
 	}
 	return ""
@@ -443,4 +451,12 @@ func levenshtein(a, b string) int {
 		prev, cur = cur, prev
 	}
 	return prev[len(b)]
+}
+
+func commonPrefix(a, b string) int {
+	n := 0
+	for n < len(a) && n < len(b) && a[n] == b[n] {
+		n++
+	}
+	return n
 }

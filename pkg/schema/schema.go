@@ -162,6 +162,9 @@ func (a *applier) walk(s *Schema, v any, present bool, path string) any {
 	case Any:
 		return v
 	case K8s:
+		if m, ok := v.(map[string]any); ok {
+			v = a.mergeDefault(s, m, path)
+		}
 		vd := &typed.Validator{Bundle: s.k8sBundle}
 		for _, err := range vd.ValidateField(s.K8sField, v, path) {
 			msg := err.Error()
@@ -252,6 +255,7 @@ func (a *applier) walk(s *Schema, v any, present bool, path string) any {
 			a.problem(path, "want map, got %s", typeName(v))
 			return v
 		}
+		m = a.mergeDefault(s, m, path)
 		out := make(map[string]any, len(m))
 		for _, k := range sortedKeys(m) {
 			if m[k] == nil {
@@ -266,16 +270,7 @@ func (a *applier) walk(s *Schema, v any, present bool, path string) any {
 			a.problem(path, "want object, got %s", typeName(v))
 			return v
 		}
-		if s.HasDefault {
-			if dm, ok := s.Default.(map[string]any); ok {
-				m = mergeUnder(dm, m)
-				for p, ks := range s.DefaultOrder {
-					if _, have := a.res.Order[path+p]; !have {
-						a.res.Order[path+p] = append([]string(nil), ks...)
-					}
-				}
-			}
-		}
+		m = a.mergeDefault(s, m, path)
 		out := map[string]any{}
 		for _, k := range sortedKeys(m) {
 			if _, known := s.Fields[k]; known {
@@ -450,6 +445,39 @@ func (a *applier) collectSensitive(v any, path string) {
 
 // mergeUnder returns over merged onto a copy of base: maps merge
 // recursively, everything else in over replaces.
+// mergeDefault merges a set map over the schema's map default: defaults are
+// the lowest values layer and maps merge recursively (docs/05), so setting
+// resources.requests.cpu keeps the default limits.
+func (a *applier) mergeDefault(s *Schema, m map[string]any, path string) map[string]any {
+	if !s.HasDefault {
+		return m
+	}
+	dm, ok := s.Default.(map[string]any)
+	if !ok {
+		return m
+	}
+	for p, ks := range s.DefaultOrder {
+		have := a.res.Order[path+p]
+		merged := append([]string(nil), ks...)
+		for _, k := range have {
+			if !contains(merged, k) {
+				merged = append(merged, k)
+			}
+		}
+		a.res.Order[path+p] = merged
+	}
+	return mergeUnder(dm, m)
+}
+
+func contains(xs []string, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
 func mergeUnder(base, over map[string]any) map[string]any {
 	out := values.DeepCopy(base).(map[string]any)
 	for k, v := range over {

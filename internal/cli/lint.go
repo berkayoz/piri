@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
@@ -62,6 +63,7 @@ against each bundled Kubernetes version within spec.kube.versions.`,
 				dir = args[0]
 			}
 			r := lintPackage(g, &f, dir)
+			r.errors, r.warnings = groupByVersion(r.errors), groupByVersion(r.warnings)
 			for _, d := range append(r.errors, r.warnings...) {
 				fmt.Fprintln(g.out, d.Format())
 			}
@@ -236,4 +238,42 @@ func orDefault(s, d string) string {
 		return d
 	}
 	return s
+}
+
+var kubeNoteRe = regexp.MustCompile(` @ Kubernetes ([0-9.]+)$`)
+
+// groupByVersion merges diagnostics that differ only in the Kubernetes
+// version of their "while rendering" note, so a finding is reported once
+// with every version it occurs on.
+func groupByVersion(ds []*diag.Diagnostic) []*diag.Diagnostic {
+	var out []*diag.Diagnostic
+	index := map[string]int{}
+	versions := map[int][]string{}
+	for _, d := range ds {
+		if len(d.Notes) == 0 {
+			out = append(out, d)
+			continue
+		}
+		last := d.Notes[len(d.Notes)-1]
+		m := kubeNoteRe.FindStringSubmatch(last)
+		if m == nil {
+			out = append(out, d)
+			continue
+		}
+		c := *d
+		c.Notes = append(append([]string(nil), d.Notes[:len(d.Notes)-1]...), strings.TrimSuffix(last, m[0]))
+		key := c.Format()
+		if i, ok := index[key]; ok {
+			versions[i] = append(versions[i], m[1])
+			continue
+		}
+		index[key] = len(out)
+		versions[len(out)] = []string{m[1]}
+		out = append(out, &c)
+	}
+	for i, vs := range versions {
+		d := out[i]
+		d.Notes[len(d.Notes)-1] += " @ Kubernetes " + strings.Join(vs, ", ")
+	}
+	return out
 }

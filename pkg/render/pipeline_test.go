@@ -485,3 +485,38 @@ def main(ctx):
 		t.Errorf("warnings = %v", res.Warnings)
 	}
 }
+
+func TestM1Fixes(t *testing.T) {
+	dir := pkg(t, map[string]string{
+		"schema.star": `load("@std//schema", "s")
+schema = s.object(
+    replicas = s.int(default = 1),
+    resources = s.k8s("core/v1", "ResourceRequirements", default = {"requests": {"cpu": "1", "memory": "1Mi"}, "limits": {"memory": "1Mi"}}),
+    annotations = s.map(s.string(), default = {"a": "1"}),
+)
+`,
+		"main.star": `load("@k8s//rbac/v1", "ClusterRole")
+def main(ctx):
+    return [ClusterRole(metadata = {"name": "system:foo", "annotations": ctx.values.annotations}, rules = []),
+            {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"r": json.encode(ctx.values.resources)}}]
+`,
+	})
+	res, err := Render(Request{PackageDir: dir, Sets: []SetArg{{Arg: "resources.requests.cpu=2,annotations.b=x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range res.Objects() {
+		switch o.Kind() {
+		case "ConfigMap":
+			if got := o.Data["data"].(map[string]any)["r"]; got != `{"limits":{"memory":"1Mi"},"requests":{"cpu":2,"memory":"1Mi"}}` {
+				t.Errorf("s.k8s default not merged: %v", got)
+			}
+		case "ClusterRole":
+			ann := o.Data["metadata"].(map[string]any)["annotations"].(map[string]any)
+			if ann["a"] != "1" || ann["b"] != "x" {
+				t.Errorf("s.map default not merged: %v", ann)
+			}
+		}
+	}
+	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "replicaCount=2"}}}), `did you mean "replicas"?`)
+}

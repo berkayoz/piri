@@ -31,6 +31,13 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 - **Library API**: `piri.WithPolicy(cfg)`; renders through `piri.NewRenderer` run policy and resolve `path:` dependencies.
 - **Examples**: `examples/monitoring` (a library with the Prometheus Operator ServiceMonitor CRD v0.95.0 in `typesOnly` and a `service_monitor()` helper). CI lints every example, runs `piri test` on every application example, and compares their renders across Linux, macOS and Windows.
 
+### Fixed (found by the chart ports)
+
+- **Map defaults merge with values** (docs/05: defaults are the lowest layer, maps merge recursively). Setting `resources.requests.cpu` on an `s.k8s(...)` field with a default kept only what was set; now the default's other keys (limits, memory request) stay. The same applies to `s.map` defaults and, as before, `s.object` defaults. Map key order is the default's keys, then the values' new keys. A consequence: a key of a map default can't be removed with `null` (that resets it to the default).
+- **RBAC object names may contain `:`**: Role, ClusterRole, RoleBinding and ClusterRoleBinding names are checked as path segments (as Kubernetes does), not DNS subdomains, so `system:metrics-server` renders.
+- **"Did you mean" also suggests names that share a long prefix** (`replicaCount` → `replicas`, the docs/05 example), not only names within a small edit distance.
+- **`piri lint` reports a finding once** with the Kubernetes versions it occurs on (`while rendering defaults @ Kubernetes 1.34, 1.35, 1.36, 1.37`), instead of once per version.
+
 ### Implementation choices that differ from or go beyond `docs/` (M1)
 
 1. **`@crd` modules export one constructor per kind**, not one per schema. CRD sub-schemas are anonymous, so there are no names like `DeploymentSpec` to export; nested values are written as dicts and are still checked.
