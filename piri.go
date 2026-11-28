@@ -124,7 +124,7 @@ func (r *Renderer) Render(ctx context.Context, req RenderRequest) (*Result, erro
 	}
 	rr := render.Request{
 		Context:     ctx,
-		PackageDir:  req.Package,
+		Package:     req.Package,
 		ReleaseName: req.Release.Name,
 		Namespace:   req.Release.Namespace,
 		Profile:     r.opts.profile,

@@ -23,67 +23,67 @@ const (
 
 // Manifest is the parsed piri.yaml.
 type Manifest struct {
-	APIVersion string   `yaml:"apiVersion"`
-	Kind       string   `yaml:"kind"`
-	Metadata   Metadata `yaml:"metadata"`
-	Spec       Spec     `yaml:"spec"`
+	APIVersion string   `yaml:"apiVersion" json:"apiVersion"`
+	Kind       string   `yaml:"kind" json:"kind"`
+	Metadata   Metadata `yaml:"metadata" json:"metadata"`
+	Spec       Spec     `yaml:"spec" json:"spec"`
 }
 
 type Metadata struct {
-	Name        string       `yaml:"name"`
-	Version     string       `yaml:"version"`
-	Description string       `yaml:"description,omitempty"`
-	Home        string       `yaml:"home,omitempty"`
-	Sources     []string     `yaml:"sources,omitempty"`
-	License     string       `yaml:"license,omitempty"`
-	Maintainers []Maintainer `yaml:"maintainers,omitempty"`
-	Keywords    []string     `yaml:"keywords,omitempty"`
-	Icon        string       `yaml:"icon,omitempty"`
+	Name        string       `yaml:"name" json:"name"`
+	Version     string       `yaml:"version" json:"version"`
+	Description string       `yaml:"description,omitempty" json:"description,omitempty"`
+	Home        string       `yaml:"home,omitempty" json:"home,omitempty"`
+	Sources     []string     `yaml:"sources,omitempty" json:"sources,omitempty"`
+	License     string       `yaml:"license,omitempty" json:"license,omitempty"`
+	Maintainers []Maintainer `yaml:"maintainers,omitempty" json:"maintainers,omitempty"`
+	Keywords    []string     `yaml:"keywords,omitempty" json:"keywords,omitempty"`
+	Icon        string       `yaml:"icon,omitempty" json:"icon,omitempty"`
 }
 
 type Maintainer struct {
-	Name  string `yaml:"name"`
-	Email string `yaml:"email,omitempty"`
-	URL   string `yaml:"url,omitempty"`
+	Name  string `yaml:"name" json:"name"`
+	Email string `yaml:"email,omitempty" json:"email,omitempty"`
+	URL   string `yaml:"url,omitempty" json:"url,omitempty"`
 }
 
 type Spec struct {
-	Type           string       `yaml:"type"`
-	AppVersion     string       `yaml:"appVersion,omitempty"`
-	Entrypoint     string       `yaml:"entrypoint,omitempty"`
-	PiriVersion    string       `yaml:"piriVersion,omitempty"`
-	MultiNamespace bool         `yaml:"multiNamespace,omitempty"`
-	Kube           Kube         `yaml:"kube,omitempty"`
-	Values         Values       `yaml:"values,omitempty"`
-	CRDs           CRDs         `yaml:"crds,omitempty"`
-	Dependencies   []Dependency `yaml:"dependencies,omitempty"`
+	Type           string       `yaml:"type" json:"type"`
+	AppVersion     string       `yaml:"appVersion,omitempty" json:"appVersion,omitempty"`
+	Entrypoint     string       `yaml:"entrypoint,omitempty" json:"entrypoint,omitempty"`
+	PiriVersion    string       `yaml:"piriVersion,omitempty" json:"piriVersion,omitempty"`
+	MultiNamespace bool         `yaml:"multiNamespace,omitempty" json:"multiNamespace,omitempty"`
+	Kube           Kube         `yaml:"kube,omitempty" json:"kube,omitzero"`
+	Values         Values       `yaml:"values,omitempty" json:"values,omitzero"`
+	CRDs           CRDs         `yaml:"crds,omitempty" json:"crds,omitzero"`
+	Dependencies   []Dependency `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
 }
 
 type Kube struct {
-	Versions       string `yaml:"versions,omitempty"`
-	DefaultProfile string `yaml:"defaultProfile,omitempty"`
+	Versions       string `yaml:"versions,omitempty" json:"versions,omitempty"`
+	DefaultProfile string `yaml:"defaultProfile,omitempty" json:"defaultProfile,omitempty"`
 }
 
 type Values struct {
-	Schema string `yaml:"schema,omitempty"`
+	Schema string `yaml:"schema,omitempty" json:"schema,omitempty"`
 }
 
 type CRDs struct {
-	Install   []string `yaml:"install,omitempty"`
-	TypesOnly []string `yaml:"typesOnly,omitempty"`
+	Install   []string `yaml:"install,omitempty" json:"install,omitempty"`
+	TypesOnly []string `yaml:"typesOnly,omitempty" json:"typesOnly,omitempty"`
 }
 
 type Dependency struct {
-	Name    string   `yaml:"name"`
-	Ref     string   `yaml:"ref,omitempty"`
-	Version string   `yaml:"version,omitempty"`
-	Path    string   `yaml:"path,omitempty"`
-	Helm    *HelmDep `yaml:"helm,omitempty"`
+	Name    string   `yaml:"name" json:"name"`
+	Ref     string   `yaml:"ref,omitempty" json:"ref,omitempty"`
+	Version string   `yaml:"version,omitempty" json:"version,omitempty"`
+	Path    string   `yaml:"path,omitempty" json:"path,omitempty"`
+	Helm    *HelmDep `yaml:"helm,omitempty" json:"helm,omitempty"`
 }
 
 type HelmDep struct {
-	Repo  string `yaml:"repo"`
-	Chart string `yaml:"chart"`
+	Repo  string `yaml:"repo" json:"repo"`
+	Chart string `yaml:"chart" json:"chart"`
 }
 
 var (

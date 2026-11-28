@@ -155,7 +155,7 @@ def main(ctx):
         service_monitor("web", "http"),
     ]
 `, nil)
-	res, err := Render(Request{PackageDir: dir, ReleaseName: "web", Namespace: "prod"})
+	res, err := Render(Request{Package: dir, ReleaseName: "web", Namespace: "prod"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ def main(ctx):
 
 	// User values reach the dependency through s.dep, and are validated
 	// against its schema.
-	res, err = Render(Request{PackageDir: dir, Sets: []SetArg{{Arg: "redis.config.replicas=5"}}})
+	res, err = Render(Request{Package: dir, Sets: []SetArg{{Arg: "redis.config.replicas=5"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,9 +211,9 @@ def main(ctx):
 			t.Errorf("replicas = %v, want 5", o.Data["spec"].(map[string]any)["replicas"])
 		}
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "redis.config.replicaz=5"}}}),
+	wantErr(t, renderErr(t, Request{Package: dir, Sets: []SetArg{{Arg: "redis.config.replicaz=5"}}}),
 		`unknown key ".redis.config.replicaz"`, `did you mean "replicas"?`)
-	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "redis.config.replicas=0"}}}),
+	wantErr(t, renderErr(t, Request{Package: dir, Sets: []SetArg{{Arg: "redis.config.replicas=0"}}}),
 		`.redis.config.replicas`)
 }
 
@@ -239,7 +239,7 @@ def main(ctx):
         }),
     ]
 `, nil)
-	res, err := Render(Request{PackageDir: dir, ReleaseName: "web"})
+	res, err := Render(Request{Package: dir, ReleaseName: "web"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestDependencyErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := depTree(t, tc.main, tc.extra)
-			wantErr(t, renderErr(t, Request{PackageDir: dir}), tc.want...)
+			wantErr(t, renderErr(t, Request{Package: dir}), tc.want...)
 		})
 	}
 }
@@ -310,20 +310,20 @@ func TestDependencyResolution(t *testing.T) {
 		"a/main.star": "def main(ctx):\n    return []\n",
 		"b/piri.yaml": manifestYAML("b", "library", "  dependencies:\n    - name: a\n      path: ../a\n"),
 	})
-	wantErr(t, renderErr(t, Request{PackageDir: filepath.Join(dir, "a")}), "dependency cycle")
+	wantErr(t, renderErr(t, Request{Package: filepath.Join(dir, "a")}), "dependency cycle")
 
 	dir = tree(t, map[string]string{
 		"a/piri.yaml": manifestYAML("a", "application", "  dependencies:\n    - name: b\n      path: ../b\n      version: ^2.0.0\n"),
 		"a/main.star": "def main(ctx):\n    return []\n",
 		"b/piri.yaml": manifestYAML("b", "library", ""),
 	})
-	wantErr(t, renderErr(t, Request{PackageDir: filepath.Join(dir, "a")}), `b@1.2.0 doesn't satisfy version "^2.0.0"`)
+	wantErr(t, renderErr(t, Request{Package: filepath.Join(dir, "a")}), `b@1.2.0 doesn't satisfy version "^2.0.0"`)
 
 	dir = tree(t, map[string]string{
 		"a/piri.yaml": manifestYAML("a", "application", "  dependencies:\n    - name: b\n      ref: oci://ghcr.io/x/b\n      version: ^1.0.0\n"),
 		"a/main.star": "def main(ctx):\n    return []\n",
 	})
-	wantErr(t, renderErr(t, Request{PackageDir: filepath.Join(dir, "a")}), "planned for M2")
+	wantErr(t, renderErr(t, Request{Package: filepath.Join(dir, "a")}), "no piri.lock; run piri deps update")
 
 	// Depth limit: a chain of 18 libraries.
 	files := map[string]string{"p0/main.star": "def main(ctx):\n    return []\n"}
@@ -336,7 +336,7 @@ func TestDependencyResolution(t *testing.T) {
 	}
 	files["p18/piri.yaml"] = manifestYAML("p18", "library", "")
 	dir = tree(t, files)
-	wantErr(t, renderErr(t, Request{PackageDir: filepath.Join(dir, "p0")}), "dependency depth limit of 16 exceeded")
+	wantErr(t, renderErr(t, Request{Package: filepath.Join(dir, "p0")}), "dependency depth limit of 16 exceeded")
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
@@ -351,7 +351,7 @@ func TestCRDTypes(t *testing.T) {
 		"tests/x/.keep":   "",
 		"files/unused.md": "",
 	})
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,13 +364,13 @@ func TestCRDTypes(t *testing.T) {
 	}
 	// Unknown fields fail at the call site, typed like @k8s.
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("load(\"//bad.star\", \"x\")\ndef main(ctx):\n    return []\n"), 0o644)
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), `unknown field "endpoint"`, `did you mean "endpoints"?`, "--> bad.star:2:")
+	wantErr(t, renderErr(t, Request{Package: dir}), `unknown field "endpoint"`, `did you mean "endpoints"?`, "--> bad.star:2:")
 	// Required fields and untyped dicts are checked in Normalize.
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n    return [{\"apiVersion\": \"monitoring.coreos.com/v1\", \"kind\": \"ServiceMonitor\", \"metadata\": {\"name\": \"y\"}, \"spec\": {\"jobLabel\": 1}}]\n"), 0o644)
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), `missing required field "selector"`, "spec.jobLabel: want string")
+	wantErr(t, renderErr(t, Request{Package: dir}), `missing required field "selector"`, "spec.jobLabel: want string")
 	// s.crd values are validated.
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n    return []\n"), 0o644)
-	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "sm.spec.jobLabell=x"}}}), `unknown`, "jobLabell")
+	wantErr(t, renderErr(t, Request{Package: dir, Sets: []SetArg{{Arg: "sm.spec.jobLabell=x"}}}), `unknown`, "jobLabell")
 }
 
 // None in values passed from Starlark unsets a value, like null in YAML.
@@ -378,7 +378,7 @@ func TestDependencyValuesNone(t *testing.T) {
 	dir := depTree(t, `def main(ctx):
     return [ctx.deps.redis.render(values = {"replicas": None, "image": "redis:8"})]
 `, nil)
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +408,7 @@ def main(ctx):
     return [sm]
 `,
 	})
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,6 +425,6 @@ def main(ctx):
 		`x = ServiceMonitor.type("spec..x")`:                         `invalid path segment`,
 	} {
 		os.WriteFile(filepath.Join(dir, "main.star"), []byte("load(\"@crd//monitoring.coreos.com/v1\", \"ServiceMonitor\")\n"+src+"\ndef main(ctx):\n    return []\n"), 0o644)
-		wantErr(t, renderErr(t, Request{PackageDir: dir}), want)
+		wantErr(t, renderErr(t, Request{Package: dir}), want)
 	}
 }

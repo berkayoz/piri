@@ -30,7 +30,7 @@ func TestExampleGolden(t *testing.T) {
 			continue
 		}
 		t.Run(c.Name, func(t *testing.T) {
-			req := Request{PackageDir: examplePkg, ValuesFiles: []string{c.Path}, ReleaseName: c.Release, Namespace: c.Namespace, KubeVersion: c.Kube}
+			req := Request{Package: examplePkg, ValuesFiles: []string{c.Path}, ReleaseName: c.Release, Namespace: c.Namespace, KubeVersion: c.Kube}
 			first := renderYAML(t, req)
 			for i := 0; i < 3; i++ {
 				if again := renderYAML(t, req); again != first {
@@ -65,7 +65,7 @@ func TestExampleExpectedErrors(t *testing.T) {
 			continue
 		}
 		t.Run(c.Name, func(t *testing.T) {
-			_, err := Render(Request{PackageDir: examplePkg, ValuesFiles: []string{c.Path}})
+			_, err := Render(Request{Package: examplePkg, ValuesFiles: []string{c.Path}})
 			if err == nil || !strings.Contains(err.Error(), c.ExpectError) {
 				t.Fatalf("want error containing %q, got %v", c.ExpectError, err)
 			}

@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/spf13/cobra"
 
 	"piri.dev/piri/internal/version"
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/registry"
+	"piri.dev/piri/pkg/resolve"
 )
 
 // Exit codes (docs/09-cli.md#exit-codes).
@@ -23,7 +26,29 @@ type globals struct {
 	debug bool
 	out   io.Writer
 	err   io.Writer
+	in    io.Reader
+
+	cacheDir       string
+	registryConfig string
+	plainHTTP      []string
+
+	res *resolve.Resolver
 }
+
+// resolver is the process-wide package resolver: one cache, one set of
+// registry credentials.
+func (g *globals) resolver() *resolve.Resolver {
+	if g.res == nil {
+		g.res = &resolve.Resolver{
+			CacheDir: g.cacheDir,
+			Registry: registry.Options{ConfigFile: g.registryConfig, PlainHTTP: g.plainHTTP},
+		}
+	}
+	return g.res
+}
+
+// store is the registry store behind the resolver.
+func (g *globals) store() (*registry.Store, error) { return g.resolver().RegistryStore() }
 
 // exitError carries a specific exit code.
 type exitError struct {
@@ -35,7 +60,12 @@ func (e *exitError) Error() string { return e.err.Error() }
 
 // Execute runs the CLI and returns the process exit code.
 func Execute(args []string, stdout, stderr io.Writer) int {
-	g := &globals{out: stdout, err: stderr}
+	return ExecuteIO(args, os.Stdin, stdout, stderr)
+}
+
+// ExecuteIO is Execute with a given stdin.
+func ExecuteIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	g := &globals{in: stdin, out: stdout, err: stderr}
 	root := &cobra.Command{
 		Use:           "piri",
 		Short:         "Kubernetes packages written in Starlark",
@@ -47,8 +77,14 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.SetArgs(args)
-	root.PersistentFlags().BoolVar(&g.debug, "debug", false, "verbose output, including Starlark print()")
-	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g), newPackageCmd(g), newVersionCmd(g))
+	pf := root.PersistentFlags()
+	pf.BoolVar(&g.debug, "debug", false, "verbose output, including Starlark print()")
+	pf.StringVar(&g.cacheDir, "cache-dir", "", "package cache directory (default $XDG_CACHE_HOME/piri)")
+	pf.StringVar(&g.registryConfig, "registry-config", "", "registry credentials file (default: Docker config and credential helpers)")
+	pf.StringSliceVar(&g.plainHTTP, "plain-http", nil, "registries (host[:port]) to reach over plain HTTP, for local test registries")
+	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g),
+		newPackageCmd(g), newPullCmd(g), newDepsCmd(g), newLoginCmd(g), newLogoutCmd(g),
+		newVersionCmd(g))
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(stderr, err)

@@ -5,6 +5,7 @@
 package testing
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -43,7 +44,7 @@ type Options struct {
 	// names are "values/<case>", test names "<file>:<function>".
 	Run *regexp.Regexp
 	// Base holds render options shared by every render (profile flags,
-	// limits). PackageDir, values, release and kube version are set per
+	// limits). Package, values, release and kube version are set per
 	// render.
 	Base render.Request
 	// Out receives the report.
@@ -55,6 +56,14 @@ type Summary struct {
 	Passed, Failed int
 	// Updated lists snapshot files written or removed with Update.
 	Updated []string
+}
+
+// resolver is the resolver renders use.
+func (o *Options) resolver() *resolve.Resolver {
+	if o.Base.Resolver == nil {
+		o.Base.Resolver = &resolve.Resolver{}
+	}
+	return o.Base.Resolver
 }
 
 // Runner runs the tests of one package.
@@ -71,7 +80,7 @@ func Run(opts Options) (*Summary, error) {
 	if opts.Out == nil {
 		opts.Out = io.Discard
 	}
-	tree, err := resolve.Resolve(opts.Dir)
+	tree, err := opts.resolver().Resolve(context.Background(), opts.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +137,7 @@ func label(version string) string {
 // request returns the render request for one version.
 func (r *Runner) request(version string) render.Request {
 	req := r.opts.Base
-	req.PackageDir = r.opts.Dir
+	req.Package = r.opts.Dir
 	req.SkipPolicy = true
 	req.Debug = nil
 	req.Layers = append([]*values.Values(nil), req.Layers...)
@@ -390,7 +399,7 @@ func (r *Runner) stepBudget() uint64 {
 // loadTestFile evaluates a test file in the package (it may load package
 // files) against one Kubernetes version.
 func (r *Runner) loadTestFile(rel, version string) (*eval.Evaluator, starlark.StringDict, error) {
-	tree, err := resolve.Resolve(r.opts.Dir)
+	tree, err := r.opts.resolver().Resolve(context.Background(), r.opts.Dir)
 	if err != nil {
 		return nil, nil, err
 	}

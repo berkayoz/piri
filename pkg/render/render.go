@@ -41,7 +41,12 @@ type Request struct {
 	// Profile overrides ProfileFile and KubeVersion (library use).
 	Profile *profile.Profile
 
-	PackageDir  string
+	// Package is a package directory, a .piri.tgz archive or an oci://
+	// reference.
+	Package string
+	// Resolver resolves Package and its OCI dependencies (nil: the default
+	// cache and registry credentials).
+	Resolver    *resolve.Resolver
 	ValuesFiles []string
 	Sets        []SetArg
 	// Layers are extra values layers applied after files and before Sets.
@@ -226,7 +231,11 @@ func Render(req Request) (*Result, error) {
 	if req.MaxOutput <= 0 {
 		req.MaxOutput = DefaultMaxOutput
 	}
-	tree, err := resolve.Resolve(req.PackageDir)
+	rs := req.Resolver
+	if rs == nil {
+		rs = &resolve.Resolver{}
+	}
+	tree, err := rs.Resolve(req.Context, req.Package)
 	if err != nil {
 		return nil, stageErr("package", err)
 	}

@@ -30,6 +30,7 @@ type renderFlags struct {
 	maxObjects           int
 	maxOutputMiB         int
 	policyFile           string
+	version              string
 }
 
 func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
@@ -41,6 +42,7 @@ func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
 		fs.StringArrayVar(&f.setFile, "set-file", nil, "set values from files: key=path")
 		fs.StringVar(&f.name, "name", "", "release name (default: package name)")
 		fs.StringVarP(&f.namespace, "namespace", "n", "default", "release namespace")
+		fs.StringVar(&f.version, "version", "", "version constraint for an oci:// package without a tag (e.g. ^1.4)")
 	}
 	fs.StringVar(&f.profileFile, "profile", "", "kube profile file (kind: KubeProfile); replaces --kube-version")
 	fs.StringVar(&f.kubeVersion, "kube-version", "", "target Kubernetes version (default: package defaultProfile)")
@@ -55,7 +57,7 @@ func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
 
 func (f *renderFlags) request(g *globals, dir string) (render.Request, error) {
 	req := render.Request{
-		PackageDir:           dir,
+		Package:              dir,
 		ValuesFiles:          f.valuesFiles,
 		ReleaseName:          f.name,
 		Namespace:            f.namespace,
@@ -68,6 +70,8 @@ func (f *renderFlags) request(g *globals, dir string) (render.Request, error) {
 		MaxObjects:           f.maxObjects,
 		MaxOutput:            f.maxOutputMiB << 20,
 	}
+	req.Resolver = g.resolver()
+	req.Resolver.Version = f.version
 	if g.debug {
 		req.Debug = g.err
 	}
@@ -97,10 +101,12 @@ func newRenderCmd(g *globals) *cobra.Command {
 		noSourceCmts bool
 	)
 	cmd := &cobra.Command{
-		Use:   "render [package-dir]",
+		Use:   "render [package]",
 		Short: "Render a package to Kubernetes objects (no cluster access)",
 		Example: `  piri render ./myapp
   piri render ./myapp -f prod.yaml --set replicas=3 --name web -n prod
+  piri render oci://ghcr.io/acme/myapp:1.4.0 -f prod.yaml
+  piri render oci://ghcr.io/acme/myapp --version ^1.4
   piri render ./myapp -o inventory
   piri render ./myapp -o dir=out/`,
 		Args: cobra.MaximumNArgs(1),

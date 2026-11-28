@@ -67,7 +67,7 @@ def main(ctx):
         Namespace(metadata = {"name": "ns1"}),
     ]
 `})
-	res, err := Render(Request{PackageDir: dir, ReleaseName: "rel", Namespace: "prod", SkipPolicy: true})
+	res, err := Render(Request{Package: dir, ReleaseName: "rel", Namespace: "prod", SkipPolicy: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ def main(ctx):
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			wantErr(t, renderErr(t, Request{PackageDir: pkg(t, map[string]string{"main.star": tc.main})}), tc.want...)
+			wantErr(t, renderErr(t, Request{Package: pkg(t, map[string]string{"main.star": tc.main})}), tc.want...)
 		})
 	}
 }
@@ -161,14 +161,14 @@ func TestUnknownKindWarnsOrFails(t *testing.T) {
 def main(ctx):
     return [{"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"name": "w"}}]
 `})
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0].Message, "unknown kind example.com/v1 Widget") {
 		t.Errorf("warnings = %v", res.Warnings)
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, StrictKinds: true}), "unknown kind")
+	wantErr(t, renderErr(t, Request{Package: dir, StrictKinds: true}), "unknown kind")
 }
 
 func TestPhases(t *testing.T) {
@@ -190,7 +190,7 @@ def main(ctx):
         }),
     ]
 `})
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestPhaseValidation(t *testing.T) {
 		`phase("x", [phase("y", [])])`:      "cannot be nested",
 	} {
 		dir := pkg(t, map[string]string{"main.star": "load(\"@std//lifecycle\", \"phase\")\ndef main(ctx):\n    return [" + main + "]\n"})
-		wantErr(t, renderErr(t, Request{PackageDir: dir}), want)
+		wantErr(t, renderErr(t, Request{Package: dir}), want)
 	}
 }
 
@@ -248,7 +248,7 @@ def main(ctx):
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Render(Request{PackageDir: dir, ValuesFiles: []string{filepath.Join(dir, "prod.yaml")}, Layers: []*values.Values{set}})
+	res, err := Render(Request{Package: dir, ValuesFiles: []string{filepath.Join(dir, "prod.yaml")}, Layers: []*values.Values{set}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,12 +258,12 @@ def main(ctx):
 	}
 
 	setBad, _ := values.ParseSet(values.SetInfer, "replicas=9")
-	wantErr(t, renderErr(t, Request{PackageDir: dir, Layers: []*values.Values{setBad}}),
+	wantErr(t, renderErr(t, Request{Package: dir, Layers: []*values.Values{setBad}}),
 		"error[values]: .replicas: at most 5 (from --set replicas=9)")
 
 	f := filepath.Join(dir, "typo.yaml")
 	os.WriteFile(f, []byte("replica: 2\n"), 0o644)
-	wantErr(t, renderErr(t, Request{PackageDir: dir, ValuesFiles: []string{f}}),
+	wantErr(t, renderErr(t, Request{Package: dir, ValuesFiles: []string{f}}),
 		`unknown key ".replica"`, `hint: did you mean "replicas"?`, "typo.yaml:1")
 }
 
@@ -273,7 +273,7 @@ def main(ctx):
     return [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": ctx.values.get("name", "x")}}]
 `})
 	set, _ := values.ParseSet(values.SetInfer, "name=y")
-	res, err := Render(Request{PackageDir: dir, Layers: []*values.Values{set}})
+	res, err := Render(Request{Package: dir, Layers: []*values.Values{set}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,11 +287,11 @@ func TestKubeVersionChecks(t *testing.T) {
 		"piri.yaml": strings.Replace(testManifest, "spec:\n", "spec:\n  kube:\n    versions: \">=1.38.0\"\n", 1),
 		"main.star": "def main(ctx):\n    return []\n",
 	})
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), "supports Kubernetes >=1.38.0, target is 1.37")
-	if _, err := Render(Request{PackageDir: dir, SkipKubeVersionCheck: true}); err != nil {
+	wantErr(t, renderErr(t, Request{Package: dir}), "supports Kubernetes >=1.38.0, target is 1.37")
+	if _, err := Render(Request{Package: dir, SkipKubeVersionCheck: true}); err != nil {
 		t.Fatal(err)
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, KubeVersion: "1.20"}), "no Kubernetes 1.20 types bundled")
+	wantErr(t, renderErr(t, Request{Package: dir, KubeVersion: "1.20"}), "no Kubernetes 1.20 types bundled")
 }
 
 func TestKubeHas(t *testing.T) {
@@ -306,7 +306,7 @@ def main(ctx):
     }
     return [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": data}]
 `})
-	res, err := Render(Request{PackageDir: dir, KubeVersion: "1.34.4", APIVersions: []string{"monitoring.coreos.com/v1/ServiceMonitor"}})
+	res, err := Render(Request{Package: dir, KubeVersion: "1.34.4", APIVersions: []string{"monitoring.coreos.com/v1/ServiceMonitor"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ def main(ctx):
 
 func TestLibraryCannotRender(t *testing.T) {
 	dir := pkg(t, map[string]string{"piri.yaml": strings.Replace(testManifest, "type: application", "type: library", 1)})
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), "library package")
+	wantErr(t, renderErr(t, Request{Package: dir}), "library package")
 }
 
 func TestResourceLimits(t *testing.T) {
@@ -329,9 +329,9 @@ func TestResourceLimits(t *testing.T) {
 def main(ctx):
     return [{"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c%d" % i}, "data": {"x": "y" * 1000}} for i in range(20)]
 `})
-	wantErr(t, renderErr(t, Request{PackageDir: dir, MaxObjects: 10}), "error[limits]: the render produced 20 objects, more than the limit of 10", "--max-objects")
-	wantErr(t, renderErr(t, Request{PackageDir: dir, MaxSteps: 1 << 40}), "above the cap")
-	res, err := Render(Request{PackageDir: dir, MaxOutput: 4096})
+	wantErr(t, renderErr(t, Request{Package: dir, MaxObjects: 10}), "error[limits]: the render produced 20 objects, more than the limit of 10", "--max-objects")
+	wantErr(t, renderErr(t, Request{Package: dir, MaxSteps: 1 << 40}), "above the cap")
+	res, err := Render(Request{Package: dir, MaxOutput: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ def main(ctx):
 		files[fmt.Sprintf("l%d.star", i)] = fmt.Sprintf("load(\"//l%d.star\", \"x\")\n", i+1)
 	}
 	files["l70.star"] = "x = 1\n"
-	wantErr(t, renderErr(t, Request{PackageDir: pkg(t, files)}), "load depth limit of 64 exceeded")
+	wantErr(t, renderErr(t, Request{Package: pkg(t, files)}), "load depth limit of 64 exceeded")
 }
 
 const widgetCRD = `apiVersion: apiextensions.k8s.io/v1
@@ -374,7 +374,7 @@ func TestPackageCRDs(t *testing.T) {
 		"types/gadget.yaml": strings.NewReplacer("widgets.example.com", "gadgets.ops.example.com", "example.com", "ops.example.com", "Widget", "Gadget", "widget", "gadget").Replace(fmt.Sprintf(widgetCRD, "Cluster")),
 		"main.star":         main,
 	})
-	res, err := Render(Request{PackageDir: dir, Namespace: "ns"})
+	res, err := Render(Request{Package: dir, Namespace: "ns"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +396,7 @@ func TestPackageCRDs(t *testing.T) {
 	}
 
 	bad := pkg(t, map[string]string{"piri.yaml": testManifest + "  crds:\n    install: [crd/*.yaml]\n", "main.star": main})
-	wantErr(t, renderErr(t, Request{PackageDir: bad}), `spec.crds.install: pattern "crd/*.yaml" matches no files`)
+	wantErr(t, renderErr(t, Request{Package: bad}), `spec.crds.install: pattern "crd/*.yaml" matches no files`)
 }
 
 func TestSensitiveValueWarning(t *testing.T) {
@@ -414,8 +414,8 @@ schema = s.object(password = s.string(default = "hunter22", sensitive = True), p
 `,
 	})
 	// PIRI005 also fires here (the password is in a Secret and a ConfigMap).
-	wantErr(t, renderErr(t, Request{PackageDir: dir}), "PIRI005 ConfigMap default/c", "also stored in Secret default/s")
-	res, err := Render(Request{PackageDir: dir, Policy: &policy.Config{Rules: map[string]policy.Level{"PIRI005": policy.Warn}}})
+	wantErr(t, renderErr(t, Request{Package: dir}), "PIRI005 ConfigMap default/c", "also stored in Secret default/s")
+	res, err := Render(Request{Package: dir, Policy: &policy.Config{Rules: map[string]policy.Level{"PIRI005": policy.Warn}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +456,7 @@ apiResources:
   - {apiVersion: v1, kind: ConfigMap}
   - {apiVersion: monitoring.coreos.com/v1, kind: ServiceMonitor, namespaced: true}
 `), 0o644)
-	res, err := Render(Request{PackageDir: dir, ProfileFile: prof, Namespace: "ns"})
+	res, err := Render(Request{Package: dir, ProfileFile: prof, Namespace: "ns"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ apiResources:
 			t.Errorf("profile scope not used: %q", o.Namespace())
 		}
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, ProfileFile: prof, KubeVersion: "1.34"}), "mutually exclusive")
+	wantErr(t, renderErr(t, Request{Package: dir, ProfileFile: prof, KubeVersion: "1.34"}), "mutually exclusive")
 }
 
 func TestGeneratedSecretWarning(t *testing.T) {
@@ -477,7 +477,7 @@ func TestGeneratedSecretWarning(t *testing.T) {
 def main(ctx):
     return [generated("pw", {"password": {"length": 16}})]
 `})
-	res, err := Render(Request{PackageDir: dir})
+	res, err := Render(Request{Package: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +501,7 @@ def main(ctx):
             {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}, "data": {"r": json.encode(ctx.values.resources)}}]
 `,
 	})
-	res, err := Render(Request{PackageDir: dir, Sets: []SetArg{{Arg: "resources.requests.cpu=2,annotations.b=x"}}})
+	res, err := Render(Request{Package: dir, Sets: []SetArg{{Arg: "resources.requests.cpu=2,annotations.b=x"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +518,7 @@ def main(ctx):
 			}
 		}
 	}
-	wantErr(t, renderErr(t, Request{PackageDir: dir, Sets: []SetArg{{Arg: "replicaCount=2"}}}), `did you mean "replicas"?`)
+	wantErr(t, renderErr(t, Request{Package: dir, Sets: []SetArg{{Arg: "replicaCount=2"}}}), `did you mean "replicas"?`)
 }
 
 // null resets a schema field to its default and deletes a key inside a map
@@ -540,7 +540,7 @@ schema = s.object(
 	})
 	data := func(req Request) string {
 		t.Helper()
-		req.PackageDir = dir
+		req.Package = dir
 		res, err := Render(req)
 		if err != nil {
 			t.Fatal(err)
