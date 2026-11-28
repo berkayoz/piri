@@ -1,0 +1,4 @@
+# CRDs installed in the crds phase and kept (piri.dev/prune: "false").
+# piri:test release=cert-manager namespace=cert-manager
+crds:
+  enabled: true

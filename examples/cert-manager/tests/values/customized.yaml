@@ -1,0 +1,109 @@
+# Most values changed at once; compared with `helm template` of the chart (see README).
+# Leader election moves into the release namespace.
+# piri:test release=cert-manager namespace=cert-manager
+global:
+  imagePullSecrets: [{name: regcred}]
+  nodeSelector: {pool: system}
+  commonLabels: {team: platform}
+  priorityClassName: system-cluster-critical
+  revisionHistoryLimit: 3
+  logLevel: 4
+  leaderElection:
+    namespace: cert-manager
+    leaseDuration: 60s
+    renewDeadline: 40s
+    retryPeriod: 15s
+replicaCount: 3
+strategy: {type: RollingUpdate, rollingUpdate: {maxSurge: 0, maxUnavailable: 1}}
+podDisruptionBudget: {enabled: true, maxUnavailable: 1}
+featureGates: "ExperimentalGatewayAPISupport=true"
+image: {tag: v1.21.2, digest: "sha256:0e072dddd1f7f8fc8909a2ca6f65e76c5f0d2fcfb8be47935ae3457e8bbceb20"}
+clusterResourceNamespace: infra
+serviceAccount: {annotations: {eks.amazonaws.com/role-arn: "arn:aws:iam::1:role/x"}, labels: {a: b}}
+enableCertificateOwnerRef: true
+config:
+  logging: {format: json}
+dns01RecursiveNameservers: "8.8.8.8:53,1.1.1.1:53"
+dns01RecursiveNameserversOnly: true
+disableAutoApproval: true
+extraArgs: [--enable-gateway-api]
+extraEnv: [{name: FOO, value: bar}]
+resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 128Mi}}
+podLabels: {x: y}
+podAnnotations: {a: b}
+deploymentAnnotations: {d: e}
+serviceAnnotations: {s: t}
+serviceLabels: {sl: v}
+podDnsPolicy: "None"
+podDnsConfig: {nameservers: [1.1.1.1]}
+hostAliases: [{ip: 127.0.0.1, hostnames: [foo.local]}]
+http_proxy: http://proxy:8080
+no_proxy: 127.0.0.1
+ingressShim: {defaultIssuerName: letsencrypt, defaultIssuerKind: ClusterIssuer, defaultIssuerGroup: cert-manager.io}
+tolerations: [{key: k, operator: Exists}]
+affinity: {nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: {nodeSelectorTerms: [{matchExpressions: [{key: a, operator: In, values: [b]}]}]}}}
+topologySpreadConstraints: [{maxSkew: 1, topologyKey: zone, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app.kubernetes.io/component: controller}}}]
+livenessProbe: {enabled: false}
+networkPolicy: {enabled: true}
+volumes: [{name: extra, emptyDir: {}}]
+volumeMounts: [{name: extra, mountPath: /extra}]
+prometheus:
+  servicemonitor:
+    enabled: true
+    namespace: monitoring
+    labels: {release: kps}
+    annotations: {n: m}
+    honorLabels: true
+webhook:
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  replicaCount: 2
+  podDisruptionBudget: {enabled: true}
+  timeoutSeconds: 10
+  config:
+    securePort: 10260
+    healthzPort: 6081
+  hostNetwork: true
+  securePort: 10260
+  serviceType: NodePort
+  url: {host: webhook.example.com}
+  serviceIPFamilyPolicy: PreferDualStack
+  serviceIPFamilies: [IPv4, IPv6]
+  mutatingWebhookConfigurationAnnotations: {m: "1"}
+  extraArgs: [--foo]
+  featureGates: "A=true"
+  enableClientVerification: true
+  clientCAFile: /ca.pem
+  apiserverClientCertSubjects: kube-apiserver
+  networkPolicy: {enabled: true}
+  serviceAccount: {create: false, name: wh}
+  automountServiceAccountToken: false
+  runtimeClassName: gvisor
+cainjector:
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  replicaCount: 2
+  podDisruptionBudget: {enabled: true, minAvailable: "50%"}
+  featureGates: "B=true"
+  config:
+    metricsTLSConfig:
+      dynamic: {secretNamespace: cert-manager, secretName: cainjector-metrics-ca, dnsNames: [x]}
+  extraArgs: [--bar]
+  networkPolicy: {enabled: true}
+startupapicheck:
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  timeout: 5m
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 600
+  jobAnnotations: {}
+  rbac: {annotations: {}}
+  serviceAccount: {annotations: {}}
+  extraArgs: []
+  podLabels: {p: q}
+acmesolver:
+  image: {repository: my.registry/acmesolver}
+  runtimeClassName: kata

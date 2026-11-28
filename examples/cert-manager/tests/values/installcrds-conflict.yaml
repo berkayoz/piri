@@ -1,0 +1,4 @@
+# piri:test expect-error="the deprecated installCRDs cannot be enabled at the same time as its replacement crds.enabled"
+installCRDs: true
+crds:
+  enabled: true

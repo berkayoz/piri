@@ -1,0 +1,26 @@
+apiVersion: piri.dev/v1alpha1
+kind: Package
+metadata:
+  name: cert-manager
+  version: 0.1.0
+  description: cert-manager (controller, webhook, cainjector) for Kubernetes, ported to piri from the cert-manager Helm chart v1.21.3.
+  home: https://cert-manager.io
+  sources: ['https://github.com/cert-manager/cert-manager']
+  license: Apache-2.0
+  keywords: [cert-manager, tls, letsencrypt, acme, certificates]
+  icon: https://raw.githubusercontent.com/cert-manager/community/4d35a69437d21b76322157e6284be4cd64e6d2b7/logo/logo-small.png
+spec:
+  type: application
+  appVersion: "v1.21.3"
+  piriVersion: ">=0.1.0"
+  # Leader-election Roles live in global.leaderElection.namespace (kube-system
+  # by default, as in the chart), and the ServiceMonitor can be placed in
+  # prometheus.servicemonitor.namespace. See README "Namespaces".
+  multiNamespace: true
+  kube:
+    versions: ">=1.34.0 <1.38.0"
+    defaultProfile: "1.34"
+  dependencies:
+    - name: monitoring
+      path: ../monitoring
+      version: ^0.1.0

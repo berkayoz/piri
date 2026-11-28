@@ -1,0 +1,6 @@
+# piri:test expect-error="set minAvailable or maxUnavailable, not both"
+webhook:
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+    maxUnavailable: 1

@@ -1,0 +1,9 @@
+# The cluster serves the ServiceMonitor API, so the ServiceMonitor is rendered
+# and the pods drop their prometheus.io scrape annotations.
+# piri:test release=cert-manager namespace=cert-manager
+# piri:test api-versions=monitoring.coreos.com/v1/ServiceMonitor
+prometheus:
+  servicemonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack

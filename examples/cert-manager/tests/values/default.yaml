@@ -1,0 +1,2 @@
+# Chart defaults, installed as release "cert-manager" in namespace "cert-manager".
+# piri:test release=cert-manager namespace=cert-manager

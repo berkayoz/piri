@@ -1,0 +1,2248 @@
+---
+# Phase: main
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - get
+      - create
+      - update
+      - patch
+  - apiGroups:
+      - admissionregistration.k8s.io
+    resources:
+      - validatingwebhookconfigurations
+      - mutatingwebhookconfigurations
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+      - patch
+  - apiGroups:
+      - apiregistration.k8s.io
+    resources:
+      - apiservices
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+      - patch
+  - apiGroups:
+      - apiextensions.k8s.io
+    resources:
+      - customresourcedefinitions
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    rbac.authorization.k8s.io/aggregate-to-cluster-reader: "true"
+    team: platform
+  name: cert-manager-cluster-view
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - clusterissuers
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-certificates
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificates/status
+      - certificaterequests
+      - certificaterequests/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificaterequests
+      - clusterissuers
+      - issuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates/finalizers
+      - certificaterequests/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - orders
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - delete
+      - patch
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: cert-manager
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-certificatesigningrequests
+rules:
+  - apiGroups:
+      - certificates.k8s.io
+    resources:
+      - certificatesigningrequests
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+  - apiGroups:
+      - certificates.k8s.io
+    resources:
+      - certificatesigningrequests/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - certificates.k8s.io
+    resourceNames:
+      - issuers.cert-manager.io/*
+      - clusterissuers.cert-manager.io/*
+    resources:
+      - signers
+    verbs:
+      - sign
+  - apiGroups:
+      - authorization.k8s.io
+    resources:
+      - subjectaccessreviews
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-challenges
+rules:
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges
+      - challenges/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - issuers
+      - clusterissuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+      - services
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - delete
+  - apiGroups:
+      - networking.k8s.io
+    resources:
+      - ingresses
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - delete
+      - update
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - httproutes
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - delete
+      - update
+  - apiGroups:
+      - route.openshift.io
+    resources:
+      - routes/custom-host
+    verbs:
+      - create
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-clusterissuers
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - clusterissuers
+      - clusterissuers/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - clusterissuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-ingress-shim
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificaterequests
+    verbs:
+      - create
+      - update
+      - delete
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificaterequests
+      - issuers
+      - clusterissuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - networking.k8s.io
+    resources:
+      - ingresses
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - networking.k8s.io
+    resources:
+      - ingresses/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - gateways
+      - httproutes
+      - listenersets
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - gateway.networking.k8s.io
+    resources:
+      - gateways/finalizers
+      - httproutes/finalizers
+      - listenersets/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-issuers
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - issuers
+      - issuers/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - issuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-orders
+rules:
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - orders
+      - orders/status
+    verbs:
+      - update
+      - patch
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - orders
+      - challenges
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - clusterissuers
+      - issuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges
+    verbs:
+      - create
+      - delete
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - orders/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - clusterissuers/finalizers
+      - issuers/finalizers
+    verbs:
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+    team: platform
+  name: cert-manager-edit
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificaterequests
+      - issuers
+    verbs:
+      - create
+      - delete
+      - deletecollection
+      - patch
+      - update
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates/status
+    verbs:
+      - update
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges
+    verbs:
+      - delete
+      - deletecollection
+      - patch
+      - update
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - orders
+    verbs:
+      - delete
+      - deletecollection
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    rbac.authorization.k8s.io/aggregate-to-cluster-reader: "true"
+    rbac.authorization.k8s.io/aggregate-to-edit: "true"
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+    team: platform
+  name: cert-manager-view
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificates
+      - certificaterequests
+      - issuers
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - acme.cert-manager.io
+    resources:
+      - challenges
+      - orders
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook:subjectaccessreviews
+rules:
+  - apiGroups:
+      - authorization.k8s.io
+    resources:
+      - subjectaccessreviews
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-cainjector
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager-cainjector
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-certificates
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-certificates
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: cert-manager
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-certificatesigningrequests
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-certificatesigningrequests
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-challenges
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-challenges
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-clusterissuers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-clusterissuers
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-ingress-shim
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-ingress-shim
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-issuers
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-issuers
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-controller-orders
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-controller-orders
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook:subjectaccessreviews
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-webhook:subjectaccessreviews
+subjects:
+  - kind: ServiceAccount
+    name: wh
+    namespace: cert-manager
+---
+apiVersion: v1
+automountServiceAccountToken: true
+imagePullSecrets:
+  - name: regcred
+kind: ServiceAccount
+metadata:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::1:role/x
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    a: b
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager
+  namespace: cert-manager
+---
+apiVersion: v1
+automountServiceAccountToken: true
+imagePullSecrets:
+  - name: regcred
+kind: ServiceAccount
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+  namespace: cert-manager
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-allow-egress
+  namespace: cert-manager
+spec:
+  egress:
+    - ports:
+        - port: 80
+          protocol: TCP
+        - port: 443
+          protocol: TCP
+        - port: 53
+          protocol: TCP
+        - port: 53
+          protocol: UDP
+        - port: 6443
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cert-manager
+  policyTypes:
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-allow-ingress
+  namespace: cert-manager
+spec:
+  ingress:
+    - ports:
+        - port: http-metrics
+          protocol: TCP
+        - port: http-healthz
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cert-manager
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-cainjector-allow-egress
+  namespace: cert-manager
+spec:
+  egress:
+    - ports:
+        - port: 80
+          protocol: TCP
+        - port: 443
+          protocol: TCP
+        - port: 53
+          protocol: TCP
+        - port: 53
+          protocol: UDP
+        - port: 6443
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: cainjector
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cainjector
+  policyTypes:
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-cainjector-allow-ingress
+  namespace: cert-manager
+spec:
+  ingress:
+    - ports:
+        - port: http-metrics
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: cainjector
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cainjector
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-webhook-allow-egress
+  namespace: cert-manager
+spec:
+  egress:
+    - ports:
+        - port: 80
+          protocol: TCP
+        - port: 443
+          protocol: TCP
+        - port: 53
+          protocol: TCP
+        - port: 53
+          protocol: UDP
+        - port: 6443
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: webhook
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: webhook
+  policyTypes:
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app.kubernetes.io/managed-by: piri
+    piri.dev/release: cert-manager
+  name: cert-manager-webhook-allow-ingress
+  namespace: cert-manager
+spec:
+  ingress:
+    - ports:
+        - port: https
+          protocol: TCP
+        - port: healthcheck
+          protocol: TCP
+        - port: http-metrics
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: webhook
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: webhook
+  policyTypes:
+    - Ingress
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector:dynamic-serving
+  namespace: cert-manager
+rules:
+  - apiGroups:
+      - ""
+    resourceNames:
+      - cainjector-metrics-ca
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector:leaderelection
+  namespace: cert-manager
+rules:
+  - apiGroups:
+      - coordination.k8s.io
+    resourceNames:
+      - cert-manager-cainjector-leader-election
+      - cert-manager-cainjector-leader-election-core
+    resources:
+      - leases
+    verbs:
+      - get
+      - update
+      - patch
+  - apiGroups:
+      - coordination.k8s.io
+    resources:
+      - leases
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook:dynamic-serving
+  namespace: cert-manager
+rules:
+  - apiGroups:
+      - ""
+    resourceNames:
+      - cert-manager-webhook-ca
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - update
+  - apiGroups:
+      - ""
+    resources:
+      - secrets
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager:leaderelection
+  namespace: cert-manager
+rules:
+  - apiGroups:
+      - coordination.k8s.io
+    resourceNames:
+      - cert-manager-controller
+    resources:
+      - leases
+    verbs:
+      - get
+      - update
+      - patch
+  - apiGroups:
+      - coordination.k8s.io
+    resources:
+      - leases
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector:dynamic-serving
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager-cainjector:dynamic-serving
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager-cainjector
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector:leaderelection
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager-cainjector:leaderelection
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager-cainjector
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook:dynamic-serving
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager-webhook:dynamic-serving
+subjects:
+  - kind: ServiceAccount
+    name: wh
+    namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager:leaderelection
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager:leaderelection
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager
+---
+apiVersion: v1
+data:
+  config.yaml: |
+    apiVersion: controller.config.cert-manager.io/v1alpha1
+    kind: ControllerConfiguration
+    logging:
+      format: json
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager
+  namespace: cert-manager
+---
+apiVersion: v1
+data:
+  config.yaml: |
+    apiVersion: cainjector.config.cert-manager.io/v1alpha1
+    kind: CAInjectorConfiguration
+    metricsTLSConfig:
+      dynamic:
+        dnsNames:
+          - x
+        secretName: cainjector-metrics-ca
+        secretNamespace: cert-manager
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+  namespace: cert-manager
+---
+apiVersion: v1
+data:
+  config.yaml: |
+    apiVersion: webhook.config.cert-manager.io/v1alpha1
+    healthzPort: 6081
+    kind: WebhookConfiguration
+    securePort: 10260
+kind: ConfigMap
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+  namespace: cert-manager
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+    s: t
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    sl: v
+    team: platform
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  ports:
+    - name: http-metrics
+      port: 9402
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/name: cert-manager
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+  namespace: cert-manager
+spec:
+  ports:
+    - name: http-metrics
+      port: 9402
+      protocol: TCP
+  selector:
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/name: cainjector
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+  namespace: cert-manager
+spec:
+  ipFamilies:
+    - IPv4
+    - IPv6
+  ipFamilyPolicy: PreferDualStack
+  ports:
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: https
+    - name: metrics
+      port: 9402
+      protocol: TCP
+      targetPort: http-metrics
+  selector:
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/name: webhook
+  type: NodePort
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    d: e
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cert-manager
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        a: b
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9402"
+        prometheus.io/scrape: "true"
+      labels:
+        app: cert-manager
+        app.kubernetes.io/component: controller
+        app.kubernetes.io/instance: cert-manager
+        app.kubernetes.io/name: cert-manager
+        app.kubernetes.io/version: v1.21.3
+        team: platform
+        x: "y"
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: a
+                    operator: In
+                    values:
+                      - b
+      containers:
+        - args:
+            - --v=4
+            - --config=/var/cert-manager/config/config.yaml
+            - --cluster-resource-namespace=infra
+            - --leader-election-namespace=cert-manager
+            - --leader-election-lease-duration=60s
+            - --leader-election-renew-deadline=40s
+            - --leader-election-retry-period=15s
+            - --acme-http01-solver-image=my.registry/acmesolver:v1.21.3
+            - --enable-gateway-api
+            - --default-issuer-name=letsencrypt
+            - --default-issuer-kind=ClusterIssuer
+            - --default-issuer-group=cert-manager.io
+            - --feature-gates=ExperimentalGatewayAPISupport=true
+            - --acme-http01-solver-extra-labels=team=platform
+            - --max-concurrent-challenges=60
+            - --enable-certificate-owner-ref=true
+            - --dns01-recursive-nameservers-only=true
+            - --dns01-recursive-nameservers=8.8.8.8:53,1.1.1.1:53
+            - --controllers=-certificaterequests-approver
+            - --acme-http01-solver-runtime-class-name=kata
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: FOO
+              value: bar
+            - name: HTTP_PROXY
+              value: http://proxy:8080
+            - name: NO_PROXY
+              value: 127.0.0.1
+          image: quay.io/jetstack/cert-manager-controller:v1.21.2@sha256:0e072dddd1f7f8fc8909a2ca6f65e76c5f0d2fcfb8be47935ae3457e8bbceb20
+          imagePullPolicy: IfNotPresent
+          name: cert-manager-controller
+          ports:
+            - containerPort: 9402
+              name: http-metrics
+              protocol: TCP
+            - containerPort: 9403
+              name: http-healthz
+              protocol: TCP
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /var/cert-manager/config
+              name: config
+            - mountPath: /extra
+              name: extra
+      dnsConfig:
+        nameservers:
+          - 1.1.1.1
+      dnsPolicy: None
+      enableServiceLinks: false
+      hostAliases:
+        - hostnames:
+            - foo.local
+          ip: 127.0.0.1
+      nodeSelector:
+        kubernetes.io/os: linux
+        pool: system
+      priorityClassName: system-cluster-critical
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: cert-manager
+      tolerations:
+        - key: k
+          operator: Exists
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+          maxSkew: 1
+          topologyKey: zone
+          whenUnsatisfiable: DoNotSchedule
+      volumes:
+        - configMap:
+            name: cert-manager
+          name: config
+        - emptyDir: {}
+          name: extra
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+  namespace: cert-manager
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cainjector
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cainjector
+  template:
+    metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9402"
+        prometheus.io/scrape: "true"
+      labels:
+        app: cainjector
+        app.kubernetes.io/component: cainjector
+        app.kubernetes.io/instance: cert-manager
+        app.kubernetes.io/name: cainjector
+        app.kubernetes.io/version: v1.21.3
+        team: platform
+    spec:
+      containers:
+        - args:
+            - --v=4
+            - --config=/var/cert-manager/config/config.yaml
+            - --leader-election-namespace=cert-manager
+            - --leader-election-lease-duration=60s
+            - --leader-election-renew-deadline=40s
+            - --leader-election-retry-period=15s
+            - --feature-gates=B=true
+            - --bar
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          image: quay.io/jetstack/cert-manager-cainjector:v1.21.3
+          imagePullPolicy: IfNotPresent
+          name: cert-manager-cainjector
+          ports:
+            - containerPort: 9402
+              name: http-metrics
+              protocol: TCP
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /var/cert-manager/config
+              name: config
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/os: linux
+        pool: system
+      priorityClassName: system-cluster-critical
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: cert-manager-cainjector
+      volumes:
+        - configMap:
+            name: cert-manager-cainjector
+          name: config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+  namespace: cert-manager
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: webhook
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: webhook
+  template:
+    metadata:
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9402"
+        prometheus.io/scrape: "true"
+      labels:
+        app: webhook
+        app.kubernetes.io/component: webhook
+        app.kubernetes.io/instance: cert-manager
+        app.kubernetes.io/name: webhook
+        app.kubernetes.io/version: v1.21.3
+        team: platform
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - args:
+            - --v=4
+            - --config=/var/cert-manager/config/config.yaml
+            - --feature-gates=A=true
+            - --enable-client-verification=true
+            - --client-ca-path=/ca.pem
+            - --client-subject-names=kube-apiserver
+            - --dynamic-serving-ca-secret-namespace=$(POD_NAMESPACE)
+            - --dynamic-serving-ca-secret-name=cert-manager-webhook-ca
+            - --dynamic-serving-dns-names=cert-manager-webhook
+            - --dynamic-serving-dns-names=cert-manager-webhook.$(POD_NAMESPACE)
+            - --dynamic-serving-dns-names=cert-manager-webhook.$(POD_NAMESPACE).svc
+            - --dynamic-serving-dns-names=webhook.example.com
+            - --foo
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          image: quay.io/jetstack/cert-manager-webhook:v1.21.3
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /livez
+              port: healthcheck
+              scheme: HTTP
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 1
+          name: cert-manager-webhook
+          ports:
+            - containerPort: 10260
+              name: https
+              protocol: TCP
+            - containerPort: 6081
+              name: healthcheck
+              protocol: TCP
+            - containerPort: 9402
+              name: http-metrics
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /healthz
+              port: healthcheck
+              scheme: HTTP
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            successThreshold: 1
+            timeoutSeconds: 1
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - mountPath: /var/cert-manager/config
+              name: config
+      dnsPolicy: ClusterFirstWithHostNet
+      enableServiceLinks: false
+      hostNetwork: true
+      imagePullSecrets:
+        - name: regcred
+      nodeSelector:
+        kubernetes.io/os: linux
+        pool: system
+      priorityClassName: system-cluster-critical
+      runtimeClassName: gvisor
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: wh
+      volumes:
+        - configMap:
+            name: cert-manager-webhook
+          name: config
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cert-manager
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: controller
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cert-manager
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: cainjector
+    app.kubernetes.io/component: cainjector
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: cainjector
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-cainjector
+  namespace: cert-manager
+spec:
+  minAvailable: 50%
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cainjector
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: cainjector
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+  namespace: cert-manager
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: webhook
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/name: webhook
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from-secret: cert-manager/cert-manager-webhook-ca
+    m: "1"
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+webhooks:
+  - admissionReviewVersions:
+      - v1
+    clientConfig:
+      url: https://webhook.example.com/mutate
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    name: webhook.cert-manager.io
+    rules:
+      - apiGroups:
+          - cert-manager.io
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+        resources:
+          - certificaterequests
+    sideEffects: None
+    timeoutSeconds: 10
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  annotations:
+    cert-manager.io/inject-ca-from-secret: cert-manager/cert-manager-webhook-ca
+    piri.dev/phase: main
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: webhook
+    app.kubernetes.io/component: webhook
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: webhook
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-webhook
+webhooks:
+  - admissionReviewVersions:
+      - v1
+    clientConfig:
+      url: https://webhook.example.com/validate
+    failurePolicy: Fail
+    matchPolicy: Equivalent
+    name: webhook.cert-manager.io
+    namespaceSelector:
+      matchExpressions:
+        - key: cert-manager.io/disable-validation
+          operator: NotIn
+          values:
+            - "true"
+    rules:
+      - apiGroups:
+          - cert-manager.io
+          - acme.cert-manager.io
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - '*/*'
+    sideEffects: None
+    timeoutSeconds: 10
+---
+# Phase: startupapicheck
+apiVersion: v1
+automountServiceAccountToken: true
+imagePullSecrets:
+  - name: regcred
+kind: ServiceAccount
+metadata:
+  annotations:
+    piri.dev/phase: startupapicheck
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: startupapicheck
+    app.kubernetes.io/component: startupapicheck
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: startupapicheck
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-startupapicheck
+  namespace: cert-manager
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  annotations:
+    piri.dev/phase: startupapicheck
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: startupapicheck
+    app.kubernetes.io/component: startupapicheck
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: startupapicheck
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-startupapicheck:create-cert
+  namespace: cert-manager
+rules:
+  - apiGroups:
+      - cert-manager.io
+    resources:
+      - certificaterequests
+    verbs:
+      - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  annotations:
+    piri.dev/phase: startupapicheck
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: startupapicheck
+    app.kubernetes.io/component: startupapicheck
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: startupapicheck
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-startupapicheck:create-cert
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-manager-startupapicheck:create-cert
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager-startupapicheck
+    namespace: cert-manager
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    piri.dev/phase: startupapicheck
+    piri.dev/release-namespace: cert-manager
+  labels:
+    app: startupapicheck
+    app.kubernetes.io/component: startupapicheck
+    app.kubernetes.io/instance: cert-manager
+    app.kubernetes.io/managed-by: piri
+    app.kubernetes.io/name: startupapicheck
+    app.kubernetes.io/version: v1.21.3
+    piri.dev/release: cert-manager
+    team: platform
+  name: cert-manager-startupapicheck
+  namespace: cert-manager
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: startupapicheck
+        app.kubernetes.io/component: startupapicheck
+        app.kubernetes.io/instance: cert-manager
+        app.kubernetes.io/name: startupapicheck
+        app.kubernetes.io/version: v1.21.3
+        p: q
+        team: platform
+    spec:
+      containers:
+        - args:
+            - check
+            - api
+            - --wait=5m
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          image: quay.io/jetstack/cert-manager-startupapicheck:v1.21.3
+          imagePullPolicy: IfNotPresent
+          name: cert-manager-startupapicheck
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              cpu: 10m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: regcred
+      nodeSelector:
+        kubernetes.io/os: linux
+        pool: system
+      priorityClassName: system-cluster-critical
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: cert-manager-startupapicheck
+  ttlSecondsAfterFinished: 600
