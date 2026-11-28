@@ -191,6 +191,7 @@ func (r *Runner) runCases() error {
 			if c.Namespace != "" {
 				req.Namespace = c.Namespace
 			}
+			req.APIVersions = append(append([]string(nil), req.APIVersions...), c.APIVersions...)
 			res, err := render.Render(req)
 			switch {
 			case c.ExpectError != "" && err == nil:

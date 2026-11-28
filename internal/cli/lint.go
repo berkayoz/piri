@@ -154,6 +154,7 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 			if c.Namespace != "" {
 				req.Namespace = c.Namespace
 			}
+			req.APIVersions = append(append([]string(nil), req.APIVersions...), c.APIVersions...)
 			if c.Kube != "" {
 				if c.Kube != kv && kv != "" {
 					continue

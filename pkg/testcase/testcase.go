@@ -24,6 +24,8 @@ type Case struct {
 	Namespace   string
 	Kube        string
 	ExpectError string
+	// APIVersions are extra APIs the profile serves (api-versions=a,b).
+	APIVersions []string
 }
 
 // Discover lists the cases of a package, sorted by name.
@@ -48,6 +50,7 @@ func Discover(pkgDir string) ([]*Case, error) {
 //
 //	# piri:test release=myapp namespace=web kube=1.34
 //	# piri:test expect-error="ingress.host is required"
+//	# piri:test api-versions=monitoring.coreos.com/v1/ServiceMonitor
 func Parse(path string) (*Case, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -83,6 +86,12 @@ func Parse(path string) (*Case, error) {
 				c.Kube = kv[1]
 			case "expect-error":
 				c.ExpectError = kv[1]
+			case "api-versions":
+				for _, a := range strings.Split(kv[1], ",") {
+					if a = strings.TrimSpace(a); a != "" {
+						c.APIVersions = append(c.APIVersions, a)
+					}
+				}
 			default:
 				return nil, fmt.Errorf("%s:%d: unknown piri:test directive %q", path, line, kv[0])
 			}
