@@ -93,7 +93,8 @@ piri fmt --check
 piri deps build
 piri lint --against oci://ghcr.io/acme/myapp:$(previous version)
 piri test
-piri push . oci://ghcr.io/acme --sign
+piri push . oci://ghcr.io/acme          # prints ...@sha256:<digest>
+cosign sign ghcr.io/acme/myapp@sha256:<digest>
 ```
 
 Testing against a live cluster (smoke tests after install) is done with lifecycle phases ([07](07-releases-and-apply.md#lifecycle-phases)) and a kind cluster in CI. A dedicated `piri test-release` command is on the roadmap.

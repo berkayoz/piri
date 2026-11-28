@@ -32,12 +32,11 @@ The CLI binary is `piri`. Commands are grouped by whether they're pure (no clust
 |---------|-------------|
 | `piri deps update [pkg]` | Resolve constraints and write `piri.lock` |
 | `piri deps build [pkg]` | Fetch everything in `piri.lock` into the cache |
-| `piri deps list [pkg]` | Dependency tree with versions and digests |
+| `piri deps list [pkg] [-o tree\|refs\|json]` | Dependency tree with versions and digests. `-o refs` prints every pinned registry reference, for `cosign verify` ([11](11-security.md#signing)) |
 | `piri package [pkg] [-d out/]` | Build a reproducible `.piri.tgz` |
-| `piri push <pkg\|tgz> <oci-repo> [--sign]` | Lint and push; refuses to overwrite a tag with different content |
+| `piri push <pkg\|tgz> <oci-repo>` | Lint and push; refuses to overwrite a tag with different content. Prints the digest to sign with `cosign sign` |
 | `piri pull <ref> [-d dir] [--untar]` | Download a package |
 | `piri show manifest\|values\|schema\|readme <ref>` | Inspect without evaluating code. `show values` generates a commented `values.yaml` |
-| `piri verify <ref>` | Verify signature against the trust policy ([11](11-security.md)) |
 | `piri login/logout <registry>` | Registry credentials |
 
 ## Release management (cluster)

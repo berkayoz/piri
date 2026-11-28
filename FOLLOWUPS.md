@@ -14,7 +14,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 
 #### A1. The name and `piri.dev` domain are provisional (`decide`, before publishing for real)
 - **Decision (user, 2026-11-28):** keep `piri` / `piri.dev` for M2 and mark it provisional (docs/12 open question 1 said "must be fixed before M2").
-- **What it affects:** OCI media types and the `dev.piri.schema.kube-version` annotation (`pkg/registry/artifact.go`), `apiVersion: piri.dev/v1alpha1` of `piri.yaml`, `TrustPolicy`, `Policy`, `KubeProfile`, the `piri.dev/*` object annotations, and the module path.
+- **What it affects:** OCI media types and the `dev.piri.schema.kube-version` annotation (`pkg/registry/artifact.go`), `apiVersion: piri.dev/v1alpha1` of `piri.yaml`, `Policy`, `KubeProfile`, the `piri.dev/*` object annotations, and the module path.
 - **Then:** fix it before anything is published outside tests. A rename means re-pushing every published package, since piri won't read the old media types.
 
 #### A2. `values.schema.json` conversion rules (`decide`)
@@ -24,19 +24,6 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 #### A3. The exported schema depends on the Kubernetes version (`decide`)
 - `s.k8s`/`s.crd` types come from the bundle of one minor. `push` exports for the package's `defaultProfile`, else the newest bundled minor, and records it as `dev.piri.schema.kube-version` on the schema layer. `lint --against` notes when two exports used different minors.
 - **Options:** export one schema per supported minor; or reference Kubernetes types by name instead of embedding them.
-
-#### A4. Signature verification is opt-in per command (`decide`)
-- `--verify` (render, lint, test, pull, deps), `piri verify` and `piri.WithVerify` check signatures. A trust policy rule that requires a signature doesn't make a plain `render` of an unsigned package fail. This follows docs/11, which lists `piri verify`, `verify: true` and `--verify`.
-- **Option:** verify automatically whenever a trust policy file exists and a rule requiring a signature matches.
-
-#### A5. Trust policy globs (`decide`)
-- `*` matches any run of characters, `/` included, in `match`, `issuer` and `subject`, so `oci://ghcr.io/acme/*` covers nested repositories, as the docs/11 examples read.
-- **Risk:** a subject pattern like `https://github.com/acme/*` also matches workflows in any acme repository. Users must pin the part that matters.
-- **Option:** `*` within a path segment and `**` across.
-
-#### A6. Key signatures go to the public Rekor by default (`decide`)
-- Same as cosign: `--key` signing uploads to Rekor unless `--tlog-upload=false`. This publishes the signature and public key in a public log. Key rules verify without a log entry unless `transparencyLog: true`.
-- **Option:** default to no upload for key signatures.
 
 #### A7. `deps update` re-resolves everything (`decide`)
 - Every constraint goes to its highest match, as `helm dep update` does. There's no "update only X" and no keeping locked versions that still satisfy.
@@ -53,29 +40,17 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - `show values` points its modeline at `values.schema.json` by default.
 - `s.one_of` exports as `anyOf`. Exported Kubernetes types have no `required`. piri formats export as `x-piri-format` plus a `pattern`. See CHANGELOG M2 items 13–15.
 
-#### A10. Binary size grew from 9.6 MB to 38.5 MB (`decide`)
-- Almost all of it is the Sigstore stack: sigstore-go with protobuf, Rekor's go-openapi client and TUF, and the OIDC flow. oras-go and the JSON Schema validator are small.
-- **Options:** accept it; drop the interactive OIDC flow (go-oidc, oauth2); or put signing behind a build tag or a separate `piri-sign` binary.
+#### A11. Nothing in piri enforces signatures (`decide`, before M3)
+- With signing delegated to cosign (user decision, 2026-11-28), `render` and the future `apply` run whatever digest they are given. Verification happens in CI (`cosign verify` on `deps list -o refs`), at lock time, or in the cluster (Flux `verify.provider`, Kyverno, policy-controller). docs/07 no longer has `verify: true` on Release files.
+- Library embedders can enforce it in process with `piri.WithVerifier`.
+- **Options for M3:** leave it to cluster policy (as Helm does); or have `piri apply --verify -- <cosign verify flags>` exec cosign on the pinned digests, which adds no dependencies.
 
 ### B. Risks and known limitations (fix)
-
-#### B1. Keyless signing and public-good verification weren't run against real Sigstore (`check`)
-- **Tested:** key signatures end to end, cosign interop in both directions, and keyless *policy* logic (identity globs, digest binding) against sigstore-go's VirtualSigstore.
-- **Not run:**
-  - Fulcio/Rekor/TSA signing and TUF trusted-root fetching: they need an OIDC token, and a test run would add entries to the public transparency log.
-  - The interactive browser login (needs a display and browser).
-  - `transparencyLog: true` key rules.
-- **Todo:** run the `publish-examples` workflow (C1), which exercises keyless signing from GitHub Actions and verification from a fresh runner.
 
 #### B2. Archive bytes depend on Go's gzip encoder (`check`)
 - Archives are byte-identical for a given piri build. A Go release that changes `compress/flate` output would change the digest of identical sources. Re-pushing the same version would then be refused as "different content" (correct, but surprising).
 - **Option:** compare and pin the uncompressed tar digest instead.
 - Executable bits don't exist on Windows, so a package with 0755 files archives differently there. None of the examples have such files; CI now compares the example archives across operating systems.
-
-#### B3. Verification always needs the registry (`check`)
-- Referrers are listed on every verify, even for cached packages, so `--verify` doesn't work offline.
-- At most 32 candidate referrers are examined per package.
-- **Option:** cache verified bundles by subject digest.
 
 #### B4. `values.schema.json` limits (`fix`, low)
 - Recursive and remote `$ref`s are load errors. Patterns must be RE2-compatible, so lookahead is an error.
@@ -86,33 +61,34 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 ### C. Housekeeping (todo)
 
 #### C1. The `publish-examples` workflow and the new CI step haven't run (`todo`)
-- **Needed for the exit criterion:** push the repository to GitHub, then run `publish-examples` (workflow_dispatch or an `examples-*` tag). It publishes to `ghcr.io/<owner>/piri-examples` and verifies from a fresh runner.
+- **Needed for the exit criterion:** push the repository to GitHub, then run `publish-examples` (workflow_dispatch or an `examples-*` tag). It publishes to `ghcr.io/<owner>/piri-examples`, signs keyless with cosign, and verifies with `cosign verify` from a fresh runner.
+- Untested parts: cosign keyless from GitHub Actions (cosign's own path, widely used), and cosign reading the credentials `piri login` writes to the Docker config.
 - GHCR packages start private; the verify job logs in. Make them public to show anonymous consumption.
-- **Done locally:** the same scripts pass against a local registry with key signatures, every example renders byte-identically from the registry, and cosign v3.1.4 verified piri's signatures.
+- **Done locally:** the same scripts pass against a local registry with cosign v3.1.4 key signatures, every example renders byte-identically from the verified digest, and verification with another key fails.
 
 #### C2. `pkg/resolve` has no unit tests of its own (`todo`, low)
 - Resolution, locks, stale locks, transitive paths, side-by-side versions and bad digests are covered end to end in `internal/cli/oci_test.go`.
 
 ### D. Deferred (todo)
 
-- **SLSA provenance** (`piri push --provenance`) and **`piri images`** (docs/11): not M2 roadmap items.
+- **`piri images`** (docs/11): not an M2 roadmap item. SLSA provenance is now attached in CI (`cosign attest`, docs/11).
 - **`s.dep` from the schema layer**: docs/05 says dependency schemas can be embedded "without running the dependency's Starlark". `s.dep` still evaluates the dependency's `schema.star`, though OCI dependencies now carry an exported schema.
 - **M1-A8** (shared CRD type libraries) is now possible with OCI library dependencies; the examples still vendor the cert-manager CRDs.
-- **M3:** package digests in release revisions, `verify: true` in Release files. **M4:** Helm chart dependencies and their provenance.
+- **M3:** package digests in release revisions (and A11). **M4:** Helm chart dependencies and their provenance.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
-- `docs/02`: `pkg/archive`, `pkg/cache`, `pkg/lock`, `pkg/trust`, `pkg/registry/registrytest`; `render.Request.Package`/`Resolver`; library options `WithRegistryConfig`, `WithPlainHTTP`, `WithVerify`, `RenderRequest.Version`.
+- `docs/02`: `pkg/archive`, `pkg/cache`, `pkg/lock`, `pkg/registry/registrytest`; `render.Request.Package`/`Resolver`; library options `WithRegistryConfig`, `WithPlainHTTP`, `WithVerifier` (docs/11 mentions it), `RenderRequest.Version`.
 - `docs/03`: config shape (A9); `manifestDigest` covers path dependencies' sections; push target `<repo>/<name>`; immutability by archive digest; default exclusions (top-level `*.piri.tgz`); path dependencies of archives are errors.
 - `docs/05`: `x-piri-*` keywords; `values.schema.json` conversion (A2); `anyOf` export; `values.schema.json` auto-detection.
-- `docs/09`: `--plain-http`, `--trust-policy`; `--verify` on render/lint/test/pull/deps; `push --key/--identity-token/--tlog-upload/--force`; `show --schema-url`, `show manifest -o json`; `schema export --kube-version/--profile`; `pull --version`.
-- `docs/11`: cosign v3 format; trust policy details (globs, `transparencyLog`, `trustedRoot`); `$COSIGN_PASSWORD`; OIDC token sources.
+- `docs/09`: `--plain-http`; `push --force`; `deps list --version`; `show --schema-url`, `show manifest -o json`; `schema export --kube-version/--profile`; `pull --version`.
 - `docs/12`: M2 status; open question 1 still provisional (A1).
 
 ### Done
 
 - **M0-D (M2 part)**: `values.schema.json` packages, OCI references in the library API, `WithCache`: done (CHANGELOG M2).
 - **M1-D (M2 part)**: OCI dependencies (`ref:`), `piri.lock` and `piri deps`: done.
+- **A10. Binary size (9.6 → 38.5 MB) and Sigstore maintenance.** Decided (user, 2026-11-28): delegate signing and verification to cosign, as OCI Helm charts are signed and verified (Helm itself only has PGP `.prov` files; Sigstore is a plugin, and Flux verifies charts). `pkg/trust`, `push --sign`, `piri verify`, `--verify`, `--trust-policy`, `TrustPolicy` and `WithVerify` were removed; `deps list -o refs|json` and `piri.WithVerifier` were added; docs/03, 07, 09, 10, 11, 12 were updated. The binary is 16.9 MB (11.6 MB stripped). This also closes A4 (opt-in verification), A5 (policy globs), A6 (Rekor default for key signatures), B1 (keyless untested in piri) and B3 (verification needs the registry); what remains of them is A11 and C1.
 
 ## M1: Testing & local dependencies
 

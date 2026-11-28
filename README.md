@@ -34,7 +34,7 @@ and rendering is hermetic and byte-for-byte deterministic.
 (distribution)** are implemented. See [CHANGELOG.md](CHANGELOG.md) for what was
 built and how it differs from the design, and
 [docs/12-roadmap.md](docs/12-roadmap.md) for the plan. piri renders, tests,
-packages, publishes and signs packages, with `path:` and OCI dependencies,
+packages and publishes packages (signed with cosign), with `path:` and OCI dependencies,
 CRD types and built-in policy rules, for use with `kubectl apply`, Flux or
 Argo CD. It does not talk to clusters yet: apply and releases are M3.
 
@@ -52,21 +52,29 @@ bin/piri fmt myapp
 bin/piri schema export myapp     # values schema as JSON Schema 2020-12
 ```
 
-Distribution (OCI registries, signatures):
+Distribution (OCI registries):
 
 ```sh
 bin/piri login ghcr.io -u USER --password-stdin
 bin/piri deps update myapp       # resolve ref: dependencies, write piri.lock
 bin/piri package myapp           # reproducible myapp-1.4.0.piri.tgz
-bin/piri push myapp oci://ghcr.io/acme --sign            # lint, push, sign (keyless)
+bin/piri push myapp oci://ghcr.io/acme                   # lint, push; prints ...@sha256:<digest>
 bin/piri lint myapp --against oci://ghcr.io/acme/myapp:1.3.0   # breaking schema changes
 bin/piri show values oci://ghcr.io/acme/myapp:1.4.0      # commented values.yaml, no code run
-bin/piri verify oci://ghcr.io/acme/myapp:1.4.0           # against ~/.config/piri/trust.yaml
-bin/piri render oci://ghcr.io/acme/myapp --version ^1.4 --verify -f prod.yaml
+bin/piri render oci://ghcr.io/acme/myapp --version ^1.4 -f prod.yaml
+bin/piri deps list myapp -o refs  # pinned references of every OCI dependency
 ```
 
-Signatures use cosign's format, so `cosign verify` works on piri packages
-and piri verifies packages signed with `cosign sign`.
+piri doesn't sign or verify; like OCI Helm charts, packages are signed and
+verified with [cosign](https://github.com/sigstore/cosign), by digest:
+
+```sh
+cosign sign ghcr.io/acme/myapp@sha256:...
+cosign verify ghcr.io/acme/myapp@sha256:... --certificate-oidc-issuer ... --certificate-identity-regexp ...
+```
+
+A signature covers the package's embedded `piri.lock`, which pins every
+dependency by digest, so verifying a published package covers its whole tree.
 
 The same pipeline is available as a Go library:
 
@@ -90,10 +98,10 @@ Examples:
   [metrics-server](examples/metrics-server) and [cert-manager](examples/cert-manager).
 
 [hack/publish-examples.sh](hack/publish-examples.sh) publishes all of them to
-a registry (turning `path:` into `ref:` dependencies), and
-[hack/verify-examples.sh](hack/verify-examples.sh) consumes them with
-`--verify`; the `publish-examples` workflow runs both against GHCR with keyless
-signing.
+a registry (turning `path:` into `ref:` dependencies) and signs them with
+cosign, and [hack/verify-examples.sh](hack/verify-examples.sh) verifies them
+with cosign and renders the verified digests; the `publish-examples` workflow
+runs both against GHCR with keyless signing.
 
 ## Development
 

@@ -181,7 +181,7 @@ piri push ./myapp oci://ghcr.io/acme  # -> oci://ghcr.io/acme/myapp:1.4.0
 1. Runs `piri lint` (fails on errors).
 2. Rejects `path:` dependencies.
 3. Refuses to overwrite an existing tag with a different digest unless `--force`. Registries can't enforce immutability, so the client enforces it by convention.
-4. Optionally signs with `--sign` (cosign / Sigstore, attached through the OCI referrers API; see [11](11-security.md)).
+4. Prints the pinned reference (`...@sha256:`). Sign that digest with `cosign sign`, which attaches the signature through the OCI referrers API. piri doesn't sign or verify itself; see [11](11-security.md#signing).
 
 ## Versioning guidance
 

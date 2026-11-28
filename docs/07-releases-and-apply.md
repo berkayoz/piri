@@ -13,8 +13,7 @@ metadata:
   name: myapp
   namespace: web
 spec:
-  package: oci://ghcr.io/acme/myapp:1.4.0   # or a local path, or @sha256:... digest pin
-  verify: true                              # require a valid signature (see 11)
+  package: oci://ghcr.io/acme/myapp:1.4.0   # or a local path, or @sha256:... digest pin (verify it with cosign, see 11)
   valuesFiles: [values/common.yaml, values/prod.yaml]
   values:
     replicas: 3

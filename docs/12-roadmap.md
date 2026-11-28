@@ -25,7 +25,7 @@ The evaluator is the easy part. Most of the work, and most of the trust, is in a
 - OCI push/pull, media types, reproducible packaging
 - `piri.lock`, version resolution, content-addressed cache
 - `piri show`, JSON Schema export, `lint --against`
-- Signing and trust policy
+- Signing and verification with cosign (piri has no signing code; `deps list -o refs` feeds `cosign verify`)
 - **Exit criterion:** packages are consumable from GHCR with verified signatures.
 
 ### M3: Releases & apply
