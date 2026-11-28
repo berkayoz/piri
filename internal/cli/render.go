@@ -35,17 +35,28 @@ type renderFlags struct {
 
 func (f *renderFlags) register(fs *pflag.FlagSet, valuesFlags bool) {
 	if valuesFlags {
-		fs.StringArrayVarP(&f.valuesFiles, "values", "f", nil, "values file (repeatable; - for stdin)")
-		fs.StringArrayVar(&f.set, "set", nil, "set values: key=value[,key=value] (types inferred)")
-		fs.StringArrayVar(&f.setString, "set-string", nil, "set string values: key=value")
-		fs.StringArrayVar(&f.setJSON, "set-json", nil, "set JSON values: key=<json>")
-		fs.StringArrayVar(&f.setFile, "set-file", nil, "set values from files: key=path")
+		f.registerValues(fs)
 		fs.StringVar(&f.name, "name", "", "release name (default: package name)")
 		fs.StringVarP(&f.namespace, "namespace", "n", "default", "release namespace")
-		fs.StringVar(&f.version, "version", "", "version constraint for an oci:// package without a tag (e.g. ^1.4)")
 	}
 	fs.StringVar(&f.profileFile, "profile", "", "kube profile file (kind: KubeProfile); replaces --kube-version")
 	fs.StringVar(&f.kubeVersion, "kube-version", "", "target Kubernetes version (default: package defaultProfile)")
+	f.registerCommon(fs)
+}
+
+// registerValues registers the values flags (docs/09 "Values flags") and
+// --version.
+func (f *renderFlags) registerValues(fs *pflag.FlagSet) {
+	fs.StringArrayVarP(&f.valuesFiles, "values", "f", nil, "values file (repeatable; - for stdin)")
+	fs.StringArrayVar(&f.set, "set", nil, "set values: key=value[,key=value] (types inferred)")
+	fs.StringArrayVar(&f.setString, "set-string", nil, "set string values: key=value")
+	fs.StringArrayVar(&f.setJSON, "set-json", nil, "set JSON values: key=<json>")
+	fs.StringArrayVar(&f.setFile, "set-file", nil, "set values from files: key=path")
+	fs.StringVar(&f.version, "version", "", "version constraint for an oci:// package without a tag (e.g. ^1.4)")
+}
+
+// registerCommon registers the render options that don't pick the profile.
+func (f *renderFlags) registerCommon(fs *pflag.FlagSet) {
 	fs.StringSliceVar(&f.apiVersions, "api-versions", nil, "extra APIs the cluster serves, e.g. monitoring.coreos.com/v1/ServiceMonitor")
 	fs.BoolVar(&f.skipKubeVersionCheck, "skip-kube-version-check", false, "render even if the target is outside spec.kube.versions")
 	fs.BoolVar(&f.strictKinds, "strict-kinds", false, "fail on kinds unknown to the kube profile")

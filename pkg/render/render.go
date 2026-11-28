@@ -172,6 +172,15 @@ type Result struct {
 	Schema *schema.Schema
 	// Violations are the policy findings (empty with Request.SkipPolicy).
 	Violations []policy.Violation
+	// UserValues are the merged values the user gave (files, layers and
+	// --set flags; no defaults), as release revisions store them.
+	UserValues *values.Values
+	// PackageRef is the pinned reference of a registry package
+	// (oci://host/repo:tag@sha256:...), else Request.Package.
+	PackageRef string
+	// PackageDigest is the OCI manifest digest of a registry package, the
+	// sha256 of an archive, or "" for a directory.
+	PackageDigest string
 
 	sensitive []schema.SensitiveValue
 	locate    locator
@@ -326,7 +335,11 @@ func Render(req Request) (*Result, error) {
 	if pr.phases, err = r.applyTransforms(pr.phases, rel, pr.frozen); err != nil {
 		return nil, err
 	}
-	res := &Result{Package: m, Release: rel, KubeVersion: prof.Version.String(), Phases: pr.phases, Notes: pr.notes, Schema: pr.schema, maxOutput: req.MaxOutput}
+	res := &Result{Package: m, Release: rel, KubeVersion: prof.Version.String(), Phases: pr.phases, Notes: pr.notes, Schema: pr.schema, UserValues: merged, maxOutput: req.MaxOutput}
+	res.PackageRef, res.PackageDigest = req.Package, tree.Pkg.Digest
+	if tree.Ref != "" {
+		res.PackageRef, res.PackageDigest = tree.Ref, tree.Digest
+	}
 	if res.InputDigest, err = inputDigest(tree, pr.values, rel, prof, req.Transforms); err != nil {
 		return nil, stageErr("package", err)
 	}
@@ -416,6 +429,12 @@ func (res *Result) Policy(cfg *policy.Config) ([]policy.Violation, []*diag.Diagn
 		ds[i] = d
 	}
 	return vs, ds, nil
+}
+
+// Sensitive returns the values marked sensitive (paths and string
+// values, defaults included), for redacting stored values and output.
+func (res *Result) Sensitive() []schema.SensitiveValue {
+	return append([]schema.SensitiveValue(nil), res.sensitive...)
 }
 
 // renderer evaluates the packages of one render: the root, and each
