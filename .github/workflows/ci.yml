@@ -1,6 +1,7 @@
 # Tests on Linux, macOS and Windows, then checks that the example packages
-# render byte-identically on all three (docs/12 M0 exit criterion:
-# "renders byte-identically across runs and machines"). Every example is
+# render and package byte-identically on all three (docs/12 M0 exit
+# criterion: "renders byte-identically across runs and machines"; docs/03
+# "Reproducible packaging"). Every example is
 # linted and its piri tests run (M1 exit criterion: ported packages with tests).
 name: ci
 on:
@@ -43,6 +44,11 @@ jobs:
             bin/piri render "$d" -o json > "out/$n.json"
           done
           bin/piri render examples/webapp -f examples/webapp/tests/values/ingress.yaml > out/webapp-ingress.yaml
+      - name: Package the examples
+        # docs/03 "Reproducible packaging": archives are compared across
+        # operating systems by the determinism job, like the renders.
+        shell: bash
+        run: for d in examples/*/; do bin/piri package "$d" -d out; done
       - uses: actions/upload-artifact@v4
         with:
           name: render-${{ matrix.os }}

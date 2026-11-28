@@ -25,3 +25,4 @@ spec:
   dependencies:
     - name: monitoring
       path: ../monitoring
+      version: ^0.1.0

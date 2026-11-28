@@ -1,0 +1,64 @@
+# docs/12 M2 exit criterion: "packages are consumable from GHCR with
+# verified signatures". Publishes every example to
+# ghcr.io/<owner>/piri-examples, signed keyless with this workflow's GitHub
+# OIDC identity, then, on a fresh runner with an empty cache, verifies each
+# package and its locked dependencies against a trust policy that only
+# accepts this workflow, and renders them from GHCR with --verify.
+name: publish-examples
+on:
+  workflow_dispatch:
+  push:
+    tags: ["examples-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless signing (Fulcio certificate for this workflow)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build -o bin/piri ./cmd/piri
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | bin/piri login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publish and sign
+        run: hack/publish-examples.sh "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/piri-examples" --sign
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go build -o bin/piri ./cmd/piri
+      - name: Log in to GHCR
+        # Not needed once the packages are public.
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | bin/piri login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Trust policy
+        run: |
+          cat > trust.yaml <<EOF
+          apiVersion: piri.dev/v1alpha1
+          kind: TrustPolicy
+          rules:
+            - match: oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/piri-examples/*
+              keyless:
+                issuer: https://token.actions.githubusercontent.com
+                subject: https://github.com/${GITHUB_REPOSITORY}/.github/workflows/publish-examples.yml@*
+          EOF
+          cat trust.yaml
+      - name: Verify and render from GHCR
+        env:
+          PIRI_FLAGS: --cache-dir ${{ runner.temp }}/piri-cache
+        run: hack/verify-examples.sh "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/piri-examples" trust.yaml
