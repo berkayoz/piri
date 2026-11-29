@@ -16,15 +16,15 @@ Recorded 2026-11-29. **Decision (user, 2026-11-29):** piri doesn't use existing 
 - `piri.yaml` still parses `helm:` (docs/03), and resolving it fails with "Helm chart dependencies are not supported (piri doesn't use Helm charts)". A Helm chart given as an `oci://` package says it is a Helm chart.
 - **Option:** remove the field from the manifest, so it is an unknown-field error.
 
-#### A2. Fixes found on `helm-bridge` that aren't Helm-specific (`decide`)
-They are not on `main`. Port them if wanted:
-- Generated Secret keys are created before the rest of the Secret (`piri-generate` manager, with dry-run placeholders). Without this, a `@std//secrets.generated` Secret of a type that requires keys (`kubernetes.io/tls`) can't be created.
-- `main()` may return a `RenderResult` directly, as docs/06 shows; docs/04 says a list, and `main` currently rejects it.
-- CRDs a package renders (outside `crds.install`) give their kinds a scope in Normalize, so custom resources next to them get the release namespace.
-
 ### E. Documentation (todo, docs left unchanged on purpose)
 
+- `docs/04`: `main` may also return a `RenderResult` (ported fix, see Done).
+- `docs/07`: generated keys are created before the rest of the Secret.
 - `docs/08` (Helm interop) and docs/12 M4 describe the dropped work; docs/01 (goal 8, non-goals, positioning), docs/02 (`pkg/helmcompat`), docs/03 (`helm:` dependencies, lockfile example), docs/07 ("Helm-managed objects … covered in 08"), docs/09 (Helm chart references, `piri migrate helm`), docs/11 (Helm chart dependencies) and docs/12 open question 10 refer to it.
+
+### Done
+
+- **Non-Helm fixes from `helm-bridge` ported to main** (user, 2026-11-29; CHANGELOG M3 "Fixed after M3"): generated Secret keys are created before the rest of the Secret (a `kubernetes.io/tls` Secret with generated keys couldn't be created; new e2e test `TestGeneratedTypedSecret`); `main()` may return a `RenderResult`; CRDs a package renders give their kinds a scope.
 
 ## M3: Releases & apply
 

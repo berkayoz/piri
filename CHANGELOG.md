@@ -42,6 +42,14 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 - **`t.render(transforms = [...])`** (docs/10): a list of dicts in the `spec.transforms` shape; Starlark transform files are relative to the package root and must stay inside it. The "planned for M3" error is gone.
 
+### Fixed after M3 (2026-11-29)
+
+Found while building the Helm bridge, which was then dropped (branch `helm-bridge`; FOLLOWUPS M4):
+
+- **Generated Secret keys are created before the rest of the Secret** (docs/07 "Generated secrets"), with the `piri-generate` field manager, creating the Secret with its `type` if it doesn't exist; server dry-runs use placeholders for them. A Secret type that requires keys (`kubernetes.io/tls` needs `tls.crt` and `tls.key`) with a hand-written `piri.dev/generate` annotation was rejected by the API server before, since the main apply never contains generated keys. `@std//secrets.generated` makes `Opaque` Secrets and wasn't affected. e2e: `TestGeneratedTypedSecret`.
+- **`main()` may return a `RenderResult`** directly, as docs/06 shows ("Returning `res` from `main` …"); docs/04 says `main` returns a list. Both work.
+- **CRDs a package renders give their kinds a scope**, not only CRDs in `crds.install`/`typesOnly`: their custom resources get the release namespace (in transform targets and Normalize) instead of an "unknown kind" warning. Scopes the profile already knows win.
+
 ### Implementation choices that differ from or go beyond `docs/` (M3)
 
 1. **Transform targets see defaulted namespaces.** Transforms run before Normalize, but `namespace` matches the namespace Normalize will give the object (the release namespace for namespaced kinds without one), so a target matches what `piri render` prints. Labels a target selects on are the package's own: the ownership labels (`piri.dev/release`, `app.kubernetes.io/managed-by`) are added later and can't be selected.
