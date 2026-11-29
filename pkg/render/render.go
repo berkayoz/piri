@@ -333,6 +333,7 @@ func Render(req Request) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	renderedCRDScopes(pr.phases, prof)
 	// Transform.
 	if err := transform.Validate(req.Transforms); err != nil {
 		return nil, stageErr("transform", err)
@@ -637,4 +638,28 @@ func collectValues(req Request) (*values.Values, []values.Warning, error) {
 		merged.Merge(v)
 	}
 	return merged, warnings, nil
+}
+
+// renderedCRDScopes gives the kinds of CRDs in the output a scope, so
+// custom resources rendered next to their CRD (outside crds.install) get
+// the release namespace, in transform targets and in Normalize. Scopes
+// the profile already knows win.
+func renderedCRDScopes(phases []*Phase, prof *profile.Profile) {
+	for _, ph := range phases {
+		for _, o := range ph.Objects {
+			if o.Kind() != "CustomResourceDefinition" || o.Group() != "apiextensions.k8s.io" {
+				continue
+			}
+			c, err := crd.Parse(o.Data)
+			if err != nil {
+				continue // reported by Normalize's validation
+			}
+			for _, v := range c.Versions {
+				av := c.Group + "/" + v.Name
+				if _, known := prof.Scope(av, c.Kind); !known {
+					prof.AddScope(av, c.Kind, c.Namespaced)
+				}
+			}
+		}
+	}
 }

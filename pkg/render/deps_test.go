@@ -446,3 +446,34 @@ func TestMainReturnsRenderResult(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderedCRDGivesScope(t *testing.T) {
+	dir := tree(t, map[string]string{
+		"app/piri.yaml": manifestYAML("app", "application", ""),
+		"app/main.star": `def main(ctx):
+    return [
+        {"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
+         "metadata": {"name": "widgets.example.com"},
+         "spec": {"group": "example.com", "scope": "Namespaced",
+                  "names": {"kind": "Widget", "plural": "widgets", "singular": "widget", "listKind": "WidgetList"},
+                  "versions": [{"name": "v1", "served": True, "storage": True,
+                                "schema": {"openAPIV3Schema": {"type": "object", "x-kubernetes-preserve-unknown-fields": True}}}]}},
+        {"apiVersion": "example.com/v1", "kind": "Widget", "metadata": {"name": "w"}},
+    ]
+`,
+	}) + "/app"
+	res, err := Render(Request{Package: dir, Namespace: "prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range res.Objects() {
+		if o.Kind() == "Widget" && o.Namespace() != "prod" {
+			t.Errorf("Widget namespace %q, want prod", o.Namespace())
+		}
+	}
+	for _, w := range res.Warnings {
+		if strings.Contains(w.Message, "unknown kind") {
+			t.Errorf("unexpected warning: %s", w.Message)
+		}
+	}
+}
