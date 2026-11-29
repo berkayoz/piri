@@ -50,6 +50,12 @@ Found while building the Helm bridge, which is postponed and kept on the branch 
 - **`main()` may return a `RenderResult`** directly, as docs/06 shows ("Returning `res` from `main` …"); docs/04 says `main` returns a list. Both work.
 - **CRDs a package renders give their kinds a scope**, not only CRDs in `crds.install`/`typesOnly`: their custom resources get the release namespace (in transform targets and Normalize) instead of an "unknown kind" warning. Scopes the profile already knows win.
 
+Found by installing the cert-manager example by hand:
+
+- **CRDs are waited for once.** A phase waits for its CRDs to be established before applying later waves; the phase's final wait now skips them, so the `crds` phase no longer prints `[6/6 ready]` twice.
+- **`piri status` and `piri render -o inventory` size the phase column to the longest phase name**, so `startupapicheck` lines up with the others.
+- **`piri status --drift` says which side is which** (`- live, + stored`), and says "1 object differs" in the singular.
+
 ### Implementation choices that differ from or go beyond `docs/` (M3)
 
 1. **Transform targets see defaulted namespaces.** Transforms run before Normalize, but `namespace` matches the namespace Normalize will give the object (the release namespace for namespaced kinds without one), so a target matches what `piri render` prints. Labels a target selects on are the package's own: the ownership labels (`piri.dev/release`, `app.kubernetes.io/managed-by`) are added later and can't be selected.

@@ -122,6 +122,10 @@ func (r *Result) Inventory(opts OutputOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	width := 12
+	for _, p := range phases {
+		width = max(width, len(p.Name))
+	}
 	var sb strings.Builder
 	for _, p := range phases {
 		for _, o := range p.Objects {
@@ -129,7 +133,7 @@ func (r *Result) Inventory(opts OutputOptions) (string, error) {
 			if ns != "" {
 				ns += "/"
 			}
-			fmt.Fprintf(&sb, "%-12s %-40s %s%s\n", p.Name, o.GroupKind(), ns, o.Name())
+			fmt.Fprintf(&sb, "%-*s %-40s %s%s\n", width, p.Name, o.GroupKind(), ns, o.Name())
 		}
 	}
 	return sb.String(), nil

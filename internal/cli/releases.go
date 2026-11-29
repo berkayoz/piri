@@ -435,8 +435,12 @@ func newStatusCmd(g *globals) *cobra.Command {
 			}
 			if len(last.PhaseResults) > 0 {
 				fmt.Fprintln(w, "Phases:")
+				width := 0
 				for _, p := range last.PhaseResults {
-					fmt.Fprintf(w, "  %-12s %s", p.Name, p.Status)
+					width = max(width, len(p.Name))
+				}
+				for _, p := range last.PhaseResults {
+					fmt.Fprintf(w, "  %-*s  %s", width, p.Name, p.Status)
 					if p.Message != "" {
 						fmt.Fprintf(w, ": %s", p.Message)
 					}
@@ -493,7 +497,11 @@ func printDrift(w io.Writer, plan *apply.Plan) {
 		fmt.Fprintln(w, "Drift:     none (live state matches the stored manifest)")
 		return
 	}
-	fmt.Fprintf(w, "Drift:     %d objects differ from the stored manifest\n", len(drifted))
+	if len(drifted) == 1 {
+		fmt.Fprintln(w, "Drift:     1 object differs from the stored manifest (- live, + stored)")
+	} else {
+		fmt.Fprintf(w, "Drift:     %d objects differ from the stored manifest (- live, + stored)\n", len(drifted))
+	}
 	for _, it := range drifted {
 		switch {
 		case it.Err != nil:

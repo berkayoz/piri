@@ -142,6 +142,7 @@ func (c *Config) runPhase(ctx context.Context, ph *PhasePlan, o ExecOptions) err
 	}
 	sort.Ints(order)
 	var applied []*unstructured.Unstructured
+	established := map[string]bool{} // CRDs already waited for
 	for _, w := range order {
 		items := waves[w]
 		res, err := c.applyWave(ctx, items)
@@ -161,12 +162,23 @@ func (c *Config) runPhase(ctx context.Context, ph *PhasePlan, o ExecOptions) err
 				if err := c.waitFor(ctx, ph.Info.Name, crds, "ready", timeout, o.Out); err != nil {
 					return err
 				}
+				for _, u := range crds {
+					established[ref(u)] = true
+				}
 				c.Client.ResetMapping()
 			}
 		}
 	}
 
-	err := c.waitFor(ctx, ph.Info.Name, applied, ph.Info.Wait, timeout, o.Out)
+	// The established CRDs are ready; waiting for them again would only
+	// repeat their progress line.
+	var wait []*unstructured.Unstructured
+	for _, u := range applied {
+		if !established[ref(u)] {
+			wait = append(wait, u)
+		}
+	}
+	err := c.waitFor(ctx, ph.Info.Name, wait, ph.Info.Wait, timeout, o.Out)
 	if ph.Info.Cleanup == "always" || (ph.Info.Cleanup == "on_success" && err == nil) {
 		for _, u := range applied {
 			if derr := c.deleteObject(ctx, u, metav1.DeletePropagationBackground); derr != nil && err == nil {
