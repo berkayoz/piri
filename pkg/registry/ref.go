@@ -94,7 +94,7 @@ func (r Ref) oras() string {
 }
 
 // TagForVersion turns a SemVer version into an OCI tag. Tags can't
-// contain "+", so build metadata uses "_" (as Helm does).
+// contain "+", so build metadata uses "_".
 func TagForVersion(v string) string { return strings.ReplaceAll(v, "+", "_") }
 
 // VersionForTag is the inverse of TagForVersion; it returns nil for tags

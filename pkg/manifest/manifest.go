@@ -74,16 +74,10 @@ type CRDs struct {
 }
 
 type Dependency struct {
-	Name    string   `yaml:"name" json:"name"`
-	Ref     string   `yaml:"ref,omitempty" json:"ref,omitempty"`
-	Version string   `yaml:"version,omitempty" json:"version,omitempty"`
-	Path    string   `yaml:"path,omitempty" json:"path,omitempty"`
-	Helm    *HelmDep `yaml:"helm,omitempty" json:"helm,omitempty"`
-}
-
-type HelmDep struct {
-	Repo  string `yaml:"repo" json:"repo"`
-	Chart string `yaml:"chart" json:"chart"`
+	Name    string `yaml:"name" json:"name"`
+	Ref     string `yaml:"ref,omitempty" json:"ref,omitempty"`
+	Version string `yaml:"version,omitempty" json:"version,omitempty"`
+	Path    string `yaml:"path,omitempty" json:"path,omitempty"`
 }
 
 var (
@@ -176,13 +170,13 @@ func (m *Manifest) Validate() error {
 		}
 		seen[d.Name] = true
 		sources := 0
-		for _, set := range []bool{d.Ref != "", d.Path != "", d.Helm != nil} {
+		for _, set := range []bool{d.Ref != "", d.Path != ""} {
 			if set {
 				sources++
 			}
 		}
 		if sources != 1 {
-			add("%s must set exactly one of ref, path, helm", p)
+			add("%s must set exactly one of ref, path", p)
 		}
 	}
 	return errors.Join(errs...)

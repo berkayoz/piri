@@ -472,7 +472,7 @@ var leadingZero = regexp.MustCompile(`^[-+]?0[0-9_]+$`)
 
 // leadingZeroWarnings flags plain scalars such as 010 or 007. YAML reads
 // them as (octal) integers, so 010 becomes 8, while --set keeps them as
-// strings (as Helm does). Quoting makes the intent explicit.
+// strings. Quoting makes the intent explicit.
 func leadingZeroWarnings(n *yaml.Node, file string) []Warning {
 	var out []Warning
 	var walk func(*yaml.Node)

@@ -5,8 +5,7 @@
 // `path:` dependencies are opened from disk; `ref:` (OCI) dependencies come
 // only from piri.lock, pinned by digest, through the content-addressed
 // cache: a directory's own piri.lock, or the lockfile embedded in an
-// archive or a published package. Helm chart dependencies (`helm:`) aren't
-// supported and fail with an error that says so.
+// archive or a published package.
 package resolve
 
 import (
@@ -290,7 +289,7 @@ func Sections(root *pkgsrc.Package) ([]lock.Section, error) {
 func hasLockedDeps(secs []lock.Section) bool {
 	for _, s := range secs {
 		for _, d := range s.Deps {
-			if d.Ref != "" || d.Helm != nil {
+			if d.Ref != "" {
 				return true
 			}
 		}
@@ -353,8 +352,6 @@ func (r *Resolver) resolveDeps(ctx context.Context, n *Node, lf *lock.File, stac
 		var child *Node
 		var id string
 		switch {
-		case d.Helm != nil:
-			return fmt.Errorf("%s: Helm chart dependencies are not supported (the Helm bridge is postponed)", field)
 		case d.Ref != "":
 			var e *lock.Entry
 			if lf != nil {

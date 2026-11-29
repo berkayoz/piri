@@ -38,8 +38,6 @@ func (r *Resolver) update(ctx context.Context, pkg *pkgsrc.Package, path string,
 		field := fmt.Sprintf("%s: spec.dependencies[%d] (%s)", pkg.Source, i, d.Name)
 		p := join(path, d.Name)
 		switch {
-		case d.Helm != nil:
-			return fmt.Errorf("%s: Helm chart dependencies are not supported (the Helm bridge is postponed)", field)
 		case d.Ref != "":
 			if err := r.lockRef(ctx, field, p, d.Ref, d.Version, lf); err != nil {
 				return err

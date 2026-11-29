@@ -49,7 +49,7 @@ func TestValidation(t *testing.T) {
 		"spec:|spec:\n  colour: blue":                                                       "field colour not found",
 		"spec:|spec:\n  type: library\n  entrypoint: x.star":                                "entrypoint is not allowed",
 		"spec:|spec:\n  dependencies:\n    - name: k8s\n      ref: oci://x":                 "must be a Starlark identifier",
-		"spec:|spec:\n  dependencies:\n    - name: a\n      ref: oci://x\n      path: ../a": "exactly one of ref, path, helm",
+		"spec:|spec:\n  dependencies:\n    - name: a\n      ref: oci://x\n      path: ../a": "exactly one of ref, path",
 	} {
 		parts := strings.SplitN(mutate, "|", 2)
 		_, err := Parse([]byte(strings.Replace(valid, parts[0], parts[1], 1)))

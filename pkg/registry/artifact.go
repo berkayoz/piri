@@ -257,11 +257,7 @@ func checkPackageManifest(ref Ref, om *ocispec.Manifest) error {
 		return fmt.Errorf("%s is not a piri package (manifest media type %s)", ref, om.MediaType)
 	}
 	if om.Config.MediaType != ConfigMediaType {
-		hint := ""
-		if om.Config.MediaType == "application/vnd.cncf.helm.config.v1+json" {
-			hint = "; it is a Helm chart (the Helm bridge is postponed)"
-		}
-		return fmt.Errorf("%s is not a piri package (config media type %s)%s", ref, om.Config.MediaType, hint)
+		return fmt.Errorf("%s is not a piri package (config media type %s)", ref, om.Config.MediaType)
 	}
 	if om.Config.Size > maxConfigSize {
 		return fmt.Errorf("%s: package config is larger than %d MiB", ref, maxConfigSize>>20)

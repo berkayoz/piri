@@ -12,9 +12,9 @@ Recorded 2026-11-29. **Decision (user, 2026-11-29):** the Helm bridge is **postp
 
 ### A. Consequences (`decide`)
 
-#### A1. `helm:` dependencies are rejected
-- `piri.yaml` still parses `helm:` (docs/03), and resolving it fails with "Helm chart dependencies are not supported (the Helm bridge is postponed)". A Helm chart given as an `oci://` package says it is a Helm chart.
-- **Option:** remove the field from the manifest, so it is an unknown-field error.
+#### A1. No Helm code on `main`
+- The `helm:` dependency field is gone from `piri.yaml` and `piri.lock`, so `helm:` is an unknown-field error, and the code has no Helm-specific errors, hints or comments (user, 2026-11-29). docs/03 still shows `helm:` dependencies.
+- The examples (ports of Helm charts, M1) still describe the charts they were ported from, and their vendored CRDs keep upstream's `helm.sh/resource-policy` annotations.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 

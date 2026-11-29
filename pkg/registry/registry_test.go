@@ -166,9 +166,9 @@ func TestNotAPackage(t *testing.T) {
 	host := registrytest.Start(t)
 	s := newTestStore(t, host)
 	ref, _ := ParseRef("oci://" + host + "/acme/img:1")
-	// A Helm chart manifest: not a piri package.
+	// Another kind of artifact: not a piri package.
 	cfg := []byte("{}")
-	d := content.NewDescriptorFromBytes("application/vnd.cncf.helm.config.v1+json", cfg)
+	d := content.NewDescriptorFromBytes("application/vnd.example.other.config.v1+json", cfg)
 	man, _ := json.Marshal(ocispec.Manifest{Versioned: specs.Versioned{SchemaVersion: 2}, MediaType: ocispec.MediaTypeImageManifest, Config: d, Layers: []ocispec.Descriptor{}})
 	if _, err := s.Client.PushManifest(ctx, ref, ocispec.MediaTypeImageManifest, man, map[digest.Digest][]byte{d.Digest: cfg}, []ocispec.Descriptor{d}, "1"); err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestNotAPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Package(ctx, p); err == nil || !strings.Contains(err.Error(), "Helm chart") {
+	if _, err := s.Package(ctx, p); err == nil || !strings.Contains(err.Error(), "is not a piri package (config media type application/vnd.example.other.config.v1+json)") {
 		t.Fatalf("err = %v", err)
 	}
 }
