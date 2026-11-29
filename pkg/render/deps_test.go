@@ -428,3 +428,21 @@ def main(ctx):
 		wantErr(t, renderErr(t, Request{Package: dir}), want)
 	}
 }
+
+func TestMainReturnsRenderResult(t *testing.T) {
+	dir := depTree(t, `def main(ctx):
+    return ctx.deps.redis.render(values = ctx.values.redis.config)
+`, nil)
+	res, err := Render(Request{Package: dir, ReleaseName: "web", Namespace: "prod"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Objects()) == 0 {
+		t.Fatal("no objects")
+	}
+	for _, o := range res.Objects() {
+		if o.AliasPath != "redis" {
+			t.Errorf("%s comes from %q, want redis", o.Ref(), o.AliasPath)
+		}
+	}
+}
