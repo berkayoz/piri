@@ -164,3 +164,18 @@ func TestFromRevisionRoundTrip(t *testing.T) {
 		t.Fatal("want an error for an object in an unknown phase")
 	}
 }
+
+func TestGeneratedData(t *testing.T) {
+	spec := map[string]genKey{"pw": {Length: 12, Charset: "hex"}, "kept": {Length: 8, Charset: "alnum"}}
+	data, created, err := generatedData(spec, map[string]any{"kept": "a2VwdA=="})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(created, ",") != "pw" || data["kept"] != "a2VwdA==" || len(data["pw"].(string)) != 16 {
+		t.Errorf("data %v, created %v", data, created)
+	}
+	u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls"}}
+	if p := withGeneratedPlaceholders(u, []string{"tls.crt"}); p.Object["data"].(map[string]any)["tls.crt"] == nil || u.Object["data"] != nil {
+		t.Error("placeholders go on a copy")
+	}
+}

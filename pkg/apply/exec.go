@@ -208,6 +208,9 @@ func (c *Config) applyItem(ctx context.Context, it *Item) (*unstructured.Unstruc
 		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
 	}
 	force := c.ForceConflicts || (it.Adopt && c.Adopt)
+	if _, err := generateSecretKeys(ctx, ri, u); err != nil {
+		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
+	}
 	live, err := ri.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: force})
 	if err != nil && apierrors.IsInvalid(err) && isImmutable(err) && c.ReplaceImmutable {
 		// Found at apply time (client-side plans don't dry-run).
@@ -223,9 +226,6 @@ func (c *Config) applyItem(ctx context.Context, it *Item) (*unstructured.Unstruc
 	}
 	if err != nil {
 		return nil, describeApplyError(it, err)
-	}
-	if _, err := generateSecretKeys(ctx, ri, u); err != nil {
-		return nil, fmt.Errorf("%s: %w", it.Obj.Ref(), err)
 	}
 	return live, nil
 }

@@ -403,6 +403,8 @@ func (c *Config) planItem(ctx context.Context, it *Item, in PlanInput, prev map[
 		return
 	}
 	force := c.ForceConflicts || (it.Adopt && c.Adopt)
+	// Keys apply generates first, so typed Secrets validate.
+	u = withGeneratedPlaceholders(u, it.genNew)
 	dry, err := ri.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: force, DryRun: []string{metav1.DryRunAll}})
 	if err != nil {
 		c.classify(it, err)

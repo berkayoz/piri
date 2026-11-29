@@ -584,3 +584,33 @@ func TestKubeProfileDump(t *testing.T) {
 	}
 	ok(t, "render", testdata("app"), "--profile", f)
 }
+
+// TestGeneratedTypedSecret: generated keys a Secret's type requires
+// (kubernetes.io/tls) are created before the rest of the Secret, so the
+// API server accepts it; later applies keep the values.
+func TestGeneratedTypedSecret(t *testing.T) {
+	ns := namespace(t, "gentls")
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "piri.yaml"), []byte("apiVersion: piri.dev/v1alpha1\nkind: Package\nmetadata:\n  name: gentls\n  version: 1.0.0\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "main.star"), []byte(`def main(ctx):
+    return [{
+        "apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+        "metadata": {"name": "tls", "annotations": {"piri.dev/generate": json.encode({
+            "tls.crt": {"length": 32, "charset": "alnum"},
+            "tls.key": {"length": 32, "charset": "alnum"},
+        })}},
+    }]
+`), 0o644)
+	kubectl(t, "create", "ns", ns)
+	// The server dry-run of a new typed Secret needs its generated keys.
+	ok(t, "diff", "g", dir, "-n", ns)
+	ok(t, "apply", "g", dir, "-n", ns, "--yes")
+	crt := kubectl(t, "-n", ns, "get", "secret", "tls", "-o", "jsonpath={.data.tls\\.crt}")
+	if crt == "" {
+		t.Fatal("tls.crt wasn't generated")
+	}
+	ok(t, "apply", "g", dir, "-n", ns, "--yes", "--set", "x=1")
+	if again := kubectl(t, "-n", ns, "get", "secret", "tls", "-o", "jsonpath={.data.tls\\.crt}"); again != crt {
+		t.Fatal("a later apply changed a generated key")
+	}
+}
