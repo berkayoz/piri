@@ -259,7 +259,7 @@ func checkPackageManifest(ref Ref, om *ocispec.Manifest) error {
 	if om.Config.MediaType != ConfigMediaType {
 		hint := ""
 		if om.Config.MediaType == "application/vnd.cncf.helm.config.v1+json" {
-			hint = "; it is a Helm chart (Helm chart support is planned for M4)"
+			hint = "; it is a Helm chart, and piri doesn't use Helm charts"
 		}
 		return fmt.Errorf("%s is not a piri package (config media type %s)%s", ref, om.Config.MediaType, hint)
 	}

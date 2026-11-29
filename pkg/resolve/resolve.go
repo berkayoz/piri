@@ -5,8 +5,8 @@
 // `path:` dependencies are opened from disk; `ref:` (OCI) dependencies come
 // only from piri.lock, pinned by digest, through the content-addressed
 // cache: a directory's own piri.lock, or the lockfile embedded in an
-// archive or a published package. Helm chart dependencies need the Helm
-// bridge (M4) and fail with an error that says so.
+// archive or a published package. Helm chart dependencies (`helm:`) aren't
+// supported and fail with an error that says so.
 package resolve
 
 import (
@@ -354,7 +354,7 @@ func (r *Resolver) resolveDeps(ctx context.Context, n *Node, lf *lock.File, stac
 		var id string
 		switch {
 		case d.Helm != nil:
-			return fmt.Errorf("%s: Helm chart dependencies are not supported yet (planned for M4)", field)
+			return fmt.Errorf("%s: Helm chart dependencies are not supported (piri doesn't use Helm charts)", field)
 		case d.Ref != "":
 			var e *lock.Entry
 			if lf != nil {

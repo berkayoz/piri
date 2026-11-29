@@ -39,7 +39,7 @@ func (r *Resolver) update(ctx context.Context, pkg *pkgsrc.Package, path string,
 		p := join(path, d.Name)
 		switch {
 		case d.Helm != nil:
-			return fmt.Errorf("%s: Helm chart dependencies are not supported yet (planned for M4)", field)
+			return fmt.Errorf("%s: Helm chart dependencies are not supported (piri doesn't use Helm charts)", field)
 		case d.Ref != "":
 			if err := r.lockRef(ctx, field, p, d.Ref, d.Version, lf); err != nil {
 				return err
