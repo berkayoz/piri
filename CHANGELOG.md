@@ -44,7 +44,7 @@ Implementation notes per milestone. The design lives in `docs/`. Where the code 
 
 ### Fixed after M3 (2026-11-29)
 
-Found while building the Helm bridge, which was then dropped (branch `helm-bridge`; FOLLOWUPS M4):
+Found while building the Helm bridge, which is postponed and kept on the branch `helm-bridge` (FOLLOWUPS M4):
 
 - **Generated Secret keys are created before the rest of the Secret** (docs/07 "Generated secrets"), with the `piri-generate` field manager, creating the Secret with its `type` if it doesn't exist; server dry-runs use placeholders for them. A Secret type that requires keys (`kubernetes.io/tls` needs `tls.crt` and `tls.key`) with a hand-written `piri.dev/generate` annotation was rejected by the API server before, since the main apply never contains generated keys. `@std//secrets.generated` makes `Opaque` Secrets and wasn't affected. e2e: `TestGeneratedTypedSecret`.
 - **`main()` may return a `RenderResult`** directly, as docs/06 shows ("Returning `res` from `main` …"); docs/04 says `main` returns a list. Both work.

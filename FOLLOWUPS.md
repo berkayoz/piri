@@ -6,21 +6,21 @@ To mark an item done, move it to that milestone's **Done** list with the date an
 
 Each item has a **status**: `decide` (a choice to confirm or change), `fix` (known defect or risk), `todo` (planned work), `check` (something to verify).
 
-## M4: Helm bridge (dropped)
+## M4: Helm bridge (postponed, on branch `helm-bridge`)
 
-Recorded 2026-11-29. **Decision (user, 2026-11-29):** piri doesn't use existing Helm charts: no Helm charts as dependencies, no direct chart installs, no `piri migrate helm`. The M4 implementation is kept on the branch `helm-bridge` (8 commits on top of `3fd33c6`; its CHANGELOG and FOLLOWUPS have an M4 section) and isn't on `main`.
+Recorded 2026-11-29. **Decision (user, 2026-11-29):** the Helm bridge is **postponed**. `main` doesn't use existing Helm charts: no Helm charts as dependencies, no direct chart installs, no `piri migrate helm`. The complete M4 implementation, with its exit suite passing (cilium, metallb, coredns on kind 1.37), is on the branch **`helm-bridge`** (8 commits on top of `3fd33c6`; its CHANGELOG and FOLLOWUPS have an M4 section). To pick it up again, rebase that branch onto `main`; its non-Helm fixes are already on `main` (see Done).
 
 ### A. Consequences (`decide`)
 
 #### A1. `helm:` dependencies are rejected
-- `piri.yaml` still parses `helm:` (docs/03), and resolving it fails with "Helm chart dependencies are not supported (piri doesn't use Helm charts)". A Helm chart given as an `oci://` package says it is a Helm chart.
+- `piri.yaml` still parses `helm:` (docs/03), and resolving it fails with "Helm chart dependencies are not supported (the Helm bridge is postponed)". A Helm chart given as an `oci://` package says it is a Helm chart.
 - **Option:** remove the field from the manifest, so it is an unknown-field error.
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
 - `docs/04`: `main` may also return a `RenderResult` (ported fix, see Done).
 - `docs/07`: generated keys are created before the rest of the Secret.
-- `docs/08` (Helm interop) and docs/12 M4 describe the dropped work; docs/01 (goal 8, non-goals, positioning), docs/02 (`pkg/helmcompat`), docs/03 (`helm:` dependencies, lockfile example), docs/07 ("Helm-managed objects … covered in 08"), docs/09 (Helm chart references, `piri migrate helm`), docs/11 (Helm chart dependencies) and docs/12 open question 10 refer to it.
+- `docs/08` (Helm interop) and docs/12 M4 describe the postponed work; docs/01 (goal 8, non-goals, positioning), docs/02 (`pkg/helmcompat`), docs/03 (`helm:` dependencies, lockfile example), docs/07 ("Helm-managed objects … covered in 08"), docs/09 (Helm chart references, `piri migrate helm`), docs/11 (Helm chart dependencies) and docs/12 open question 10 refer to it.
 
 ### Done
 
@@ -65,7 +65,7 @@ Recorded 2026-11-28, while M3 was implemented. `CHANGELOG.md` (M3) lists what wa
 
 ### D. Deferred (todo)
 
-- ~~**`piri migrate helm`** and Helm-managed objects as adoption (docs/08): M4.~~ Dropped (user, 2026-11-29; see M4).
+- ~~**`piri migrate helm`** and Helm-managed objects as adoption (docs/08): M4.~~ Postponed (user, 2026-11-29; on branch `helm-bridge`, see M4).
 - **Argo CD plugin** (M1-B1): Release files now exist, so the plugin can run `piri render` from one.
 - **Cosign helper flags** on `apply` (M2-A11), still deferred.
 
@@ -88,7 +88,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - **Then:** fix it before anything is published outside tests. A rename means re-pushing every published package, since piri won't read the old media types.
 
 #### A2. `values.schema.json` conversion rules (`decide`)
-- An object with `properties` and no `additionalProperties` is **closed**, following docs/05 "Strictness" rather than JSON Schema's open default. It stays open if allOf, anyOf, oneOf, if/then/else, dependentSchemas, patternProperties or unevaluatedProperties are present. `{"type": "object"}` with no properties is free-form. (This would have mattered for Helm charts' schemas; the Helm bridge was dropped.)
+- An object with `properties` and no `additionalProperties` is **closed**, following docs/05 "Strictness" rather than JSON Schema's open default. It stays open if allOf, anyOf, oneOf, if/then/else, dependentSchemas, patternProperties or unevaluatedProperties are present. `{"type": "object"}` with no properties is free-form. (This would have mattered for Helm charts' schemas; the Helm bridge is postponed.)
 - A non-required object property is built from its defaults, like an `s.object`, unless it has `x-piri-optional: true`. Inside `x-piri-k8s-type` values, absent objects stay absent. Other non-required properties without a default are optional (None).
 
 #### A3. The exported schema depends on the Kubernetes version (`decide`)
@@ -146,7 +146,7 @@ Recorded 2026-11-28, after M2 was implemented. `CHANGELOG.md` (M2) lists what wa
 - **`piri images`** (docs/11): not an M2 roadmap item. SLSA provenance is now attached in CI (`cosign attest`, docs/11).
 - **`s.dep` from the schema layer**: docs/05 says dependency schemas can be embedded "without running the dependency's Starlark". `s.dep` still evaluates the dependency's `schema.star`, though OCI dependencies now carry an exported schema.
 - **M1-A8** (shared CRD type libraries) is now possible with OCI library dependencies; the examples still vendor the cert-manager CRDs.
-- ~~**M3:** package digests in release revisions.~~ Done in M3. ~~**M4:** Helm chart dependencies and their provenance.~~ Dropped (see M4).
+- ~~**M3:** package digests in release revisions.~~ Done in M3. ~~**M4:** Helm chart dependencies and their provenance.~~ Postponed (on branch `helm-bridge`, see M4).
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 
@@ -213,7 +213,7 @@ Recorded 2026-11-28, after M1 was implemented. `CHANGELOG.md` (M1) lists what wa
 
 - ~~**M2:** OCI dependencies (`ref:`), `piri.lock` and `piri deps`.~~ Done in M2 (see M2 Done).
 - ~~**M3:** `t.render(transforms =)`, policy configuration from Release files, Starlark policy functions.~~ Done in M3 (see M1 Done).
-- ~~**M4:** Helm chart dependencies (`helm:`).~~ Dropped (see M4).
+- ~~**M4:** Helm chart dependencies (`helm:`).~~ Postponed (on branch `helm-bridge`, see M4).
 
 ### E. Documentation (todo, docs left unchanged on purpose)
 

@@ -38,8 +38,8 @@ packages and publishes packages (signed with cosign), with `path:` and OCI depen
 CRD types, policy rules and release transforms. Rendered output works with
 `kubectl apply`, Flux or Argo CD, and `piri apply` installs, upgrades, rolls
 back and uninstalls releases itself, with phases, waits, pruning, generated
-secrets and a revision history in the cluster. piri doesn't use Helm charts:
-the Helm bridge of docs/08 (M4) is out of scope.
+secrets and a revision history in the cluster. The Helm bridge of docs/08 (M4) is
+postponed; its implementation is on the `helm-bridge` branch.
 
 ## Usage
 
