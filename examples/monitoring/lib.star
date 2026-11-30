@@ -10,30 +10,50 @@ load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
 
 API = "monitoring.coreos.com/v1/ServiceMonitor"
 
+_MISSING_API = (
+    "{value} is set, but the cluster doesn't serve {api}; " +
+    "no ServiceMonitor is rendered (pass --api-versions {api})"
+)
+
+def missing_api_warning(value):
+    """The warning for when value asks for a ServiceMonitor the cluster can't serve.
+
+    Pass it to warn(): warn(missing_api_warning("serviceMonitor.enabled")).
+    """
+    return _MISSING_API.format(value = value, api = API)
+
 # The typed constructor of one scrape endpoint (spec.endpoints[]), for
 # packages that build endpoints themselves.
 Endpoint = ServiceMonitor.type("spec.endpoints[]")
 
-def service_monitor(name, labels, selector, port, path = None, interval = None, scrape_timeout = None, scheme = None, tls_config = None, namespace_selector = None, extra_labels = None):
-    """A ServiceMonitor that scrapes the named port of the Services matching selector."""
-    endpoint = Endpoint(port = port)
-    if path:
-        endpoint["path"] = path
-    if interval:
-        endpoint["interval"] = interval
-    if scrape_timeout:
-        endpoint["scrapeTimeout"] = scrape_timeout
-    if scheme:
-        endpoint["scheme"] = scheme
-    if tls_config:
-        endpoint["tlsConfig"] = tls_config
-    all_labels = dict(labels)
-    if extra_labels:
-        all_labels.update(extra_labels)
-    spec = {
-        "selector": {"matchLabels": selector},
-        "endpoints": [endpoint],
-    }
-    if namespace_selector:
-        spec["namespaceSelector"] = namespace_selector
-    return ServiceMonitor(metadata = {"name": name, "labels": all_labels}, spec = spec)
+def service_monitor(
+        name,
+        labels,
+        selector,
+        port,
+        path = None,
+        interval = None,
+        scrape_timeout = None,
+        scheme = None,
+        tls_config = None,
+        namespace_selector = None,
+        extra_labels = None):
+    """A ServiceMonitor that scrapes the named port of the Services matching
+    selector."""
+    endpoint = Endpoint(
+        port = port,
+        path = path,
+        interval = interval,
+        scrapeTimeout = scrape_timeout,
+        scheme = scheme,
+        tlsConfig = tls_config,
+    )
+
+    return ServiceMonitor(
+        metadata = {"name": name, "labels": labels | (extra_labels or {})},
+        spec = {
+            "selector": {"matchLabels": selector},
+            "namespaceSelector": namespace_selector,
+            "endpoints": [endpoint],
+        },
+    )
