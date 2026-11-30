@@ -286,8 +286,8 @@ func TestShowAndLintAgainst(t *testing.T) {
 	sch, _ := os.ReadFile(filepath.Join(app, "schema.star"))
 	broken := strings.Replace(string(sch), "replicas = ", "replicaCount = ", 1)
 	os.WriteFile(filepath.Join(app, "schema.star"), []byte(broken), 0o644)
-	mainStar, _ := os.ReadFile(filepath.Join(app, "main.star"))
-	os.WriteFile(filepath.Join(app, "main.star"), []byte(strings.Replace(string(mainStar), "v.replicas", "v.replicaCount", -1)), 0o644)
+	appStar, _ := os.ReadFile(filepath.Join(app, "lib", "app.star"))
+	os.WriteFile(filepath.Join(app, "lib", "app.star"), []byte(strings.Replace(string(appStar), "v.replicas", "v.replicaCount", -1)), 0o644)
 	os.RemoveAll(filepath.Join(app, "tests"))
 	out, _, code = e.run("lint", app, "--against", ref)
 	if code == 0 || !strings.Contains(out, "breaking values change needs a major version bump (0.1.0 -> 0.1.1)") {
