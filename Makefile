@@ -22,12 +22,14 @@ fmt-check:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
 	go run ./cmd/piri fmt --check examples pkg/stdlib internal/cli/scaffold
 
-# Regenerate the embedded Kubernetes type bundle from the upstream OpenAPI v3 spec.
+# Regenerate the embedded Kubernetes type bundles, and the field docs that only
+# the language server embeds, from the upstream OpenAPI v3 spec.
 gen-types:
-	rm -f pkg/k8s/kubedata/*.json.gz
+	rm -f pkg/k8s/kubedata/*.json.gz pkg/k8s/kubedocs/*.json.gz
 	for t in $(KUBE_TAGS); do \
 		m=$${t#v}; m=$${m%.*}; \
-		go run ./internal/gen/k8stypes -tag $$t -out pkg/k8s/kubedata/$$m.json.gz || exit 1; \
+		go run ./internal/gen/k8stypes -tag $$t -out pkg/k8s/kubedata/$$m.json.gz \
+			-docs-out pkg/k8s/kubedocs/$$m.json.gz || exit 1; \
 	done
 
 # Accept changes to the example package's golden render output.

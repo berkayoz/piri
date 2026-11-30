@@ -1,9 +1,12 @@
 // Command k8stypes compiles the Kubernetes OpenAPI v3 spec into piri's compact
-// type bundle (pkg/k8s/kubedata/<minor>.json.gz).
+// type bundle (pkg/k8s/kubedata/<minor>.json.gz) and, with -docs-out, the
+// matching field docs bundle (pkg/k8s/kubedocs/<minor>.json.gz) that only
+// the language server embeds.
 //
 // Usage:
 //
-//	go run ./internal/gen/k8stypes -tag v1.34.0 -out pkg/k8s/kubedata/1.34.json.gz
+//	go run ./internal/gen/k8stypes -tag v1.34.0 -out pkg/k8s/kubedata/1.34.json.gz \
+//		-docs-out pkg/k8s/kubedocs/1.34.json.gz
 //	go run ./internal/gen/k8stypes -spec-dir ./openapi -tag v1.34.0 -out ...
 //
 // With -spec-dir the files are read locally; otherwise they are downloaded from
@@ -44,6 +47,7 @@ func main() {
 	specDir := flag.String("spec-dir", "", "directory with *_openapi.json files (default: download)")
 	tag := flag.String("tag", "", "Kubernetes release tag, e.g. v1.34.0 (required)")
 	out := flag.String("out", "", "output file (required)")
+	docsOut := flag.String("docs-out", "", "also write the field docs bundle to this file")
 	flag.Parse()
 	if *tag == "" || *out == "" {
 		flag.Usage()
@@ -104,6 +108,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	docs := &types.DocBundle{KubeVersion: b.KubeVersion, Types: map[string]*types.Docs{}}
 	exported := map[string]string{}
 	for _, name := range sortedKeys(defs) {
 		if types.IsSpecialDef(name) {
@@ -127,22 +132,33 @@ func main() {
 			td.GVK = &types.GVK{Group: g["group"].(string), Version: g["version"].(string), Kind: g["kind"].(string)}
 		}
 		b.Types[name] = td
+		if d := types.DocsFromOpenAPI(s); d != nil {
+			docs.Types[name] = d
+		}
 	}
 
-	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
+	write(*out, func(w io.Writer) error { return types.Encode(w, b) })
+	fmt.Fprintf(os.Stderr, "wrote %s: %d types, %d resources\n", *out, len(b.Types), len(b.Resources))
+	if *docsOut != "" {
+		write(*docsOut, func(w io.Writer) error { return types.EncodeDocs(w, docs) })
+		fmt.Fprintf(os.Stderr, "wrote %s: docs of %d types\n", *docsOut, len(docs.Types))
+	}
+}
+
+func write(file string, encode func(io.Writer) error) {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		log.Fatal(err)
 	}
-	f, err := os.Create(*out)
+	f, err := os.Create(file)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := types.Encode(f, b); err != nil {
+	if err := encode(f); err != nil {
 		log.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s: %d types, %d resources\n", *out, len(b.Types), len(b.Resources))
 }
 
 // moduleOf returns a definition's exported name and @k8s module path. Module
