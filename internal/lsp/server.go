@@ -341,6 +341,9 @@ func (s *Server) hover(p textDocumentPositionParams) *hover {
 		return nil
 	}
 	off := d.t.offset(p.Position)
+	if v, mod, ok := stubFile(d.path); ok {
+		return s.stubHover(d, off, v, mod)
+	}
 	switch kindOf(d.path) {
 	case fileStar:
 		return s.hoverStar(d, off)
@@ -357,6 +360,13 @@ func (s *Server) definition(p textDocumentPositionParams) []Location {
 	}
 	off := d.t.offset(p.Position)
 	var out []Location
+	if v, mod, ok := stubFile(d.path); ok {
+		out = s.stubDefinition(d, off, v, mod)
+		if out == nil {
+			out = []Location{}
+		}
+		return out
+	}
 	switch kindOf(d.path) {
 	case fileStar:
 		out = s.definitionStar(d, off)

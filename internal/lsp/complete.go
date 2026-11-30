@@ -149,8 +149,8 @@ func (c *starCompletion) kwargItems(call *syntax.CallExpr, insertEq bool) []comp
 	r := c.replaceRange()
 	var out []completionItem
 	for _, it := range c.a.kwargs(t) {
-		if used[it.name] {
-			continue
+		if used[it.name] || isKeyword(it.name) || reserved[it.name] {
+			continue // a keyword can't be a keyword argument; set it in a dict
 		}
 		text := ""
 		if insertEq {

@@ -25,6 +25,7 @@ type client struct {
 
 func newClient(t *testing.T, init func(*Server)) *client {
 	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir()) // @std and @k8s stubs
 	cr, sw := io.Pipe()
 	sr, cw := io.Pipe()
 	s := newServer(sr, sw, &testLog{t})

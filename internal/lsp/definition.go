@@ -51,11 +51,19 @@ func (x *at) definition() *target {
 		switch p := x.parent().(type) {
 		case *syntax.DotExpr:
 			if p.Name == n {
-				return a.memberTarget(a.attr(a.typeOf(x.f, p.X, 0), n.Name))
+				parent := a.typeOf(x.f, p.X, 0)
+				if t := a.memberTarget(a.attr(parent, n.Name)); t != nil {
+					return t
+				}
+				return a.fieldTarget(parent, n.Name)
 			}
 		case *syntax.BinaryExpr:
 			if call, ok := x.grandparent().(*syntax.CallExpr); ok && p.Op == syntax.EQ && p.X == n {
-				if fn, ok := a.typeOf(x.f, call.Fn, 0).(*funcT); ok && fn.def != nil {
+				callee := a.typeOf(x.f, call.Fn, 0)
+				if ct, ok := callee.(*ctorT); ok {
+					return a.fieldTarget(ct, n.Name)
+				}
+				if fn, ok := callee.(*funcT); ok && fn.def != nil {
 					for _, b := range paramBindings(fn.file, fn.def, fn.def.Params) {
 						if b.name == n.Name {
 							return &target{f: fn.file, id: b.id}
@@ -95,12 +103,20 @@ func (x *at) definition() *target {
 			}
 		case *syntax.DictEntry:
 			if p.Key == n {
-				t, _ := a.keyType(a.expected(x.f, x.chain, len(x.chain)-3), label)
-				return a.memberTarget(t)
+				dict := a.expected(x.f, x.chain, len(x.chain)-3)
+				t, _ := a.keyType(dict, label)
+				if tg := a.memberTarget(t); tg != nil {
+					return tg
+				}
+				return a.fieldTarget(a.indexable(dict), label)
 			}
 		case *syntax.IndexExpr:
 			if p.Y == n {
-				return a.memberTarget(a.index(a.typeOf(x.f, p.X, 0), label))
+				parent := a.typeOf(x.f, p.X, 0)
+				if tg := a.memberTarget(a.index(parent, label)); tg != nil {
+					return tg
+				}
+				return a.fieldTarget(a.indexable(parent), label)
 			}
 		case *syntax.CallExpr:
 			fn, _ := a.typeOf(x.f, p.Fn, 0).(*funcT)
@@ -111,6 +127,9 @@ func (x *at) definition() *target {
 			}
 			if fn != nil && fn.name == "s.crd" && len(p.Args) > 1 && p.Args[1] == n {
 				return crdTarget(a.crdCtor(x.f.scope, stringArg(p, 0), label))
+			}
+			if fn != nil && fn.name == "s.k8s" && len(p.Args) > 1 && p.Args[1] == n {
+				return a.k8sTypeTarget(a.k8sCtor(stringArg(p, 0), label))
 			}
 		}
 	}
@@ -128,7 +147,7 @@ func (a *analysis) memberTarget(t typ) *target {
 			return &target{f: t.file, id: t.def.Name}
 		}
 	case *ctorT:
-		return crdTarget(t)
+		return a.k8sTypeTarget(t)
 	}
 	return nil
 }
@@ -155,14 +174,21 @@ func (a *analysis) symbolTarget(f *starFile, label, name string) *target {
 		return &target{path: r.path}
 	case modCRD:
 		return crdTarget(a.crdCtor(r.scope, r.gv, name))
+	case modK8s:
+		return a.k8sTypeTarget(a.k8sCtor(r.gv, name))
 	}
 	return nil
 }
 
 func (a *analysis) moduleTarget(f *starFile, label string) *target {
 	r := a.resolveLabel(f, label)
-	if r.kind == modStar && r.file != nil {
+	switch {
+	case r.kind == modStar && r.file != nil:
 		return &target{path: r.path}
+	case r.kind == modK8s:
+		if s := a.k8sStub(r.gv); s != nil {
+			return &target{path: s.path}
+		}
 	}
 	return nil
 }

@@ -538,7 +538,14 @@ func (s *Server) definitionValues(d *document, off int) []Location {
 			return s.locations(tg)
 		}
 	}
-	// Inside an s.k8s value: the field that holds it.
+	// Inside an s.k8s value: the Kubernetes field, else the values field
+	// that holds it.
+	if parent, ok := a.valuesAt(vf, path[:len(path)-1]); ok {
+		if tg := a.fieldTarget(a.indexable(parent), path[len(path)-1]); tg != nil {
+			return s.locations(tg)
+		}
+	}
+	// Else the values field that holds it.
 	for i := len(path) - 1; i > len(vf.base); i-- {
 		if v, ok := mustValues(a.valuesAt(vf, path[:i])); ok {
 			if tg := a.schemaTarget(v.scope, v.path); tg != nil {
