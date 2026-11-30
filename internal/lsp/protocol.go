@@ -75,6 +75,12 @@ type initializeParams struct {
 		General struct {
 			PositionEncodings []string `json:"positionEncodings"`
 		} `json:"general"`
+		Workspace struct {
+			WorkspaceEdit struct {
+				DocumentChanges         bool            `json:"documentChanges"`
+				ChangeAnnotationSupport json.RawMessage `json:"changeAnnotationSupport"`
+			} `json:"workspaceEdit"`
+		} `json:"workspace"`
 	} `json:"capabilities"`
 }
 
@@ -100,6 +106,14 @@ type serverCapabilities struct {
 	CodeAction         codeActionProvider `json:"codeActionProvider"`
 	DocumentSymbol     bool               `json:"documentSymbolProvider"`
 	WorkspaceSymbol    bool               `json:"workspaceSymbolProvider"`
+	References         bool               `json:"referencesProvider"`
+	DocumentHighlight  bool               `json:"documentHighlightProvider"`
+	Rename             renameProvider     `json:"renameProvider"`
+	CallHierarchy      bool               `json:"callHierarchyProvider"`
+}
+
+type renameProvider struct {
+	PrepareProvider bool `json:"prepareProvider"`
 }
 
 type textDocumentSync struct {
@@ -205,6 +219,7 @@ const (
 	codeMethodNotFound = -32601
 	codeInvalidRequest = -32600
 	codeServerNotInit  = -32002
+	codeRequestFailed  = -32803
 )
 
 type signatureProvider struct {
@@ -252,12 +267,38 @@ type codeAction struct {
 }
 
 type workspaceEdit struct {
-	Changes map[string][]textEdit `json:"changes"`
+	Changes           map[string][]textEdit       `json:"changes,omitempty"`
+	DocumentChanges   []textDocumentEdit          `json:"documentChanges,omitempty"`
+	ChangeAnnotations map[string]changeAnnotation `json:"changeAnnotations,omitempty"`
+}
+
+type textDocumentEdit struct {
+	TextDocument versionedDoc    `json:"textDocument"`
+	Edits        []annotatedEdit `json:"edits"`
+}
+
+// versionedDoc is an OptionalVersionedTextDocumentIdentifier: a nil
+// version means the file on disk.
+type versionedDoc struct {
+	URI     string `json:"uri"`
+	Version *int   `json:"version"`
+}
+
+type annotatedEdit struct {
+	textEdit
+	AnnotationID string `json:"annotationId,omitempty"`
+}
+
+type changeAnnotation struct {
+	Label             string `json:"label"`
+	Description       string `json:"description,omitempty"`
+	NeedsConfirmation bool   `json:"needsConfirmation,omitempty"`
 }
 
 // Symbol kinds.
 const (
 	symModule   = 2
+	symClass    = 5
 	symField    = 8
 	symFunction = 12
 	symVariable = 13
@@ -279,4 +320,45 @@ type symbolInformation struct {
 	Kind          int      `json:"kind"`
 	Location      Location `json:"location"`
 	ContainerName string   `json:"containerName,omitempty"`
+}
+
+type referenceParams struct {
+	textDocumentPositionParams
+	Context struct {
+		IncludeDeclaration bool `json:"includeDeclaration"`
+	} `json:"context"`
+}
+
+type renameParams struct {
+	textDocumentPositionParams
+	NewName string `json:"newName"`
+}
+
+type prepareRenameResult struct {
+	Range       Range  `json:"range"`
+	Placeholder string `json:"placeholder"`
+}
+
+type documentHighlight struct {
+	Range Range `json:"range"`
+	Kind  int   `json:"kind"`
+}
+
+type callHierarchyItem struct {
+	Name           string `json:"name"`
+	Kind           int    `json:"kind"`
+	Detail         string `json:"detail,omitempty"`
+	URI            string `json:"uri"`
+	Range          Range  `json:"range"`
+	SelectionRange Range  `json:"selectionRange"`
+}
+
+type callHierarchyIncomingCall struct {
+	From       callHierarchyItem `json:"from"`
+	FromRanges []Range           `json:"fromRanges"`
+}
+
+type callHierarchyOutgoingCall struct {
+	To         callHierarchyItem `json:"to"`
+	FromRanges []Range           `json:"fromRanges"`
 }

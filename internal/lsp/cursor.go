@@ -159,6 +159,13 @@ func parseAt(name, src string, off int, mark bool) parsed {
 	if mark && !st.inString && dictKey(st.prev) {
 		cands = append(cands, src[:off]+ins+": 0"+src[off:])
 	}
+	if mark && st.inString && dictKey(st.strPrev) {
+		// {"key‸"}: make it a key, keeping the rest of the file.
+		if i := strings.Index(src[off:], st.quote); i >= 0 && !strings.Contains(src[off:off+i], "\n") {
+			q := off + i + len(st.quote)
+			cands = append(cands, src[:off]+ins+src[off:q]+": 0"+src[q:])
+		}
+	}
 	if !mark {
 		cands = append(cands, src)
 	} else {

@@ -27,12 +27,22 @@ func (f *starFile) isSchema() bool {
 	return f.scope != nil && f.scope.schemaFile != "" && f.path == filepath.Join(f.scope.dir, filepath.FromSlash(f.scope.schemaFile))
 }
 
+// isTest reports whether the file is a test file of its package
+// (tests/*_test.star).
+func (f *starFile) isTest() bool {
+	return f.scope != nil && strings.HasSuffix(f.path, "_test.star") && filepath.Dir(f.path) == filepath.Join(f.scope.dir, "tests")
+}
+
 // analysis answers one request. It caches parsed files for the request.
 type analysis struct {
 	s     *Server
 	m     *model // nil for files outside packages
 	files map[string]*starFile
 	univ  map[string]typ
+	// fields caches the schema fields of packages (references).
+	fields map[*scopeInfo][]schemaField
+	// usesDepth bounds expectedByUses recursion.
+	usesDepth int
 }
 
 func (s *Server) newAnalysis(m *model) *analysis {
@@ -163,11 +173,19 @@ func (b *binding) validAt(p syntax.Position) bool {
 
 // lookup resolves name at position p of file f.
 func (a *analysis) lookup(f *starFile, name string, p syntax.Position) *binding {
+	b, _ := a.lookupScope(f, name, p)
+	return b
+}
+
+// lookupScope is lookup that also returns the node whose scope binds the
+// name: a DefStmt, LambdaExpr or Comprehension, or nil for the module
+// (and the universe).
+func (a *analysis) lookupScope(f *starFile, name string, p syntax.Position) (*binding, syntax.Node) {
 	if f == nil || f.ast == nil {
 		if t, ok := a.univ[name]; ok && t != nil {
-			return &binding{name: name, kind: bUniverse}
+			return &binding{name: name, kind: bUniverse}, nil
 		}
-		return nil
+		return nil, nil
 	}
 	chain := enclosing(f.ast, p)
 	for i := len(chain) - 1; i >= 0; i-- {
@@ -187,16 +205,16 @@ func (a *analysis) lookup(f *starFile, name string, p syntax.Position) *binding 
 			continue
 		}
 		if b := choose(bs, name, p); b != nil {
-			return b
+			return b, chain[i]
 		}
 	}
 	if b := choose(collect(f, f.ast.Stmts), name, p); b != nil {
-		return b
+		return b, nil
 	}
 	if _, ok := a.univ[name]; ok {
-		return &binding{name: name, kind: bUniverse}
+		return &binding{name: name, kind: bUniverse}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // choose picks the binding of name in effect at p: the last one before
@@ -363,6 +381,10 @@ func (a *analysis) bindingType(b *binding, depth int) typ {
 		// validate(values) in the schema file receives the values.
 		if d, ok := b.owner.(*syntax.DefStmt); ok && d.Name.Name == "validate" && b.index == 0 && b.file.isSchema() && b.file.scope.schema != nil {
 			return &valT{s: b.file.scope.schema, scope: b.file.scope}
+		}
+		// test_*(t) in tests/*_test.star receives the test API.
+		if d, ok := b.owner.(*syntax.DefStmt); ok && strings.HasPrefix(d.Name.Name, "test_") && b.index == 0 && b.file.isTest() {
+			return a.testType(b.file.scope)
 		}
 		return nil
 	case bAssign:

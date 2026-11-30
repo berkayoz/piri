@@ -118,7 +118,10 @@ the CLI. Install it with `make install-lsp` and configure your editor to run
   findings when a file is opened or saved.
 - formatting (as `piri fmt`), signature help, auto-import (completion adds
   the `load()`), quick fixes, organize loads, and document and workspace
-  symbols.
+  symbols;
+- find references, rename, highlights and call hierarchy, for names across
+  files and for values fields across `schema.star`, `ctx.values` uses,
+  tests and values files.
 
 ## Examples
 

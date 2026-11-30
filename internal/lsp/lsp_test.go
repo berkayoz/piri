@@ -25,6 +25,12 @@ type client struct {
 
 func newClient(t *testing.T, init func(*Server)) *client {
 	t.Helper()
+	return newClientCaps(t, init, nil)
+}
+
+// newClientCaps starts a client that declares capabilities.
+func newClientCaps(t *testing.T, init func(*Server), caps map[string]any) *client {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir()) // @std and @k8s stubs
 	cr, sw := io.Pipe()
 	sr, cw := io.Pipe()
@@ -53,7 +59,7 @@ func newClient(t *testing.T, init func(*Server)) *client {
 			t.Errorf("server: %v", err)
 		}
 	})
-	c.call("initialize", map[string]any{"rootUri": pathToURI(filepath.Join(repoRoot(t), "examples"))}, nil)
+	c.call("initialize", map[string]any{"rootUri": pathToURI(filepath.Join(repoRoot(t), "examples")), "capabilities": caps}, nil)
 	c.notify("initialized", map[string]any{})
 	return c
 }

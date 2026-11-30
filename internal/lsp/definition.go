@@ -210,6 +210,11 @@ func (a *analysis) schemaTarget(sc *scopeInfo, path []string) *target {
 	if len(path) == 0 {
 		return &target{f: f, id: b.id}
 	}
+	for _, fd := range a.schemaFields(sc) {
+		if equalPath(fd.path, path) {
+			return &target{f: fd.f, id: fd.node}
+		}
+	}
 	if t := a.schemaWalk(f, b.rhs, path, 0); t != nil {
 		return t
 	}

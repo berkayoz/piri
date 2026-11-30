@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// TestSweep runs completion, hover and definition at many positions of
-// every example file and fails on a panic.
+// TestSweep runs completion, hover, definition, highlights, prepare
+// rename and call hierarchy at many positions of every example file and
+// fails on a panic.
 func TestSweep(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow")
@@ -33,6 +34,12 @@ func TestSweep(t *testing.T) {
 						t.Errorf("%s offset %d (%q): panic: %v", p, off, src[max(off-20, 0):off], r)
 					}
 				}()
+				pos := doc.t.position(off)
+				s.highlights(doc, pos)
+				_, _ = s.prepareRename(doc, pos)
+				for _, item := range s.prepareCallHierarchy(doc, pos) {
+					s.outgoingCalls(item)
+				}
 				switch kindOf(p) {
 				case fileStar:
 					s.completeStar(doc, off)

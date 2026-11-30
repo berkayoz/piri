@@ -22,6 +22,9 @@ type Server struct {
 	conn *conn
 	log  io.Writer
 	utf8 bool // positions count UTF-8 bytes
+	// annotations: the client supports change annotations in workspace
+	// edits (rename asks before applying possible references).
+	annotations bool
 
 	docs   map[string]*document // by path
 	models map[string]*model    // by package root
@@ -195,6 +198,66 @@ func (s *Server) request(m *message) (any, error) {
 			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 		}
 		return s.workspaceSymbols(p.Query), nil
+	case "textDocument/references":
+		var p referenceParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			return s.referencesAt(d, p.Position, p.Context.IncludeDeclaration), nil
+		}
+		return []Location{}, nil
+	case "textDocument/documentHighlight":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			return s.highlights(d, p.Position), nil
+		}
+		return []documentHighlight{}, nil
+	case "textDocument/prepareRename", "textDocument/rename":
+		var p renameParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		d := s.docs[uriToPath(p.TextDocument.URI)]
+		if d == nil {
+			return nil, &rpcError{Code: codeRequestFailed, Message: "document not open"}
+		}
+		var res any
+		var err error
+		if m.Method == "textDocument/prepareRename" {
+			res, err = s.prepareRename(d, p.Position)
+		} else {
+			res, err = s.rename(d, p.Position, p.NewName)
+		}
+		if err != nil {
+			return nil, &rpcError{Code: codeRequestFailed, Message: err.Error()}
+		}
+		return res, nil
+	case "textDocument/prepareCallHierarchy":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			if items := s.prepareCallHierarchy(d, p.Position); len(items) > 0 {
+				return items, nil
+			}
+		}
+		return nil, nil
+	case "callHierarchy/incomingCalls", "callHierarchy/outgoingCalls":
+		var p struct {
+			Item callHierarchyItem `json:"item"`
+		}
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if m.Method == "callHierarchy/incomingCalls" {
+			return s.incomingCalls(p.Item), nil
+		}
+		return s.outgoingCalls(p.Item), nil
 	case "textDocument/typeDefinition":
 		var p textDocumentPositionParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
@@ -246,6 +309,8 @@ func (s *Server) initialize(p initializeParams) *initializeResult {
 			s.roots = append(s.roots, d)
 		}
 	}
+	we := p.Capabilities.Workspace.WorkspaceEdit
+	s.annotations = we.DocumentChanges && len(we.ChangeAnnotationSupport) > 0 && string(we.ChangeAnnotationSupport) != "null"
 	enc := "utf-16"
 	for _, e := range p.Capabilities.General.PositionEncodings {
 		if e == "utf-8" {
@@ -265,6 +330,10 @@ func (s *Server) initialize(p initializeParams) *initializeResult {
 			CodeAction:         codeActionProvider{CodeActionKinds: []string{kindQuickFix, kindOrganizeImports}},
 			DocumentSymbol:     true,
 			WorkspaceSymbol:    true,
+			References:         true,
+			DocumentHighlight:  true,
+			Rename:             renameProvider{PrepareProvider: true},
+			CallHierarchy:      true,
 		},
 		ServerInfo: serverInfo{Name: "piri-lsp", Version: version.Version},
 	}

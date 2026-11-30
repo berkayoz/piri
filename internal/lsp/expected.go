@@ -76,13 +76,75 @@ func (a *analysis) expected(f *starFile, chain []syntax.Node, i int) typ {
 		}
 	case *syntax.AssignStmt:
 		if p.RHS == node && (p.Op == syntax.EQ || p.Op == syntax.PLUS_EQ) {
-			if _, ok := p.LHS.(*syntax.Ident); ok {
-				return nil // a variable takes any value
+			if id, ok := p.LHS.(*syntax.Ident); ok {
+				// A variable takes any value; a dict or list literal is
+				// expected to be what its uses expect.
+				switch p.RHS.(type) {
+				case *syntax.DictExpr, *syntax.ListExpr:
+					if p.Op == syntax.EQ {
+						return a.expectedByUses(f, id)
+					}
+				}
+				return nil
 			}
 			return a.typeOf(f, p.LHS, 0)
 		}
 	}
 	return nil
+}
+
+// expectedByUses returns what the first use of a variable that expects a
+// type expects: values = {...}; t.render(values = values). Completion
+// parses a repaired copy of the document without the code after the
+// cursor's statement, so the document as it is is searched too.
+func (a *analysis) expectedByUses(f *starFile, def *syntax.Ident) typ {
+	if f.ast == nil || a.usesDepth > 4 {
+		return nil
+	}
+	a.usesDepth++
+	defer func() { a.usesDepth-- }()
+	if t := a.usesExpect(f, def); t != nil || f.path == "" {
+		return t
+	}
+	src, ok := a.s.readFile(f.path)
+	if !ok || src == f.t.src {
+		return nil
+	}
+	orig := a.newFile(f.path, src)
+	if orig.ast == nil {
+		return nil
+	}
+	chain := enclosing(orig.ast, def.NamePos)
+	if id, ok := chain[len(chain)-1].(*syntax.Ident); ok && id.Name == def.Name && id.NamePos == def.NamePos {
+		return a.usesExpect(orig, id)
+	}
+	return nil
+}
+
+func (a *analysis) usesExpect(f *starFile, def *syntax.Ident) typ {
+	b := a.lookup(f, def.Name, def.NamePos)
+	if b == nil || b.id != def {
+		return nil
+	}
+	var found typ
+	syntax.Walk(f.ast, func(n syntax.Node) bool {
+		if found != nil {
+			return false
+		}
+		id, ok := n.(*syntax.Ident)
+		if !ok || id == def || id.Name != def.Name {
+			return true
+		}
+		if u := a.lookup(f, id.Name, id.NamePos); u == nil || u.id != def {
+			return true
+		}
+		chain := enclosing(f.ast, id.NamePos)
+		if len(chain) > 0 && chain[len(chain)-1] == id {
+			found = a.expected(f, chain, len(chain)-1)
+		}
+		return true
+	})
+	return found
 }
 
 func literalString(e syntax.Expr) (string, bool) {

@@ -212,6 +212,37 @@ func (a *analysis) ctxType(sc *scopeInfo) *structT {
 	return ctx
 }
 
+// testType is t, the argument of test functions (docs/10 "t API").
+func (a *analysis) testType(sc *scopeInfo) *structT {
+	render := fn("t.render", "t.render(values = {}, name = None, namespace = None, kube_version = None, api_versions = None, transforms = None)",
+		"Runs the full pure pipeline (values, evaluation, dependencies, transforms and normalize) and returns a RenderResult.",
+		"values", "Values for the render, validated against the package schema.",
+		"name", "Release name.",
+		"namespace", "Release namespace.",
+		"kube_version", "Kubernetes version of the profile.",
+		"api_versions", "API versions the profile serves besides its own.",
+		"transforms", "Transforms, in a Release file's `spec.transforms` shape.")
+	if sc != nil && sc.schema != nil {
+		render.params[0].t = &valT{s: sc.schema, scope: sc}
+	}
+	t := mod("t", "The test API (docs/10 \"t API\").",
+		render,
+		fn("t.eq", "t.eq(a, b, msg = None)", "Asserts `a == b`; on failure, prints a structural diff.", "a", "", "b", "", "msg", "Message on failure."),
+		fn("t.ne", "t.ne(a, b, msg = None)", "Asserts `a != b`.", "a", "", "b", "", "msg", "Message on failure."),
+		fn("t.true", "t.true(x, msg = None)", "Asserts x is true.", "x", "", "msg", "Message on failure."),
+		fn("t.contains", "t.contains(container, item, msg = None)", "Asserts `item in container`.", "container", "", "item", "", "msg", "Message on failure."),
+		fn("t.fails", "t.fails(fn, substring)", "Asserts `fn()` fails with an error containing substring."),
+		fn("t.snapshot", "t.snapshot(name, value)", "Compares value against `tests/snapshots/<file>/<name>.yaml`."),
+		fn("t.policy", "t.policy(res)", "Runs policy on a render result and returns the violations, to assert the package passes PIRI rules."),
+	)
+	pkg := &structT{name: "t.package", doc: "Package metadata, from piri.yaml."}
+	for _, m := range [][2]string{{"name", "metadata.name"}, {"version", "metadata.version"}, {"app_version", "spec.appVersion"}} {
+		pkg.members = append(pkg.members, &member{name: m[0], doc: m[1] + " of piri.yaml.", t: stringT})
+	}
+	t.members = append(t.members, &member{name: "package", doc: pkg.doc, t: pkg})
+	return t
+}
+
 // methods lists the methods of a Starlark built-in type.
 func methods(typeName string) []string {
 	var v starlark.HasAttrs
