@@ -1,23 +1,33 @@
-load("@k8s//networking.k8s.io/v1", "Ingress")
-load("@std//labels", "standard_labels")
+"""The Ingress in front of the web Service."""
 
-def ingress(ctx, service, port_name):
-    v = ctx.values.ingress
-    spec = {
-        "rules": [{
-            "host": v.host,
-            "http": {"paths": [{
-                "path": "/",
-                "pathType": "Prefix",
-                "backend": {"service": {"name": service, "port": {"name": port_name}}},
-            }]},
-        }],
+load("@k8s//networking.k8s.io/v1", "Ingress")
+
+def ingress(ctx, svc):
+    """An Ingress that routes ingress.host to the first port of the Service svc."""
+    v = ctx.values
+    name = svc.metadata.name
+    backend = {
+        "service": {
+            "name": name,
+            "port": {"name": svc.spec.ports[0].name},
+        },
     }
-    if v.className:
-        spec["ingressClassName"] = v.className
-    if v.tls:
-        spec["tls"] = [{"hosts": [v.host], "secretName": service + "-tls"}]
+    tls = [{"hosts": [v.ingress.host], "secretName": name + "-tls"}]
+
     return Ingress(
-        metadata = {"name": service, "labels": standard_labels(ctx, component = "web")},
-        spec = spec,
+        metadata = {"name": name, "labels": svc.metadata.labels},
+        spec = {
+            "ingressClassName": v.ingress.className,
+            "rules": [
+                {
+                    "host": v.ingress.host,
+                    "http": {
+                        "paths": [
+                            {"path": "/", "pathType": "Prefix", "backend": backend},
+                        ],
+                    },
+                },
+            ],
+            "tls": tls if v.ingress.tls else None,
+        },
     )

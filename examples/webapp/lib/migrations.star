@@ -1,28 +1,41 @@
+"""The database migration Job, run in a lifecycle phase before the web pods change."""
+
 load("@k8s//batch/v1", "Job")
 load("@std//labels", "standard_labels")
 load("@std//names", "fullname")
-load("@std//security", "restricted_container_security_context", "restricted_pod_security_context")
-load("//lib/web.star", "web_container")
+load("@std//security", "restricted_pod_security_context")
+load("//lib/web.star", "RUN_AS_USER", "web_container")
+
+COMPONENT = "migrate"
 
 def migration_job(ctx):
+    """A Job that runs migrations.command in the web container's image and
+    environment."""
     v = ctx.values
-    c = web_container(ctx)
-    c.name = "migrate"
-    c.command = v.migrations.command
-    c.ports = None
-    c.readinessProbe = None
-    c.livenessProbe = None
-    c.volumeMounts = None
+    labels = standard_labels(ctx, component = COMPONENT)
+
+    container = web_container(ctx)
+    container.name = COMPONENT
+    container.command = v.migrations.command
+
+    # A one-off command: it serves nothing and doesn't read the web config.
+    container.ports = None
+    container.readinessProbe = None
+    container.livenessProbe = None
+    container.volumeMounts = None
+
+    pod_security_context = restricted_pod_security_context(run_as_user = RUN_AS_USER)
+
     return Job(
-        metadata = {"name": fullname(ctx, suffix = "migrate"), "labels": standard_labels(ctx, component = "migrate")},
+        metadata = {"name": fullname(ctx, suffix = COMPONENT), "labels": labels},
         spec = {
             "backoffLimit": 2,
             "template": {
-                "metadata": {"labels": standard_labels(ctx, component = "migrate")},
+                "metadata": {"labels": labels},
                 "spec": {
                     "restartPolicy": "Never",
-                    "securityContext": restricted_pod_security_context(run_as_user = 10001),
-                    "containers": [c],
+                    "securityContext": pod_security_context,
+                    "containers": [container],
                 },
             },
         },

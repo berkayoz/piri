@@ -1,6 +1,6 @@
 ---
 # Phase: migrate
-# Source: webapp@0.1.0 lib/migrations.star:16:15
+# Source: webapp@0.1.0 lib/migrations.star:29:15
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -64,7 +64,7 @@ spec:
           type: RuntimeDefault
 ---
 # Phase: main
-# Source: webapp@0.1.0 lib/web.star:46:24
+# Source: webapp@0.1.0 lib/web.star:78:24
 apiVersion: v1
 automountServiceAccountToken: false
 kind: ServiceAccount
@@ -82,7 +82,7 @@ metadata:
   name: webapp
   namespace: default
 ---
-# Source: webapp@0.1.0 lib/web.star:42:23
+# Source: webapp@0.1.0 lib/web.star:73:23
 apiVersion: v1
 data:
   webapp.toml: |
@@ -107,7 +107,7 @@ metadata:
   name: webapp-config
   namespace: default
 ---
-# Source: webapp@0.1.0 lib/redis.star:30:23
+# Source: webapp@0.1.0 lib/redis.star:98:23
 apiVersion: v1
 data:
   redis.conf: |
@@ -130,7 +130,7 @@ metadata:
   name: webapp-redis-config
   namespace: default
 ---
-# Source: webapp@0.1.0 lib/redis.star:24:21
+# Source: webapp@0.1.0 lib/redis.star:92:21
 apiVersion: v1
 kind: Secret
 metadata:
@@ -149,7 +149,7 @@ metadata:
   namespace: default
 type: Opaque
 ---
-# Source: webapp@0.1.0 lib/web.star:74:18
+# Source: webapp@0.1.0 lib/web.star:109:18
 apiVersion: v1
 kind: Service
 metadata:
@@ -175,7 +175,7 @@ spec:
     app.kubernetes.io/instance: webapp
     app.kubernetes.io/name: webapp
 ---
-# Source: webapp@0.1.0 lib/redis.star:85:18
+# Source: webapp@0.1.0 lib/redis.star:142:18
 apiVersion: v1
 kind: Service
 metadata:
@@ -201,7 +201,7 @@ spec:
     app.kubernetes.io/instance: webapp
     app.kubernetes.io/name: webapp
 ---
-# Source: webapp@0.1.0 lib/web.star:54:24
+# Source: webapp@0.1.0 lib/web.star:86:24
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -293,7 +293,7 @@ spec:
         - emptyDir: {}
           name: tmp
 ---
-# Source: webapp@0.1.0 lib/redis.star:48:22
+# Source: webapp@0.1.0 lib/redis.star:107:22
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
