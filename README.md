@@ -112,7 +112,8 @@ the CLI. Install it with `make install-lsp` and configure your editor to run
   with a local `spec.package` and the files they list in `spec.valuesFiles`;
 - go to definition, including from a values key or `ctx.values.x` to its
   entry in `schema.star`, and from `@k8s` types and fields to generated,
-  documented stubs;
+  documented stubs, and go to type definition (e.g. from `spec` to
+  `IngressSpec`);
 - syntax errors and undefined names while you type, and `piri lint`
   findings when a file is opened or saved.
 

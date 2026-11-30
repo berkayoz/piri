@@ -354,7 +354,10 @@ func (s *Server) stubDefinition(d *document, off int, version, module string) []
 		return nil
 	}
 	a := s.newAnalysis(m)
-	mod, name, _, _ := stubRef(d, off, module)
+	mod, name, ok := stubFieldType(d, off, module)
+	if !ok {
+		mod, name, _, _ = stubRef(d, off, module)
+	}
 	t := a.typeTarget(m.bundle.Module(mod)[name])
 	if t == nil {
 		return nil

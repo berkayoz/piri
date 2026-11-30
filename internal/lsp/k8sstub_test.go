@@ -106,3 +106,67 @@ func TestK8sDefinition(t *testing.T) {
 		}
 	})
 }
+
+func (c *client) typeDefinition(path, text string) []Location {
+	c.t.Helper()
+	pos := c.open(path, text)
+	var locs []Location
+	c.call("textDocument/typeDefinition", map[string]any{"textDocument": map[string]any{"uri": pathToURI(path)}, "position": pos}, &locs)
+	return locs
+}
+
+func TestTypeDefinition(t *testing.T) {
+	c := newClient(t, nil)
+	web := example(t, "webapp/lib/web.star")
+	head := "load(\"@k8s//apps/v1\", \"Deployment\")\nload(\"@k8s//networking.k8s.io/v1\", \"Ingress\")\n"
+	line := func(locs []Location) string {
+		t.Helper()
+		if len(locs) != 1 {
+			t.Fatalf("got %d locations", len(locs))
+		}
+		data, _ := os.ReadFile(uriToPath(locs[0].URI))
+		return strings.Split(string(data), "\n")[locs[0].Range.Start.Line]
+	}
+	for _, tc := range []struct{ name, text, want string }{
+		{"kwarg", head + "x = Ingress(sp|ec = {})", "def IngressSpec("},
+		{"dict key", head + "x = Ingress(spec = {\"ru|les\": []})", "def IngressRule("},
+		{"nested key", head + "x = Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"resou|rces\": {}}]}}})", "def ResourceRequirements("},
+		{"attribute", head + "x = Deployment()\ny = x.spec.temp|late", "def PodTemplateSpec("},
+		{"variable", head + "x| = Deployment()", "def Deployment("},
+		{"loop variable", head + "def f():\n    d = Deployment()\n    for c| in d.spec.template.spec.containers:\n        pass", "def Container("},
+		{"values s.k8s", "def f(ctx):\n    return ctx.values.resou|rces", "def ResourceRequirements("},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := line(c.typeDefinition(web, tc.text)); got != tc.want {
+				t.Errorf("line = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("values file", func(t *testing.T) {
+		got := line(c.typeDefinition(example(t, "webapp/tests/values/new.yaml"), "reso|urces:\n  limits: {}\n"))
+		if got != "def ResourceRequirements(" {
+			t.Errorf("line = %q", got)
+		}
+	})
+	t.Run("field name in a stub", func(t *testing.T) {
+		stubPath := uriToPath(c.definition(web, head+"x = Ingr|ess()")[0].URI)
+		data, _ := os.ReadFile(stubPath)
+		src := string(data)
+		i := strings.Index(src, "    spec = None,  # IngressSpec") + 6
+		for _, req := range []func(string, string) []Location{c.definition, c.typeDefinition} {
+			if got := line(req(stubPath, src[:i]+"|"+src[i:])); got != "def IngressSpec(" {
+				t.Errorf("line = %q", got)
+			}
+		}
+		i = strings.Index(src, "    rules = None,  # list[IngressRule]") + 6
+		if got := line(c.definition(stubPath, src[:i]+"|"+src[i:])); got != "def IngressRule(" {
+			t.Errorf("list field: %q", got)
+		}
+	})
+	t.Run("hover link", func(t *testing.T) {
+		h := c.hover(web, head+"x = Ingress(sp|ec = {})")
+		if !strings.Contains(h, "Type: [`IngressSpec`](file://") || !strings.Contains(h, "/networking.k8s.io/v1.star#L") {
+			t.Errorf("hover:\n%s", h)
+		}
+	})
+}

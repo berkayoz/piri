@@ -143,6 +143,12 @@ func (s *Server) request(m *message) (any, error) {
 			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 		}
 		return s.definition(p), nil
+	case "textDocument/typeDefinition":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		return s.typeDefinition(p), nil
 	}
 	return nil, &rpcError{Code: codeMethodNotFound, Message: "method not supported: " + m.Method}
 }
@@ -191,6 +197,7 @@ func (s *Server) initialize(p initializeParams) *initializeResult {
 			CompletionProvider: completionProvider{TriggerCharacters: []string{".", "\"", "/", "=", " ", ":", "-", "("}},
 			HoverProvider:      true,
 			DefinitionProvider: true,
+			TypeDefProvider:    true,
 		},
 		ServerInfo: serverInfo{Name: "piri-lsp", Version: version.Version},
 	}
@@ -372,6 +379,29 @@ func (s *Server) definition(p textDocumentPositionParams) []Location {
 		out = s.definitionStar(d, off)
 	case fileYAML:
 		out = s.definitionValues(d, off)
+	}
+	if out == nil {
+		out = []Location{}
+	}
+	return out
+}
+
+func (s *Server) typeDefinition(p textDocumentPositionParams) []Location {
+	d := s.docs[uriToPath(p.TextDocument.URI)]
+	if d == nil {
+		return []Location{}
+	}
+	off := d.t.offset(p.Position)
+	var out []Location
+	if v, mod, ok := stubFile(d.path); ok {
+		out = s.stubDefinition(d, off, v, mod)
+	} else {
+		switch kindOf(d.path) {
+		case fileStar:
+			out = s.typeDefinitionStar(d, off)
+		case fileYAML:
+			out = s.typeDefinitionValues(d, off)
+		}
 	}
 	if out == nil {
 		out = []Location{}

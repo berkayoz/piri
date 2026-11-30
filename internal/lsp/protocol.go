@@ -94,6 +94,7 @@ type serverCapabilities struct {
 	CompletionProvider completionProvider `json:"completionProvider"`
 	HoverProvider      bool               `json:"hoverProvider"`
 	DefinitionProvider bool               `json:"definitionProvider"`
+	TypeDefProvider    bool               `json:"typeDefinitionProvider"`
 }
 
 type textDocumentSync struct {

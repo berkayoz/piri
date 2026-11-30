@@ -60,6 +60,7 @@ func (s *Server) hoverStar(doc *document, off int) *hover {
 	if md == "" {
 		return nil
 	}
+	md += s.typeLink(x.a, x.subject())
 	start, end := x.node.Span()
 	r := doc.t.rangeOf(doc.t.runeOffset(int(start.Line), int(start.Col)), doc.t.runeOffset(int(end.Line), int(end.Col)))
 	return &hover{Contents: markupContent{Kind: "markdown", Value: md}, Range: &r}

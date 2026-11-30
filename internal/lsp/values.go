@@ -513,7 +513,8 @@ func (s *Server) hoverValues(d *document, off int) *hover {
 		return nil
 	}
 	r := d.t.rangeOf(start, end)
-	return &hover{Contents: markupContent{Kind: "markdown", Value: itemHover(it, "value")}, Range: &r}
+	md := itemHover(it, "value") + s.typeLink(a, it.t)
+	return &hover{Contents: markupContent{Kind: "markdown", Value: md}, Range: &r}
 }
 
 func (s *Server) definitionValues(d *document, off int) []Location {
