@@ -53,7 +53,7 @@ func newClient(t *testing.T, init func(*Server)) *client {
 			t.Errorf("server: %v", err)
 		}
 	})
-	c.call("initialize", map[string]any{"rootUri": pathToURI(repoRoot(t))}, nil)
+	c.call("initialize", map[string]any{"rootUri": pathToURI(filepath.Join(repoRoot(t), "examples"))}, nil)
 	c.notify("initialized", map[string]any{})
 	return c
 }
@@ -129,13 +129,13 @@ func (c *client) read() (*message, error) {
 	return m, nil
 }
 
-// open opens path with text. A "|" in text marks the cursor; open returns
+// open opens path with text. A cursor mark ("‸") in text marks the cursor; open returns
 // its position.
 func (c *client) open(path, text string) Position {
 	c.t.Helper()
-	off := strings.Index(text, "|")
+	off := strings.Index(text, cursor)
 	if off >= 0 {
-		text = text[:off] + text[off+1:]
+		text = text[:off] + text[off+len(cursor):]
 	}
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": pathToURI(path), "languageId": "starlark", "version": 1, "text": text,
@@ -144,6 +144,14 @@ func (c *client) open(path, text string) Position {
 		return Position{}
 	}
 	return newText(text, false).position(off)
+}
+
+// openRaw opens path with text as is (no cursor marker).
+func (c *client) openRaw(path, text string) {
+	c.t.Helper()
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": pathToURI(path), "languageId": "starlark", "version": 1, "text": text,
+	}})
 }
 
 func (c *client) complete(path, text string) []completionItem {
@@ -246,3 +254,6 @@ func readExample(t *testing.T, rel string) string {
 	}
 	return string(data)
 }
+
+// cursor marks the cursor in test texts; it occurs in no example file.
+const cursor = "‸"

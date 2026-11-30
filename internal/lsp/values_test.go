@@ -15,14 +15,14 @@ func TestValuesCompletion(t *testing.T) {
 		name, file, text string
 		want, not        []string
 	}{
-		{"top-level keys", webCase, "rep|", []string{"replicas", "image", "ingress"}, nil},
-		{"nested keys", webCase, "ingress:\n  enabled: true\n  |", []string{"host", "className", "tls"}, []string{"enabled", "replicas"}},
-		{"enum value", webCase, "image:\n  pullPolicy: |", []string{"Always", "IfNotPresent", "Never"}, nil},
-		{"bool value", webCase, "ingress:\n  enabled: |", []string{"true", "false"}, nil},
-		{"k8s keys", webCase, "resources:\n  limits:\n    memory: 1Gi\n  |", []string{"requests", "claims"}, []string{"limits"}},
-		{"dependency values", podCase, "redis:\n  config:\n    |", []string{"maxMemory", "service", "resources"}, nil},
-		{"list of k8s items", podCase, "redis:\n  config:\n    tolerations:\n      - |", []string{"key", "operator", "effect"}, nil},
-		{"list item siblings", podCase, "redis:\n  config:\n    tolerations:\n      - key: a\n        |", []string{"operator"}, []string{"key"}},
+		{"top-level keys", webCase, "rep‸", []string{"replicas", "image", "ingress"}, nil},
+		{"nested keys", webCase, "ingress:\n  enabled: true\n  ‸", []string{"host", "className", "tls"}, []string{"enabled", "replicas"}},
+		{"enum value", webCase, "image:\n  pullPolicy: ‸", []string{"Always", "IfNotPresent", "Never"}, nil},
+		{"bool value", webCase, "ingress:\n  enabled: ‸", []string{"true", "false"}, nil},
+		{"k8s keys", webCase, "resources:\n  limits:\n    memory: 1Gi\n  ‸", []string{"requests", "claims"}, []string{"limits"}},
+		{"dependency values", podCase, "redis:\n  config:\n    ‸", []string{"maxMemory", "service", "resources"}, nil},
+		{"list of k8s items", podCase, "redis:\n  config:\n    tolerations:\n      - ‸", []string{"key", "operator", "effect"}, nil},
+		{"list item siblings", podCase, "redis:\n  config:\n    tolerations:\n      - key: a\n        ‸", []string{"operator"}, []string{"key"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := c.complete(tc.file, tc.text)
@@ -35,22 +35,22 @@ func TestValuesCompletion(t *testing.T) {
 func TestValuesHoverAndDefinition(t *testing.T) {
 	c := newClient(t, nil)
 	file := example(t, "webapp/tests/values/new.yaml")
-	h := c.hover(file, "image:\n  t|ag: v1\n")
+	h := c.hover(file, "image:\n  t‸ag: v1\n")
 	if !strings.Contains(h, "Image tag. Empty means the package appVersion.") || !strings.Contains(h, ".image.tag") {
 		t.Errorf("hover:\n%s", h)
 	}
-	h = c.hover(file, "resources:\n  lim|its: {}\n")
+	h = c.hover(file, "resources:\n  lim‸its: {}\n")
 	if !strings.Contains(h, "Limits describes the maximum amount") {
 		t.Errorf("k8s hover:\n%s", h)
 	}
-	locs := c.definition(file, "image:\n  t|ag: v1\n")
+	locs := c.definition(file, "image:\n  t‸ag: v1\n")
 	schemaSrc := readExample(t, "webapp/schema.star")
 	line := strings.Count(schemaSrc[:strings.Index(schemaSrc, "tag = s.string(")], "\n")
 	if len(locs) != 1 || !strings.HasSuffix(locs[0].URI, "/webapp/schema.star") || locs[0].Range.Start.Line != line {
 		t.Errorf("definition = %+v, want schema.star:%d", locs, line)
 	}
 	// Through s.dep into the dependency's schema.
-	locs = c.definition(example(t, "podinfo/tests/values/new.yaml"), "redis:\n  config:\n    maxM|emory: 1mb\n")
+	locs = c.definition(example(t, "podinfo/tests/values/new.yaml"), "redis:\n  config:\n    maxM‸emory: 1mb\n")
 	if len(locs) != 1 || !strings.HasSuffix(locs[0].URI, "/redis/schema.star") {
 		t.Errorf("dependency definition = %+v", locs)
 	}
@@ -95,10 +95,10 @@ func TestReleaseFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := newClient(t, nil)
-	wantLabels(t, c.complete(filepath.Join(dir, "release.yaml"), release+"rep|"), "replicas")
+	wantLabels(t, c.complete(filepath.Join(dir, "release.yaml"), release+"rep‸"), "replicas")
 	// A values file the Release file lists.
 	prod := filepath.Join(dir, "values", "prod.yaml")
-	wantLabels(t, c.complete(prod, "ingress:\n  |"), "host")
+	wantLabels(t, c.complete(prod, "ingress:\n  ‸"), "host")
 	c.open(prod, "ingress:\n  hots: x\n")
 	ds := c.diagnostics(prod)
 	if len(ds) != 1 || !strings.Contains(ds[0].Message, "unknown key") {

@@ -141,3 +141,51 @@ func diffLines(a, b []string) []diffOp {
 	}
 	return ops
 }
+
+// Edit replaces lines [Start, End) of the old text (0-based) with Text.
+type Edit struct {
+	Start, End int
+	Text       string
+}
+
+// Edits returns the line edits that turn a into b, for editors that apply
+// changes instead of replacing a whole document. Lines keep their
+// terminators, so a missing final newline is an edit too.
+func Edits(a, b string) []Edit {
+	al, bl := splitKeep(a), splitKeep(b)
+	var out []Edit
+	var cur *Edit
+	for _, op := range diffLines(al, bl) {
+		if op.kind == ' ' {
+			if cur != nil {
+				out = append(out, *cur)
+				cur = nil
+			}
+			continue
+		}
+		if cur == nil {
+			cur = &Edit{Start: op.a, End: op.a}
+		}
+		if op.kind == '-' {
+			cur.End = op.a + 1
+		} else {
+			cur.Text += op.text
+		}
+	}
+	if cur != nil {
+		out = append(out, *cur)
+	}
+	return out
+}
+
+// splitKeep splits s into lines that keep their "\n".
+func splitKeep(s string) []string {
+	if s == "" {
+		return nil
+	}
+	lines := strings.SplitAfter(s, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}

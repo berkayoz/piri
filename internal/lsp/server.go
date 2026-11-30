@@ -28,6 +28,8 @@ type Server struct {
 
 	diags *diagStore
 
+	roots []string // workspace folders
+
 	initialized bool
 	shutdown    bool
 	// lintSync makes lint runs synchronous and lintOff turns them off
@@ -143,6 +145,56 @@ func (s *Server) request(m *message) (any, error) {
 			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
 		}
 		return s.definition(p), nil
+	case "textDocument/formatting":
+		var p struct {
+			TextDocument textDocumentIdentifier `json:"textDocument"`
+		}
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			return s.format(d), nil
+		}
+		return []textEdit{}, nil
+	case "textDocument/signatureHelp":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			if h := s.signatureHelp(d, d.t.offset(p.Position)); h != nil {
+				return h, nil
+			}
+		}
+		return nil, nil
+	case "textDocument/codeAction":
+		var p codeActionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			return s.codeActions(d, p), nil
+		}
+		return []codeAction{}, nil
+	case "textDocument/documentSymbol":
+		var p struct {
+			TextDocument textDocumentIdentifier `json:"textDocument"`
+		}
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if d := s.docs[uriToPath(p.TextDocument.URI)]; d != nil {
+			return s.documentSymbols(d), nil
+		}
+		return []documentSymbol{}, nil
+	case "workspace/symbol":
+		var p struct {
+			Query string `json:"query"`
+		}
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		return s.workspaceSymbols(p.Query), nil
 	case "textDocument/typeDefinition":
 		var p textDocumentPositionParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
@@ -184,6 +236,16 @@ func (s *Server) notification(m *message) error {
 
 func (s *Server) initialize(p initializeParams) *initializeResult {
 	s.initialized = true
+	for _, f := range p.WorkspaceFolders {
+		if d := uriToPath(f.URI); d != "" {
+			s.roots = append(s.roots, d)
+		}
+	}
+	if len(s.roots) == 0 && p.RootURI != "" {
+		if d := uriToPath(p.RootURI); d != "" {
+			s.roots = append(s.roots, d)
+		}
+	}
 	enc := "utf-16"
 	for _, e := range p.Capabilities.General.PositionEncodings {
 		if e == "utf-8" {
@@ -198,6 +260,11 @@ func (s *Server) initialize(p initializeParams) *initializeResult {
 			HoverProvider:      true,
 			DefinitionProvider: true,
 			TypeDefProvider:    true,
+			FormattingProvider: true,
+			SignatureHelp:      signatureProvider{TriggerCharacters: []string{"(", ","}, RetriggerCharacters: []string{"="}},
+			CodeAction:         codeActionProvider{CodeActionKinds: []string{kindQuickFix, kindOrganizeImports}},
+			DocumentSymbol:     true,
+			WorkspaceSymbol:    true,
 		},
 		ServerInfo: serverInfo{Name: "piri-lsp", Version: version.Version},
 	}
@@ -336,6 +403,12 @@ func (s *Server) completion(p textDocumentPositionParams) *completionList {
 	switch kindOf(d.path) {
 	case fileStar:
 		out.Items = append(out.Items, s.completeStar(d, off)...)
+		for _, it := range out.Items {
+			if len(it.AdditionalTextEdits) > 0 {
+				out.IsIncomplete = true // auto-imports are filtered by the prefix
+				break
+			}
+		}
 	case fileYAML:
 		out.Items = append(out.Items, s.completeValues(d, off)...)
 	}

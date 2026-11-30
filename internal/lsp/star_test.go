@@ -17,29 +17,29 @@ load("@k8s//core/v1", "Container")
 		name, text string
 		want, not  []string
 	}{
-		{"constructor kwargs", header + "def f(ctx):\n    return Container(ima|", []string{"image", "imagePullPolicy"}, []string{"apiVersion"}},
-		{"constructor kwargs after others", header + "def f(ctx):\n    return Container(name = \"x\", |)", []string{"image", "ports"}, []string{"name"}},
-		{"ctx", header + "def f(ctx):\n    return ctx.|", []string{"values", "release", "package", "kube", "files", "deps"}, nil},
-		{"ctx.release", header + "def f(ctx):\n    return ctx.release.n|", []string{"name", "namespace"}, nil},
-		{"values", header + "def f(ctx):\n    return ctx.values.|", []string{"image", "replicas", "ingress", "get"}, nil},
-		{"values via variable", header + "def f(ctx):\n    v = ctx.values\n    if v.image.|", []string{"repository", "tag", "pullPolicy"}, []string{"replicas"}},
-		{"dict keys", header + "def f(ctx):\n    return Deployment(spec = {\"|\"})", []string{"replicas", "selector", "template"}, nil},
-		{"dict keys without quote", header + "def f(ctx):\n    return Deployment(spec = {|})", []string{"replicas"}, nil},
-		{"nested dict keys", header + "def f(ctx):\n    return Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"na|", []string{"name", "image"}, nil},
-		{"used dict keys", header + "def f(ctx):\n    return Deployment(metadata = {\"name\": \"x\", \"|\"})", []string{"labels"}, []string{"name"}},
-		{"typed attribute", header + "def f(ctx):\n    d = Deployment()\n    d.spec.template.|", []string{"metadata", "spec"}, nil},
-		{"typed list element", header + "def f(ctx):\n    d = Deployment()\n    for c in d.spec.template.spec.containers:\n        c.|", []string{"image", "resources"}, nil},
-		{"return type", header + "def g():\n    return Container(name = \"a\")\ndef f(ctx):\n    c = g()\n    c.|", []string{"image"}, nil},
-		{"load labels", "load(\"@std//|\")", []string{"@std//names", "@std//schema", "@k8s//apps/v1", "//lib/redis.star"}, []string{"//lib/web.star"}},
-		{"load symbols", "load(\"@k8s//apps/v1\", \"Dep|\")", []string{"Deployment", "DeploymentSpec"}, nil},
-		{"load std symbols", "load(\"@std//names\", \"|\")", []string{"fullname", "dns_label"}, []string{"_MAX"}},
-		{"load package symbols", "load(\"//lib/redis.star\", \"|\")", []string{"redis", "REDIS_PORT"}, []string{"_PASSWORD_ENV"}},
-		{"names", header + "def f(ctx):\n    x = 1\n    return |", []string{"x", "ctx", "Container", "struct", "json", "len", "f"}, nil},
-		{"universe module", "x = json.|", []string{"encode", "decode"}, nil},
-		{"kube.has", "def f(ctx):\n    return ctx.kube.has(\"apps/v1/D|\")", []string{"apps/v1/Deployment"}, nil},
-		{"files", "def f(ctx):\n    return ctx.files.read(\"|\")", []string{"files/webapp.toml"}, nil},
-		{"string methods", "def f(ctx):\n    return ctx.release.name.|", []string{"upper", "startswith"}, nil},
-		{"std function kwargs", "load(\"@std//names\", \"fullname\")\ndef f(ctx):\n    return fullname(ctx, |)", []string{"suffix"}, nil},
+		{"constructor kwargs", header + "def f(ctx):\n    return Container(ima‸", []string{"image", "imagePullPolicy"}, []string{"apiVersion"}},
+		{"constructor kwargs after others", header + "def f(ctx):\n    return Container(name = \"x\", ‸)", []string{"image", "ports"}, []string{"name"}},
+		{"ctx", header + "def f(ctx):\n    return ctx.‸", []string{"values", "release", "package", "kube", "files", "deps"}, nil},
+		{"ctx.release", header + "def f(ctx):\n    return ctx.release.n‸", []string{"name", "namespace"}, nil},
+		{"values", header + "def f(ctx):\n    return ctx.values.‸", []string{"image", "replicas", "ingress", "get"}, nil},
+		{"values via variable", header + "def f(ctx):\n    v = ctx.values\n    if v.image.‸", []string{"repository", "tag", "pullPolicy"}, []string{"replicas"}},
+		{"dict keys", header + "def f(ctx):\n    return Deployment(spec = {\"‸\"})", []string{"replicas", "selector", "template"}, nil},
+		{"dict keys without quote", header + "def f(ctx):\n    return Deployment(spec = {‸})", []string{"replicas"}, nil},
+		{"nested dict keys", header + "def f(ctx):\n    return Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"na‸", []string{"name", "image"}, nil},
+		{"used dict keys", header + "def f(ctx):\n    return Deployment(metadata = {\"name\": \"x\", \"‸\"})", []string{"labels"}, []string{"name"}},
+		{"typed attribute", header + "def f(ctx):\n    d = Deployment()\n    d.spec.template.‸", []string{"metadata", "spec"}, nil},
+		{"typed list element", header + "def f(ctx):\n    d = Deployment()\n    for c in d.spec.template.spec.containers:\n        c.‸", []string{"image", "resources"}, nil},
+		{"return type", header + "def g():\n    return Container(name = \"a\")\ndef f(ctx):\n    c = g()\n    c.‸", []string{"image"}, nil},
+		{"load labels", "load(\"@std//‸\")", []string{"@std//names", "@std//schema", "@k8s//apps/v1", "//lib/redis.star"}, []string{"//lib/web.star"}},
+		{"load symbols", "load(\"@k8s//apps/v1\", \"Dep‸\")", []string{"Deployment", "DeploymentSpec"}, nil},
+		{"load std symbols", "load(\"@std//names\", \"‸\")", []string{"fullname", "dns_label"}, []string{"_MAX"}},
+		{"load package symbols", "load(\"//lib/redis.star\", \"‸\")", []string{"redis", "REDIS_PORT"}, []string{"_PASSWORD_ENV"}},
+		{"names", header + "def f(ctx):\n    x = 1\n    return ‸", []string{"x", "ctx", "Container", "struct", "json", "len", "f"}, nil},
+		{"universe module", "x = json.‸", []string{"encode", "decode"}, nil},
+		{"kube.has", "def f(ctx):\n    return ctx.kube.has(\"apps/v1/D‸\")", []string{"apps/v1/Deployment"}, nil},
+		{"files", "def f(ctx):\n    return ctx.files.read(\"‸\")", []string{"files/webapp.toml"}, nil},
+		{"string methods", "def f(ctx):\n    return ctx.release.name.‸", []string{"upper", "startswith"}, nil},
+		{"std function kwargs", "load(\"@std//names\", \"fullname\")\ndef f(ctx):\n    return fullname(ctx, ‸)", []string{"suffix"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := c.complete(web, tc.text)
@@ -56,12 +56,12 @@ func TestSchemaCompletion(t *testing.T) {
 		name, text string
 		want, not  []string
 	}{
-		{"dsl", "load(\"@std//schema\", \"s\")\nschema = s.|", []string{"object", "string", "k8s", "dep", "error"}, nil},
-		{"dsl kwargs", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.string(|))", []string{"doc", "format", "default", "optional"}, []string{"minimum"}},
-		{"k8s module", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.k8s(\"core/|\"))", []string{"core/v1"}, nil},
-		{"k8s type", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.k8s(\"core/v1\", \"Res|\"))", []string{"ResourceRequirements"}, nil},
-		{"validate values", "load(\"@std//schema\", \"s\")\nschema = s.object()\ndef validate(v):\n    v.ingress.|", []string{"enabled", "host"}, nil},
-		{"schema loads", "load(\"|\")", []string{"@std//schema", "@k8s//core/v1"}, []string{"//lib/redis.star"}},
+		{"dsl", "load(\"@std//schema\", \"s\")\nschema = s.‸", []string{"object", "string", "k8s", "dep", "error"}, nil},
+		{"dsl kwargs", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.string(‸))", []string{"doc", "format", "default", "optional"}, []string{"minimum"}},
+		{"k8s module", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.k8s(\"core/‸\"))", []string{"core/v1"}, nil},
+		{"k8s type", "load(\"@std//schema\", \"s\")\nschema = s.object(x = s.k8s(\"core/v1\", \"Res‸\"))", []string{"ResourceRequirements"}, nil},
+		{"validate values", "load(\"@std//schema\", \"s\")\nschema = s.object()\ndef validate(v):\n    v.ingress.‸", []string{"enabled", "host"}, nil},
+		{"schema loads", "load(\"‸\")", []string{"@std//schema", "@k8s//core/v1"}, []string{"//lib/redis.star"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			items := c.complete(sch, tc.text)
@@ -80,7 +80,7 @@ func TestStarHover(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("%q not in web.star", needle)
 		}
-		return src[:i+delta] + "|" + src[i+delta:]
+		return src[:i+delta] + "‸" + src[i+delta:]
 	}
 	for _, tc := range []struct {
 		name, text string
@@ -118,7 +118,7 @@ func TestStarDefinition(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("%q not in web.star", needle)
 		}
-		return src[:i+delta] + "|" + src[i+delta:]
+		return src[:i+delta] + "‸" + src[i+delta:]
 	}
 	lineOf := func(text, needle string) int {
 		i := strings.Index(text, needle)
@@ -154,27 +154,27 @@ func TestStarDefinition(t *testing.T) {
 func TestDependenciesAndCRDs(t *testing.T) {
 	c := newClient(t, nil)
 	main := example(t, "podinfo/main.star")
-	wantLabels(t, c.complete(main, "def f(ctx):\n    ctx.deps.|"), "redis", "monitoring")
-	wantLabels(t, c.complete(main, "def f(ctx):\n    ctx.deps.redis.render(values = {\"|\"})"), "maxMemory", "service")
-	wantLabels(t, c.complete(main, "load(\"@monitoring//|\")"), "@monitoring//lib.star")
-	wantLabels(t, c.complete(main, "load(\"@crd//|\")"), "@crd//cert-manager.io/v1")
+	wantLabels(t, c.complete(main, "def f(ctx):\n    ctx.deps.‸"), "redis", "monitoring")
+	wantLabels(t, c.complete(main, "def f(ctx):\n    ctx.deps.redis.render(values = {\"‸\"})"), "maxMemory", "service")
+	wantLabels(t, c.complete(main, "load(\"@monitoring//‸\")"), "@monitoring//lib.star")
+	wantLabels(t, c.complete(main, "load(\"@crd//‸\")"), "@crd//cert-manager.io/v1")
 
 	cert := example(t, "podinfo/lib/certificate.star")
 	head := "load(\"@crd//cert-manager.io/v1\", \"Certificate\")\n"
-	wantLabels(t, c.complete(cert, head+"x = Certificate(spec = {\"|\"})"), "secretName", "dnsNames", "issuerRef")
-	wantLabels(t, c.complete(cert, head+"x = Certificate(metadata = {\"|\"})"), "name", "labels")
-	wantLabels(t, c.complete(cert, head+"Ref = Certificate.type(\"spec.|\")"), "spec.issuerRef")
-	wantLabels(t, c.complete(cert, head+"Ref = Certificate.type(\"spec.issuerRef\")\nx = Ref(|)"), "name", "kind", "group")
-	h := c.hover(cert, head+"x = Certificate(spec = {\"secret|Name\": \"x\"})")
+	wantLabels(t, c.complete(cert, head+"x = Certificate(spec = {\"‸\"})"), "secretName", "dnsNames", "issuerRef")
+	wantLabels(t, c.complete(cert, head+"x = Certificate(metadata = {\"‸\"})"), "name", "labels")
+	wantLabels(t, c.complete(cert, head+"Ref = Certificate.type(\"spec.‸\")"), "spec.issuerRef")
+	wantLabels(t, c.complete(cert, head+"Ref = Certificate.type(\"spec.issuerRef\")\nx = Ref(‸)"), "name", "kind", "group")
+	h := c.hover(cert, head+"x = Certificate(spec = {\"secret‸Name\": \"x\"})")
 	if !strings.Contains(h, "Name of the Secret resource that will be automatically created") {
 		t.Errorf("CRD field hover:\n%s", h)
 	}
-	locs := c.definition(cert, head+"x = Certif|icate()")
+	locs := c.definition(cert, head+"x = Certif‸icate()")
 	if len(locs) != 1 || !strings.HasSuffix(locs[0].URI, "/crds/certificates.cert-manager.io.yaml") {
 		t.Errorf("CRD definition = %+v", locs)
 	}
 	// The dependency's library file.
-	locs = c.definition(main, "load(\"@monitoring\", \"missing_api_|warning\")")
+	locs = c.definition(main, "load(\"@monitoring\", \"missing_api_‸warning\")")
 	if len(locs) != 1 || !strings.HasSuffix(locs[0].URI, "/monitoring/lib.star") {
 		t.Errorf("dependency definition = %+v", locs)
 	}

@@ -3,6 +3,7 @@ package cli
 import (
 	"path/filepath"
 
+	"github.com/bazelbuild/buildtools/build"
 	"github.com/spf13/pflag"
 
 	"piri.dev/piri/pkg/diag"
@@ -34,4 +35,22 @@ func Lint(dir string) []LintFinding {
 		out = append(out, LintFinding{Diagnostic: d, File: r.files[d]})
 	}
 	return out
+}
+
+// Format formats a package file the way `piri fmt` does: piri.yaml with
+// its key order, .star files with buildtools. It reports false when the
+// file is of neither kind.
+func Format(path string, data []byte) ([]byte, bool, error) {
+	switch {
+	case filepath.Base(path) == "piri.yaml":
+		out, err := formatManifest(data)
+		return out, true, err
+	case filepath.Ext(path) == ".star":
+		f, err := build.ParseDefault(path, data)
+		if err != nil {
+			return nil, true, err
+		}
+		return build.Format(f), true, nil
+	}
+	return nil, false, nil
 }

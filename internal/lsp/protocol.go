@@ -95,6 +95,11 @@ type serverCapabilities struct {
 	HoverProvider      bool               `json:"hoverProvider"`
 	DefinitionProvider bool               `json:"definitionProvider"`
 	TypeDefProvider    bool               `json:"typeDefinitionProvider"`
+	FormattingProvider bool               `json:"documentFormattingProvider"`
+	SignatureHelp      signatureProvider  `json:"signatureHelpProvider"`
+	CodeAction         codeActionProvider `json:"codeActionProvider"`
+	DocumentSymbol     bool               `json:"documentSymbolProvider"`
+	WorkspaceSymbol    bool               `json:"workspaceSymbolProvider"`
 }
 
 type textDocumentSync struct {
@@ -137,7 +142,9 @@ type completionItem struct {
 	FilterText       string         `json:"filterText,omitempty"`
 	InsertTextFormat int            `json:"insertTextFormat,omitempty"` // 1 plain, 2 snippet
 	TextEdit         *textEdit      `json:"textEdit,omitempty"`
-	Deprecated       bool           `json:"deprecated,omitempty"`
+	// AdditionalTextEdits add a load() for auto-imported names.
+	AdditionalTextEdits []textEdit `json:"additionalTextEdits,omitempty"`
+	Deprecated          bool       `json:"deprecated,omitempty"`
 }
 
 type textEdit struct {
@@ -199,3 +206,77 @@ const (
 	codeInvalidRequest = -32600
 	codeServerNotInit  = -32002
 )
+
+type signatureProvider struct {
+	TriggerCharacters   []string `json:"triggerCharacters"`
+	RetriggerCharacters []string `json:"retriggerCharacters"`
+}
+
+type codeActionProvider struct {
+	CodeActionKinds []string `json:"codeActionKinds"`
+}
+
+type signatureHelp struct {
+	Signatures      []signatureInformation `json:"signatures"`
+	ActiveSignature int                    `json:"activeSignature"`
+	ActiveParameter int                    `json:"activeParameter"`
+}
+
+type signatureInformation struct {
+	Label         string                 `json:"label"`
+	Documentation *markupContent         `json:"documentation,omitempty"`
+	Parameters    []parameterInformation `json:"parameters"`
+}
+
+type parameterInformation struct {
+	// Label is a [start, end) range of the signature label (UTF-16).
+	Label         [2]int         `json:"label"`
+	Documentation *markupContent `json:"documentation,omitempty"`
+}
+
+type codeActionParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Range        Range                  `json:"range"`
+	Context      struct {
+		Diagnostics []diagnostic `json:"diagnostics"`
+		Only        []string     `json:"only"`
+	} `json:"context"`
+}
+
+type codeAction struct {
+	Title       string         `json:"title"`
+	Kind        string         `json:"kind"`
+	Diagnostics []diagnostic   `json:"diagnostics,omitempty"`
+	IsPreferred bool           `json:"isPreferred,omitempty"`
+	Edit        *workspaceEdit `json:"edit,omitempty"`
+}
+
+type workspaceEdit struct {
+	Changes map[string][]textEdit `json:"changes"`
+}
+
+// Symbol kinds.
+const (
+	symModule   = 2
+	symField    = 8
+	symFunction = 12
+	symVariable = 13
+	symConstant = 14
+	symObject   = 19
+)
+
+type documentSymbol struct {
+	Name           string           `json:"name"`
+	Detail         string           `json:"detail,omitempty"`
+	Kind           int              `json:"kind"`
+	Range          Range            `json:"range"`
+	SelectionRange Range            `json:"selectionRange"`
+	Children       []documentSymbol `json:"children,omitempty"`
+}
+
+type symbolInformation struct {
+	Name          string   `json:"name"`
+	Kind          int      `json:"kind"`
+	Location      Location `json:"location"`
+	ContainerName string   `json:"containerName,omitempty"`
+}

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/bazelbuild/buildtools/build"
 	"github.com/spf13/cobra"
 )
 
@@ -79,11 +78,10 @@ func formatFile(path string, write bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	f, err := build.ParseDefault(path, data)
+	out, _, err := Format(path, data)
 	if err != nil {
 		return false, err
 	}
-	out := build.Format(f)
 	if bytes.Equal(out, data) {
 		return false, nil
 	}

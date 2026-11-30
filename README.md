@@ -116,6 +116,9 @@ the CLI. Install it with `make install-lsp` and configure your editor to run
   `IngressSpec`);
 - syntax errors and undefined names while you type, and `piri lint`
   findings when a file is opened or saved.
+- formatting (as `piri fmt`), signature help, auto-import (completion adds
+  the `load()`), quick fixes, organize loads, and document and workspace
+  symbols.
 
 ## Examples
 

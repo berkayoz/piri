@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -265,6 +266,52 @@ func (a *analysis) nameItems(f *starFile, p syntax.Position, doc *document, off 
 	for _, k := range keywords {
 		ci := toCompletion(item{name: k, kind: kindKeyword}, r, "")
 		ci.SortText = "2" + k
+		out = append(out, ci)
+	}
+	if prefix := doc.t.src[start:off]; prefix != "" && f != nil {
+		out = append(out, a.autoImports(f, doc, prefix, r, seen)...)
+	}
+	return out
+}
+
+// maxAutoImports bounds the auto-import completions of one request; the
+// list is marked incomplete, so typing more letters asks again.
+const maxAutoImports = 100
+
+// autoImports completes names that aren't loaded yet, with the edit that
+// adds their load().
+func (a *analysis) autoImports(f *starFile, doc *document, prefix string, r Range, seen map[string]bool) []completionItem {
+	q := strings.ToLower(prefix)
+	var cands []importCand
+	for _, c := range a.importCandidates(f) {
+		name := strings.ToLower(c.name)
+		if !seen[c.name] && name[0] == q[0] && fuzzy(name, q) {
+			cands = append(cands, c)
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		pi, pj := strings.HasPrefix(strings.ToLower(cands[i].name), q), strings.HasPrefix(strings.ToLower(cands[j].name), q)
+		if pi != pj {
+			return pi
+		}
+		if cands[i].rank != cands[j].rank {
+			return cands[i].rank < cands[j].rank
+		}
+		if cands[i].sort != cands[j].sort {
+			return cands[i].sort < cands[j].sort
+		}
+		return cands[i].name < cands[j].name
+	})
+	if len(cands) > maxAutoImports {
+		cands = cands[:maxAutoImports]
+	}
+	var out []completionItem
+	for i, c := range cands {
+		it := c.item
+		it.detail = "load(\"" + c.label + "\")"
+		ci := toCompletion(it, r, "")
+		ci.SortText = fmt.Sprintf("3%03d", i)
+		ci.AdditionalTextEdits = loadEdits(doc, f.ast, c.label, c.name)
 		out = append(out, ci)
 	}
 	return out
