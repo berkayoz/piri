@@ -22,6 +22,20 @@ import (
 
 type lintReport struct {
 	errors, warnings []*diag.Diagnostic
+	// files names the package file a finding without a source location
+	// is about (for the language server).
+	files map[*diag.Diagnostic]string
+}
+
+// fileWarnf adds a warning about a package file.
+func (r *lintReport) fileWarnf(file, format string, args ...any) {
+	d := diag.New("lint", fmt.Sprintf(format, args...))
+	d.Severity = diag.Warning
+	if r.files == nil {
+		r.files = map[*diag.Diagnostic]string{}
+	}
+	r.files[d] = file
+	r.add(d, "")
 }
 
 func (r *lintReport) add(d *diag.Diagnostic, note string) {
@@ -96,9 +110,10 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 	if !pkg.Exists("README.md") {
 		r.warnf("README.md is missing")
 	}
-	if file, err := eval.SchemaFileOf(pkg); err != nil {
+	schemaFile, err := eval.SchemaFileOf(pkg)
+	if err != nil {
 		r.errorf("%v", err)
-	} else if file == "" && m.Spec.Type == "application" {
+	} else if schemaFile == "" && m.Spec.Type == "application" {
 		r.warnf("no values schema (schema.star or values.schema.json); values are not validated")
 	}
 	if crds, err := crd.Load(pkg); err != nil {
@@ -106,7 +121,7 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 	} else {
 		for _, c := range crds {
 			for _, p := range c.MethodClashes() {
-				r.warnf("%s: field %s has the name of an object method; obj.%s is the field, use @std//objects.%s(obj) for the method",
+				r.fileWarnf(c.File, "%s: field %s has the name of an object method; obj.%s is the field, use @std//objects.%s(obj) for the method",
 					c.Source(), p, p[strings.LastIndex(p, ".")+1:], p[strings.LastIndex(p, ".")+1:])
 			}
 		}
@@ -125,7 +140,7 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 		if err != nil {
 			r.errorf("%s: %v", file, err)
 		} else if changed {
-			r.warnf("%s is not formatted (run piri fmt)", file)
+			r.fileWarnf(file, "%s is not formatted (run piri fmt)", file)
 		}
 	}
 	if m.Spec.Type != "application" {
@@ -154,7 +169,7 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 		}
 		if res := lintRender(r, base, label, ""); res != nil && res.Schema != nil && kv == versions[0] {
 			for _, p := range schema.AnyPaths(res.Schema) {
-				r.warnf("schema: %s is s.any(), so its values are not validated; prefer a specific type", p)
+				r.fileWarnf(schemaFile, "schema: %s is s.any(), so its values are not validated; prefer a specific type", p)
 			}
 		}
 		for _, c := range cases {
