@@ -99,6 +99,22 @@ res, err := r.Render(ctx, piri.RenderRequest{
 })
 ```
 
+## Editor support
+
+`piri-lsp` is a language server for piri packages, a separate binary from
+the CLI. Install it with `make install-lsp` and configure your editor to run
+`piri-lsp` over stdio for `*.star` and YAML files. It offers:
+
+- completion and hover docs for `@k8s` and `@crd` constructors and fields,
+  `ctx`, the schema DSL, `@std` and `load()` labels;
+- completion, hover and validation of values files against the package's
+  schema: `tests/values/*.yaml`, `values*.yaml` in a package, Release files
+  with a local `spec.package` and the files they list in `spec.valuesFiles`;
+- go to definition, including from a values key or `ctx.values.x` to its
+  entry in `schema.star`;
+- syntax errors and undefined names while you type, and `piri lint`
+  findings when a file is opened or saved.
+
 ## Examples
 
 - [webapp](examples/webapp): a web app with Redis, a migration phase, a
@@ -119,7 +135,7 @@ is in [docs/09-cli.md](docs/09-cli.md).
 ```sh
 make check          # gofmt, piri fmt, go vet, go test
 make update-golden  # accept changes to the examples/webapp golden output
-make gen-types      # regenerate the Kubernetes type bundle (needs network)
+make gen-types      # regenerate the Kubernetes type and docs bundles (needs network)
 hack/e2e-kind.sh    # apply end-to-end suite on kind
 ```
 

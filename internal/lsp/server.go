@@ -1,0 +1,370 @@
+// Package lsp implements piri-lsp, a language server for piri packages:
+// completion, hover and go to definition in Starlark files (@k8s fields,
+// ctx, the schema DSL, @std) and values files, plus diagnostics from
+// parsing and `piri lint`. It isn't part of the piri CLI; cmd/piri-lsp
+// runs it over stdio.
+package lsp
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"piri.dev/piri/internal/version"
+)
+
+// Server is a language server session.
+type Server struct {
+	conn *conn
+	log  io.Writer
+	utf8 bool // positions count UTF-8 bytes
+
+	docs   map[string]*document // by path
+	models map[string]*model    // by package root
+
+	diags *diagStore
+
+	initialized bool
+	shutdown    bool
+	// lintSync makes lint runs synchronous and lintOff turns them off
+	// (tests).
+	lintSync, lintOff bool
+}
+
+// document is an open text document.
+type document struct {
+	uri, path string
+	version   int
+	t         *text
+}
+
+func (d *document) name() string { return filepath.Base(d.path) }
+
+// Serve runs a server on r and w until the client exits. log receives
+// internal errors.
+func Serve(r io.Reader, w io.Writer, log io.Writer) error {
+	s := newServer(r, w, log)
+	return s.run()
+}
+
+func newServer(r io.Reader, w io.Writer, log io.Writer) *Server {
+	if log == nil {
+		log = io.Discard
+	}
+	s := &Server{
+		conn:   newConn(r, w),
+		log:    log,
+		docs:   map[string]*document{},
+		models: map[string]*model{},
+	}
+	s.diags = newDiagStore(s)
+	return s
+}
+
+// errExit ends the session.
+var errExit = errors.New("exit")
+
+func (s *Server) run() error {
+	for {
+		m, err := s.conn.read()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			if re, ok := err.(*rpcError); ok {
+				s.conn.reply(nil, nil, re)
+				continue
+			}
+			return err
+		}
+		if err := s.handle(m); err == errExit {
+			if s.shutdown {
+				return nil
+			}
+			return errors.New("exit without shutdown")
+		}
+	}
+}
+
+func (s *Server) handle(m *message) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintf(s.log, "piri-lsp: %s: panic: %v\n", m.Method, r)
+			if m.ID != nil {
+				s.conn.reply(m.ID, nil, &rpcError{Code: -32603, Message: fmt.Sprint(r)})
+			}
+			err = nil
+		}
+	}()
+	if m.ID == nil {
+		return s.notification(m)
+	}
+	result, rerr := s.request(m)
+	return s.conn.reply(m.ID, result, rerr)
+}
+
+func (s *Server) request(m *message) (any, error) {
+	if m.Method == "initialize" {
+		var p initializeParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		return s.initialize(p), nil
+	}
+	if !s.initialized {
+		return nil, &rpcError{Code: codeServerNotInit, Message: "server not initialized"}
+	}
+	switch m.Method {
+	case "shutdown":
+		s.shutdown = true
+		return nil, nil
+	case "textDocument/completion":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		return s.completion(p), nil
+	case "textDocument/hover":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		if h := s.hover(p); h != nil {
+			return h, nil
+		}
+		return nil, nil
+	case "textDocument/definition":
+		var p textDocumentPositionParams
+		if err := json.Unmarshal(m.Params, &p); err != nil {
+			return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+		}
+		return s.definition(p), nil
+	}
+	return nil, &rpcError{Code: codeMethodNotFound, Message: "method not supported: " + m.Method}
+}
+
+func (s *Server) notification(m *message) error {
+	switch m.Method {
+	case "exit":
+		return errExit
+	case "initialized", "$/cancelRequest", "$/setTrace", "workspace/didChangeConfiguration":
+	case "textDocument/didOpen":
+		var p didOpenParams
+		if json.Unmarshal(m.Params, &p) == nil {
+			s.didOpen(p)
+		}
+	case "textDocument/didChange":
+		var p didChangeParams
+		if json.Unmarshal(m.Params, &p) == nil {
+			s.didChange(p)
+		}
+	case "textDocument/didSave":
+		var p didSaveParams
+		if json.Unmarshal(m.Params, &p) == nil {
+			s.didSave(p)
+		}
+	case "textDocument/didClose":
+		var p didCloseParams
+		if json.Unmarshal(m.Params, &p) == nil {
+			s.didClose(p)
+		}
+	}
+	return nil
+}
+
+func (s *Server) initialize(p initializeParams) *initializeResult {
+	s.initialized = true
+	enc := "utf-16"
+	for _, e := range p.Capabilities.General.PositionEncodings {
+		if e == "utf-8" {
+			s.utf8, enc = true, "utf-8"
+		}
+	}
+	return &initializeResult{
+		Capabilities: serverCapabilities{
+			PositionEncoding:   enc,
+			TextDocumentSync:   textDocumentSync{OpenClose: true, Change: 2, Save: true},
+			CompletionProvider: completionProvider{TriggerCharacters: []string{".", "\"", "/", "=", " ", ":", "-", "("}},
+			HoverProvider:      true,
+			DefinitionProvider: true,
+		},
+		ServerInfo: serverInfo{Name: "piri-lsp", Version: version.Version},
+	}
+}
+
+// Documents.
+
+func (s *Server) didOpen(p didOpenParams) {
+	path := uriToPath(p.TextDocument.URI)
+	if path == "" {
+		return
+	}
+	d := &document{uri: p.TextDocument.URI, path: path, version: p.TextDocument.Version, t: newText(p.TextDocument.Text, s.utf8)}
+	s.docs[path] = d
+	s.checkLive(d)
+	if root := packageRoot(path); root != "" && !s.diags.linted(root) {
+		s.diags.lint(root)
+	}
+}
+
+func (s *Server) didChange(p didChangeParams) {
+	d := s.docs[uriToPath(p.TextDocument.URI)]
+	if d == nil {
+		return
+	}
+	src := d.t.src
+	for _, c := range p.ContentChanges {
+		if c.Range == nil {
+			src = c.Text
+			continue
+		}
+		t := newText(src, s.utf8)
+		start, end := t.offset(c.Range.Start), t.offset(c.Range.End)
+		if end < start {
+			start, end = end, start
+		}
+		src = src[:start] + c.Text + src[end:]
+	}
+	d.t = newText(src, s.utf8)
+	d.version = p.TextDocument.Version
+	s.checkLive(d)
+}
+
+func (s *Server) didSave(p didSaveParams) {
+	path := uriToPath(p.TextDocument.URI)
+	for root, m := range s.models {
+		if within(root, path) || m.contains(path) {
+			m.stale = true
+		}
+	}
+	if root := packageRoot(path); root != "" {
+		s.diags.lint(root)
+		// Packages that depend on this one (path dependencies) are
+		// re-linted too.
+		var dependents []string
+		for r, m := range s.models {
+			if r != root && m.contains(path) {
+				dependents = append(dependents, r)
+			}
+		}
+		for _, r := range dependents {
+			s.diags.lint(r)
+		}
+	}
+	if d := s.docs[path]; d != nil {
+		s.checkLive(d)
+	}
+}
+
+func (s *Server) didClose(p didCloseParams) {
+	path := uriToPath(p.TextDocument.URI)
+	delete(s.docs, path)
+	s.diags.setLive(p.TextDocument.URI, nil)
+}
+
+// readFile returns an open document's text, else the file's content.
+func (s *Server) readFile(p string) (string, bool) {
+	if d := s.docs[p]; d != nil {
+		return d.t.src, true
+	}
+	fi, err := os.Stat(p)
+	if err != nil || fi.IsDir() || fi.Size() > 8<<20 {
+		return "", false
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return "", false
+	}
+	return string(data), true
+}
+
+// modelFor returns the model of the package containing file, or nil.
+func (s *Server) modelFor(file string) *model {
+	root := packageRoot(file)
+	if root == "" {
+		return nil
+	}
+	m := s.models[root]
+	if m == nil || m.stale {
+		m = buildModel(root)
+		s.models[root] = m
+		if m.err != nil {
+			fmt.Fprintf(s.log, "piri-lsp: %s: %v\n", root, m.err)
+		}
+	}
+	return m
+}
+
+// Requests.
+
+type fileKind int
+
+const (
+	fileOther fileKind = iota
+	fileStar
+	fileYAML
+)
+
+func kindOf(path string) fileKind {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".star":
+		return fileStar
+	case ".yaml", ".yml":
+		return fileYAML
+	}
+	return fileOther
+}
+
+func (s *Server) completion(p textDocumentPositionParams) *completionList {
+	out := &completionList{Items: []completionItem{}}
+	d := s.docs[uriToPath(p.TextDocument.URI)]
+	if d == nil {
+		return out
+	}
+	off := d.t.offset(p.Position)
+	switch kindOf(d.path) {
+	case fileStar:
+		out.Items = append(out.Items, s.completeStar(d, off)...)
+	case fileYAML:
+		out.Items = append(out.Items, s.completeValues(d, off)...)
+	}
+	return out
+}
+
+func (s *Server) hover(p textDocumentPositionParams) *hover {
+	d := s.docs[uriToPath(p.TextDocument.URI)]
+	if d == nil {
+		return nil
+	}
+	off := d.t.offset(p.Position)
+	switch kindOf(d.path) {
+	case fileStar:
+		return s.hoverStar(d, off)
+	case fileYAML:
+		return s.hoverValues(d, off)
+	}
+	return nil
+}
+
+func (s *Server) definition(p textDocumentPositionParams) []Location {
+	d := s.docs[uriToPath(p.TextDocument.URI)]
+	if d == nil {
+		return []Location{}
+	}
+	off := d.t.offset(p.Position)
+	var out []Location
+	switch kindOf(d.path) {
+	case fileStar:
+		out = s.definitionStar(d, off)
+	case fileYAML:
+		out = s.definitionValues(d, off)
+	}
+	if out == nil {
+		out = []Location{}
+	}
+	return out
+}

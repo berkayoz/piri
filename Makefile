@@ -3,7 +3,7 @@ KUBE_TAGS ?= v1.34.0 v1.35.0 v1.36.0 v1.37.0
 VERSION ?= 0.1.0-dev
 LDFLAGS := -X piri.dev/piri/internal/version.Version=$(VERSION)
 
-.PHONY: build install test vet fmt-check gen-types example check
+.PHONY: build install lsp install-lsp test vet fmt-check gen-types example check
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/piri ./cmd/piri
@@ -11,6 +11,13 @@ build:
 # Install piri into $(go env GOBIN), or $(go env GOPATH)/bin when GOBIN is unset.
 install:
 	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/piri
+
+# The language server is a separate binary (editors start it over stdio).
+lsp:
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/piri-lsp ./cmd/piri-lsp
+
+install-lsp:
+	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/piri-lsp
 
 test:
 	go test ./...
