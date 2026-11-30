@@ -12,7 +12,7 @@ import (
 // objectsNative is predeclared as __objects in @std files only. It gives
 // @std//objects access to the object methods (get, copy, merge, to_dict)
 // even when a CRD field of the same name shadows the method on the object
-// (fields win; FOLLOWUPS M0-A5).
+// (fields win over methods).
 var objectsNative = &starlarkstruct.Module{Name: "__objects", Members: starlark.StringDict{
 	"get": starlark.NewBuiltin("objects.get", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var o, key starlark.Value

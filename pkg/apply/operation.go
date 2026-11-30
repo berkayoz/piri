@@ -262,7 +262,7 @@ func (o *Operator) ensureNamespace(ctx context.Context, d *Desired) error {
 
 // upToDate reports whether the deployed revision already is the desired
 // state: no persistent changes and the same render, package and values.
-// Applying it again would be a no-op (CHANGELOG M3, choice 11).
+// Applying it again would be a no-op, so it is skipped.
 func (o *Operator) upToDate(plan *Plan, dep *release.Revision, d *Desired) bool {
 	return dep != nil && !plan.PersistentChanges() && len(plan.Problems(&o.Config)) == 0 &&
 		dep.RenderDigest == d.RenderDigest && dep.Package.Digest == d.Package.Digest && string(dep.Values) == string(d.Values)
