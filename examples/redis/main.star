@@ -5,8 +5,10 @@ def main(ctx):
     return redis(ctx)
 
 def notes(ctx):
-    return "Redis is available in the cluster at tcp://%s.%s:%d (no password; data is not persisted)." % (
+    address = "tcp://%s.%s:%d" % (
         fullname(ctx),
         ctx.release.namespace,
         ctx.values.service.port,
     )
+    caveats = "no password; data is not persisted"
+    return "Redis is available in the cluster at %s (%s)." % (address, caveats)
