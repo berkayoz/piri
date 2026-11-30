@@ -34,8 +34,8 @@ gen-types:
 update-golden:
 	go test ./pkg/render -run TestExampleGolden -update
 
-example: build
-	bin/piri lint examples/webapp
-	bin/piri render examples/webapp
+example: install
+	piri lint examples/webapp
+	piri render examples/webapp
 
 check: fmt-check vet test

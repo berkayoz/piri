@@ -18,7 +18,7 @@ set -euo pipefail
 repo=${1:?usage: $0 <oci-repo> <cosign verify flags...>}
 shift
 (($#)) || { echo "usage: $0 <oci-repo> <cosign verify flags...>" >&2; exit 2; }
-piri=${PIRI:-bin/piri}
+piri=${PIRI:-piri}
 cosign=${COSIGN:-cosign}
 read -r -a flags <<<"${PIRI_FLAGS:-}"
 out=$(mktemp -d)

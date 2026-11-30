@@ -12,12 +12,12 @@
 # ref: <oci-repo>/<name>, and piri deps update locks them before the push,
 # so libraries are pushed before their dependents. SIGN holds cosign sign
 # flags; the pushed digest is signed (never the tag). PIRI (default
-# bin/piri) and COSIGN (default cosign) are the binaries; PIRI_FLAGS are
+# piri) and COSIGN (default cosign) are the binaries; PIRI_FLAGS are
 # global flags for every piri call.
 set -euo pipefail
 repo=${1:?usage: $0 <oci-repo> [piri push flags...]}
 shift
-piri=${PIRI:-bin/piri}
+piri=${PIRI:-piri}
 cosign=${COSIGN:-cosign}
 read -r -a flags <<<"${PIRI_FLAGS:-}"
 read -r -a sign <<<"${SIGN:-}"

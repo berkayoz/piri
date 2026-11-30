@@ -29,10 +29,10 @@ jobs:
       - uses: sigstore/cosign-installer@v3
         with:
           cosign-release: v3.1.4
-      - run: go build -o bin/piri ./cmd/piri
+      - run: make install
       - name: Log in to GHCR
         # piri login writes the Docker config, which cosign reads too.
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | bin/piri login ghcr.io -u "${{ github.actor }}" --password-stdin
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | piri login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Publish and sign
         env:
           SIGN: --yes
@@ -52,10 +52,10 @@ jobs:
       - uses: sigstore/cosign-installer@v3
         with:
           cosign-release: v3.1.4
-      - run: go build -o bin/piri ./cmd/piri
+      - run: make install
       - name: Log in to GHCR
         # Not needed once the packages are public.
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | bin/piri login ghcr.io -u "${{ github.actor }}" --password-stdin
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | piri login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Verify and render from GHCR
         env:
           PIRI_FLAGS: --cache-dir ${{ runner.temp }}/piri-cache
