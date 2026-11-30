@@ -5,49 +5,80 @@ load("@k8s//policy/v1", "PodDisruptionBudget")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 
-def hpa(ctx, deployment):
-    h = ctx.values.hpa
+def _metrics(hpa_values):
     metrics = []
-    if h.cpu:
-        metrics.append({"type": "Resource", "resource": {
-            "name": "cpu",
-            "target": {"type": "Utilization", "averageUtilization": h.cpu},
-        }})
-    if h.memory:
-        metrics.append({"type": "Resource", "resource": {
-            "name": "memory",
-            "target": {"type": "AverageValue", "averageValue": h.memory},
-        }})
-    if h.requests:
-        metrics.append({"type": "Pods", "pods": {
-            "metric": {"name": "http_requests"},
-            "target": {"type": "AverageValue", "averageValue": h.requests},
-        }})
-    spec = {
-        "scaleTargetRef": {"apiVersion": deployment.apiVersion, "kind": deployment.kind, "name": deployment.metadata.name},
-        "minReplicas": ctx.values.replicaCount,
-        "maxReplicas": h.maxReplicas,
-    }
-    if metrics:
-        spec["metrics"] = metrics
+    if hpa_values.cpu:
+        cpu = {
+            "type": "Resource",
+            "resource": {
+                "name": "cpu",
+                "target": {
+                    "type": "Utilization",
+                    "averageUtilization": hpa_values.cpu,
+                },
+            },
+        }
+        metrics.append(cpu)
+    if hpa_values.memory:
+        memory = {
+            "type": "Resource",
+            "resource": {
+                "name": "memory",
+                "target": {"type": "AverageValue", "averageValue": hpa_values.memory},
+            },
+        }
+        metrics.append(memory)
+    if hpa_values.requests:
+        requests = {
+            "type": "Pods",
+            "pods": {
+                "metric": {"name": "http_requests"},
+                "target": {
+                    "type": "AverageValue",
+                    "averageValue": hpa_values.requests,
+                },
+            },
+        }
+        metrics.append(requests)
+    return metrics
+
+def hpa(ctx, deploy):
+    """The HorizontalPodAutoscaler that scales the Deployment deploy."""
+    v = ctx.values
     return HorizontalPodAutoscaler(
         metadata = {"name": fullname(ctx), "labels": standard_labels(ctx)},
-        spec = spec,
+        spec = {
+            "scaleTargetRef": {
+                "apiVersion": deploy.apiVersion,
+                "kind": deploy.kind,
+                "name": deploy.metadata.name,
+            },
+            "minReplicas": v.replicaCount,
+            "maxReplicas": v.hpa.maxReplicas,
+            "metrics": _metrics(v.hpa) or None,
+        },
     )
 
 def wants_pdb(ctx):
-    pdb = ctx.values.podDisruptionBudget
-    configured = pdb.minAvailable != None or pdb.maxUnavailable != None
-    return configured and ctx.values.replicaCount > 1
+    """Whether a PodDisruptionBudget is rendered.
+
+    It is when a budget is set and there is more than one pod.
+    """
+    v = ctx.values
+    pod_disruption_budget = v.podDisruptionBudget
+    configured = (
+        pod_disruption_budget.minAvailable != None or
+        pod_disruption_budget.maxUnavailable != None
+    )
+    return configured and v.replicaCount > 1
 
 def pdb(ctx):
-    p = ctx.values.podDisruptionBudget
-    spec = {"selector": {"matchLabels": selector_labels(ctx)}}
-    if p.minAvailable != None:
-        spec["minAvailable"] = p.minAvailable
-    if p.maxUnavailable != None:
-        spec["maxUnavailable"] = p.maxUnavailable
+    pod_disruption_budget = ctx.values.podDisruptionBudget
     return PodDisruptionBudget(
         metadata = {"name": fullname(ctx), "labels": standard_labels(ctx)},
-        spec = spec,
+        spec = {
+            "selector": {"matchLabels": selector_labels(ctx)},
+            "minAvailable": pod_disruption_budget.minAvailable,
+            "maxUnavailable": pod_disruption_budget.maxUnavailable,
+        },
     )

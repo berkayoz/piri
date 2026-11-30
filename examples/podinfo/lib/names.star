@@ -1,13 +1,22 @@
-"""Names shared by several podinfo objects."""
+"""Names shared by several podinfo objects.
+
+Port names, Secrets, the ServiceAccount and HTTP paths.
+"""
 
 load("@std//names", "fullname")
 
+# Port names, shared by the container ports, the Service ports and the ServiceMonitor.
+HTTP_PORT_NAME = "http"
+HTTPS_PORT_NAME = "https"
+GRPC_PORT_NAME = "grpc"
+METRICS_PORT_NAME = "http-metrics"
+
 def service_account_name(ctx):
     """The ServiceAccount the pods run as, or None for the namespace default."""
-    sa = ctx.values.serviceAccount
-    if sa.enabled:
-        return sa.name or fullname(ctx)
-    return sa.name
+    service_account = ctx.values.serviceAccount
+    if service_account.enabled:
+        return service_account.name or fullname(ctx)
+    return service_account.name
 
 def tls_secret_name(ctx):
     """The Secret holding the TLS key pair (also the Certificate's secretName)."""
