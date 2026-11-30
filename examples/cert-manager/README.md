@@ -30,12 +30,15 @@ the differences listed below. That was checked object by object for the
 |------|----------|
 | `schema.star` | Values schema and cross-field `validate()` |
 | `main.star` | Assembles the components, the `crds` and `startupapicheck` phases, and `notes()` |
-| `lib/common.star` | Names, labels, images, and the pod spec, Deployment, ConfigMap, PDB and NetworkPolicy helpers shared by the components |
+| `lib/names.star` | Names, labels and image references shared by the components |
+| `lib/component.star` | The ServiceAccount, config ConfigMap, pod spec, Deployment, PDB and NetworkPolicy helpers shared by the components |
 | `lib/rbac.star` | Role/ClusterRole (+binding) constructors |
 | `lib/controller.star`, `lib/webhook.star`, `lib/cainjector.star`, `lib/startupapicheck.star` | One module per component |
+| `lib/controller_rbac.star` | The controller's RBAC |
 | `lib/crds.star` | The CRDs, when enabled |
 | `lib/servicemonitor.star` | The ServiceMonitor (typed through the `monitoring` library, `../monitoring`) |
 | `files/cert-manager.crds.yaml` | `cert-manager.crds.yaml` from the v1.21.3 release, unchanged (1 MB) |
+| `files/NOTES.txt` | The text `notes()` prints after an install (the chart's `NOTES.txt`) |
 
 ## Values
 

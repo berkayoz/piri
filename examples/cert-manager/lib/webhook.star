@@ -1,28 +1,47 @@
-"""The cert-manager webhook: Deployment, Service, admission webhook configurations, RBAC."""
+"""The cert-manager webhook: Deployment, Service, webhook configurations, RBAC."""
 
-load("@k8s//admissionregistration.k8s.io/v1", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration")
+load(
+    "@k8s//admissionregistration.k8s.io/v1",
+    "MutatingWebhookConfiguration",
+    "ValidatingWebhookConfiguration",
+)
 load("@k8s//core/v1", "Container", "Service")
 load(
-    "//lib/common.star",
+    "//lib/component.star",
     "CONFIG_DIR",
-    "component_name",
+    "METRICS_PORT",
+    "METRICS_PORT_NAME",
     "config_map",
     "config_volume",
     "container_env",
     "deployment",
-    "global_values",
-    "image",
-    "labels",
     "network_policies",
     "pod_disruption_budget",
     "pod_spec",
-    "selector_labels",
     "service_account",
+)
+load(
+    "//lib/names.star",
+    "component_name",
+    "global_values",
+    "image",
+    "labels",
+    "selector_labels",
     "service_account_name",
 )
-load("//lib/rbac.star", "cluster_role_and_binding", "rbac_name", "role_and_binding", "rule")
+load(
+    "//lib/rbac.star",
+    "READ",
+    "cluster_role_and_binding",
+    "rbac_name",
+    "role_and_binding",
+    "rule",
+)
 
 COMPONENT = "webhook"
+HTTPS_PORT_NAME = "https"
+HEALTHZ_PORT = 6080
+HEALTHZ_PORT_NAME = "healthcheck"
 
 def webhook_name(ctx):
     return component_name(ctx, COMPONENT)
@@ -31,127 +50,161 @@ def ca_secret_name(ctx):
     """The Secret the webhook stores its serving CA in (and cainjector reads)."""
     return webhook_name(ctx) + "-ca"
 
-def _config(ctx):
-    return ctx.values.webhook.config
-
-def _secure_port(ctx):
-    return _config(ctx).get("securePort") or ctx.values.webhook.securePort
+def _secure_port(comp):
+    return comp.config.get("securePort") or comp.securePort
 
 def _args(ctx):
     v = ctx.values
-    w = v.webhook
-    config = _config(ctx)
+    comp = v.webhook
+    config = comp.config
     name = webhook_name(ctx)
+
     args = ["--v=%d" % global_values(ctx).logLevel]
     if config:
         args.append("--config=%s/config.yaml" % CONFIG_DIR)
     if not config.get("securePort"):
-        args.append("--secure-port=%d" % w.securePort)
-    if w.featureGates:
-        args.append("--feature-gates=" + w.featureGates)
-    if w.enableClientVerification:
+        args.append("--secure-port=%d" % comp.securePort)
+    if comp.featureGates:
+        args.append("--feature-gates=" + comp.featureGates)
+    if comp.enableClientVerification:
         args.append("--enable-client-verification=true")
-    if w.clientCAFile:
-        args.append("--client-ca-path=" + w.clientCAFile)
-    if w.apiserverClientCertSubjects:
-        args.append("--client-subject-names=" + w.apiserverClientCertSubjects)
+    if comp.clientCAFile:
+        args.append("--client-ca-path=" + comp.clientCAFile)
+    if comp.apiserverClientCertSubjects:
+        args.append("--client-subject-names=" + comp.apiserverClientCertSubjects)
+
     tls = config.get("tlsConfig") or {}
     if not tls.get("dynamic") and not tls.get("filesystem"):
-        args.extend([
+        dynamic_serving = [
             "--dynamic-serving-ca-secret-namespace=$(POD_NAMESPACE)",
             "--dynamic-serving-ca-secret-name=" + ca_secret_name(ctx),
             "--dynamic-serving-dns-names=" + name,
             "--dynamic-serving-dns-names=%s.$(POD_NAMESPACE)" % name,
             "--dynamic-serving-dns-names=%s.$(POD_NAMESPACE).svc" % name,
-        ])
-        if w.url.host:
-            args.append("--dynamic-serving-dns-names=" + w.url.host)
-    args.extend(w.extraArgs)
+        ]
+        args.extend(dynamic_serving)
+        if comp.url.host:
+            args.append("--dynamic-serving-dns-names=" + comp.url.host)
+
+    args.extend(comp.extraArgs)
     if not v.prometheus.enabled:
         args.append("--metrics-listen-address=0")
     return args
 
-def _probe(path, p):
+def _probe(path, probe):
     return {
-        "httpGet": {"path": path, "port": "healthcheck", "scheme": "HTTP"},
-        "initialDelaySeconds": p.initialDelaySeconds,
-        "periodSeconds": p.periodSeconds,
-        "timeoutSeconds": p.timeoutSeconds,
-        "successThreshold": p.successThreshold,
-        "failureThreshold": p.failureThreshold,
+        "httpGet": {"path": path, "port": HEALTHZ_PORT_NAME, "scheme": "HTTP"},
+        "initialDelaySeconds": probe.initialDelaySeconds,
+        "periodSeconds": probe.periodSeconds,
+        "timeoutSeconds": probe.timeoutSeconds,
+        "successThreshold": probe.successThreshold,
+        "failureThreshold": probe.failureThreshold,
     }
 
 def _container(ctx, mounts):
     v = ctx.values
-    w = v.webhook
+    comp = v.webhook
+    healthz_port = comp.config.get("healthzPort") or HEALTHZ_PORT
     ports = [
-        {"name": "https", "protocol": "TCP", "containerPort": _secure_port(ctx)},
-        {"name": "healthcheck", "protocol": "TCP", "containerPort": _config(ctx).get("healthzPort") or 6080},
+        {
+            "name": HTTPS_PORT_NAME,
+            "protocol": "TCP",
+            "containerPort": _secure_port(comp),
+        },
+        {"name": HEALTHZ_PORT_NAME, "protocol": "TCP", "containerPort": healthz_port},
     ]
     if v.prometheus.enabled:
-        ports.append({"containerPort": 9402, "name": "http-metrics", "protocol": "TCP"})
-    c = Container(
+        metrics = {
+            "containerPort": METRICS_PORT,
+            "name": METRICS_PORT_NAME,
+            "protocol": "TCP",
+        }
+        ports.append(metrics)
+
+    return Container(
         name = ctx.package.name + "-webhook",
-        image = image(ctx, w.image),
-        imagePullPolicy = w.image.pullPolicy,
+        image = image(ctx, comp.image),
+        imagePullPolicy = comp.image.pullPolicy,
         args = _args(ctx),
+        env = container_env(comp),
         ports = ports,
-        livenessProbe = _probe("/livez", w.livenessProbe),
-        readinessProbe = _probe("/healthz", w.readinessProbe),
-        env = container_env(w),
+        livenessProbe = _probe("/livez", comp.livenessProbe),
+        readinessProbe = _probe("/healthz", comp.readinessProbe),
+        resources = comp.resources or None,
+        securityContext = comp.containerSecurityContext or None,
+        volumeMounts = (mounts + list(comp.volumeMounts)) or None,
     )
-    if w.containerSecurityContext:
-        c.securityContext = w.containerSecurityContext
-    if w.resources:
-        c.resources = w.resources
-    if mounts or w.volumeMounts:
-        c.volumeMounts = mounts + list(w.volumeMounts)
-    return c
 
 def _deployment(ctx):
-    w = ctx.values.webhook
-    volumes, mounts = config_volume(ctx, w, COMPONENT)
-    pod = pod_spec(ctx, w, COMPONENT, [_container(ctx, mounts)], volumes)
-    if w.hostNetwork:
+    comp = ctx.values.webhook
+    volumes, mounts = config_volume(ctx, comp, COMPONENT)
+    pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx, mounts)], volumes)
+    if comp.hostNetwork:
         pod["hostNetwork"] = True
         pod["dnsPolicy"] = "ClusterFirstWithHostNet"
-    return deployment(ctx, w, COMPONENT, pod)
+    return deployment(ctx, comp, COMPONENT, pod)
 
 def _service(ctx):
     v = ctx.values
-    w = v.webhook
-    ports = [{"name": "https", "port": 443, "protocol": "TCP", "targetPort": "https"}]
+    comp = v.webhook
+    https = {
+        "name": HTTPS_PORT_NAME,
+        "port": 443,
+        "protocol": "TCP",
+        "targetPort": HTTPS_PORT_NAME,
+    }
+    ports = [https]
     if v.prometheus.enabled:
-        ports.append({"name": "metrics", "port": 9402, "protocol": "TCP", "targetPort": "http-metrics"})
-    spec = {"type": w.serviceType, "ports": ports, "selector": selector_labels(ctx, COMPONENT)}
-    if w.serviceIPFamilyPolicy:
-        spec["ipFamilyPolicy"] = w.serviceIPFamilyPolicy
-    if w.serviceIPFamilies:
-        spec["ipFamilies"] = list(w.serviceIPFamilies)
-    if w.loadBalancerIP:
-        spec["loadBalancerIP"] = w.loadBalancerIP
+        # Named `metrics` here, unlike the other components' metrics Services
+        # (as in the chart).
+        metrics = {
+            "name": "metrics",
+            "port": METRICS_PORT,
+            "protocol": "TCP",
+            "targetPort": METRICS_PORT_NAME,
+        }
+        ports.append(metrics)
+
     return Service(
         metadata = {
             "name": webhook_name(ctx),
-            "labels": labels(ctx, COMPONENT, w.serviceLabels),
-            "annotations": dict(w.serviceAnnotations) or None,
+            "labels": labels(ctx, COMPONENT, comp.serviceLabels),
+            "annotations": comp.serviceAnnotations or None,
         },
-        spec = spec,
+        spec = {
+            "type": comp.serviceType,
+            "loadBalancerIP": comp.loadBalancerIP,
+            "ipFamilyPolicy": comp.serviceIPFamilyPolicy,
+            "ipFamilies": comp.serviceIPFamilies or None,
+            "ports": ports,
+            "selector": selector_labels(ctx, COMPONENT),
+        },
     )
 
 def _client_config(ctx, path):
-    w = ctx.values.webhook
-    if w.url.host:
-        return {"url": "https://%s%s" % (w.url.host, path)}
-    return {"service": {"name": webhook_name(ctx), "namespace": ctx.release.namespace, "path": path}}
+    host = ctx.values.webhook.url.host
+    if host:
+        return {"url": "https://%s%s" % (host, path)}
+    return {
+        "service": {
+            "name": webhook_name(ctx),
+            "namespace": ctx.release.namespace,
+            "path": path,
+        },
+    }
 
 def _metadata(ctx, extra_annotations):
-    annotations = {"cert-manager.io/inject-ca-from-secret": "%s/%s" % (ctx.release.namespace, ca_secret_name(ctx))}
-    annotations.update(extra_annotations)
-    return {"name": webhook_name(ctx), "labels": labels(ctx, COMPONENT), "annotations": annotations}
+    ca_secret = "%s/%s" % (ctx.release.namespace, ca_secret_name(ctx))
+    inject = {"cert-manager.io/inject-ca-from-secret": ca_secret}
+    annotations = inject | extra_annotations
+    return {
+        "name": webhook_name(ctx),
+        "labels": labels(ctx, COMPONENT),
+        "annotations": annotations,
+    }
 
-def _webhook(ctx, path, selector, rules):
-    hook = {
+def _webhook(ctx, path, namespace_selector, rules):
+    return {
         "name": "webhook.cert-manager.io",
         "rules": rules,
         "admissionReviewVersions": ["v1"],
@@ -161,66 +214,104 @@ def _webhook(ctx, path, selector, rules):
         "timeoutSeconds": ctx.values.webhook.timeoutSeconds,
         "failurePolicy": "Fail",
         "sideEffects": "None",
+        "namespaceSelector": namespace_selector or None,
         "clientConfig": _client_config(ctx, path),
     }
-    if selector:
-        hook["namespaceSelector"] = selector
-    return hook
 
 def _webhook_configurations(ctx):
-    w = ctx.values.webhook
+    comp = ctx.values.webhook
+    mutate_rules = [
+        {
+            "apiGroups": ["cert-manager.io"],
+            "apiVersions": ["v1"],
+            "operations": ["CREATE"],
+            "resources": ["certificaterequests"],
+        },
+    ]
+    validate_rules = [
+        {
+            "apiGroups": ["cert-manager.io", "acme.cert-manager.io"],
+            "apiVersions": ["v1"],
+            "operations": ["CREATE", "UPDATE"],
+            "resources": ["*/*"],
+        },
+    ]
+    mutating_webhook_configuration = comp.mutatingWebhookConfiguration
+    validating_webhook_configuration = comp.validatingWebhookConfiguration
+    mutate = _webhook(
+        ctx,
+        "/mutate",
+        mutating_webhook_configuration.namespaceSelector,
+        mutate_rules,
+    )
+    validate = _webhook(
+        ctx,
+        "/validate",
+        validating_webhook_configuration.namespaceSelector,
+        validate_rules,
+    )
+
     return [
         MutatingWebhookConfiguration(
-            metadata = _metadata(ctx, w.mutatingWebhookConfigurationAnnotations),
-            webhooks = [_webhook(ctx, "/mutate", w.mutatingWebhookConfiguration.namespaceSelector, [{
-                "apiGroups": ["cert-manager.io"],
-                "apiVersions": ["v1"],
-                "operations": ["CREATE"],
-                "resources": ["certificaterequests"],
-            }])],
+            metadata = _metadata(ctx, comp.mutatingWebhookConfigurationAnnotations),
+            webhooks = [mutate],
         ),
         ValidatingWebhookConfiguration(
-            metadata = _metadata(ctx, w.validatingWebhookConfigurationAnnotations),
-            webhooks = [_webhook(ctx, "/validate", w.validatingWebhookConfiguration.namespaceSelector, [{
-                "apiGroups": ["cert-manager.io", "acme.cert-manager.io"],
-                "apiVersions": ["v1"],
-                "operations": ["CREATE", "UPDATE"],
-                "resources": ["*/*"],
-            }])],
+            metadata = _metadata(ctx, comp.validatingWebhookConfigurationAnnotations),
+            webhooks = [validate],
         ),
     ]
 
 def _rbac(ctx):
-    w = ctx.values.webhook
+    comp = ctx.values.webhook
     name = webhook_name(ctx)
-    sa = service_account_name(ctx, w, COMPONENT)
-    lbl = labels(ctx, COMPONENT)
+    sa_name = service_account_name(ctx, comp, COMPONENT)
+    component_labels = labels(ctx, COMPONENT)
+
     secrets = [ca_secret_name(ctx)]
-    dyn = (w.config.get("metricsTLSConfig") or {}).get("dynamic")
-    if dyn and dyn.get("secretNamespace") == ctx.release.namespace:
+    dynamic = (comp.config.get("metricsTLSConfig") or {}).get("dynamic")
+    if dynamic and dynamic.get("secretNamespace") == ctx.release.namespace:
         # The metrics server's dynamic CA Secret, when it lives next to cert-manager.
-        secrets.append(dyn["secretName"])
-    objs = role_and_binding(ctx, rbac_name(name, "dynamic-serving"), lbl, [
-        rule([""], ["secrets"], ["get", "list", "watch", "update"], names = secrets),
-        # CREATE can't be limited to resourceNames.
-        rule([""], ["secrets"], ["create"]),
-    ], sa)
-    objs.extend(cluster_role_and_binding(ctx, rbac_name(name, "subjectaccessreviews"), lbl, [
-        rule(["authorization.k8s.io"], ["subjectaccessreviews"], ["create"]),
-    ], sa))
+        secrets.append(dynamic["secretName"])
+
+    objs = role_and_binding(
+        ctx,
+        rbac_name(name, "dynamic-serving"),
+        component_labels,
+        [
+            rule([""], ["secrets"], READ + ["update"], names = secrets),
+            # CREATE can't be limited to resourceNames.
+            rule([""], ["secrets"], ["create"]),
+        ],
+        sa_name,
+    )
+    reviews = cluster_role_and_binding(
+        ctx,
+        rbac_name(name, "subjectaccessreviews"),
+        component_labels,
+        [rule(["authorization.k8s.io"], ["subjectaccessreviews"], ["create"])],
+        sa_name,
+    )
+    objs.extend(reviews)
     return objs
 
 def webhook(ctx):
-    w = ctx.values.webhook
+    comp = ctx.values.webhook
     objs = [
-        service_account(ctx, w, COMPONENT),
-        config_map(ctx, w, COMPONENT, "webhook.config.cert-manager.io/v1alpha1", "WebhookConfiguration"),
+        service_account(ctx, comp, COMPONENT),
+        config_map(
+            ctx,
+            comp,
+            COMPONENT,
+            "webhook.config.cert-manager.io/v1alpha1",
+            "WebhookConfiguration",
+        ),
         _deployment(ctx),
         _service(ctx),
-        pod_disruption_budget(ctx, w, COMPONENT),
+        pod_disruption_budget(ctx, comp, COMPONENT),
     ]
     objs.extend(_webhook_configurations(ctx))
-    objs.extend(network_policies(ctx, w, COMPONENT))
+    objs.extend(network_policies(ctx, comp, COMPONENT))
     if global_values(ctx).rbac.create:
         objs.extend(_rbac(ctx))
     return objs

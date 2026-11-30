@@ -6,76 +6,77 @@ The chart runs it as a Helm post-install hook. Here it is the
 
 load("@k8s//batch/v1", "Job")
 load("@k8s//core/v1", "Container")
+load("//lib/component.star", "container_env", "pod_spec", "service_account")
 load(
-    "//lib/common.star",
+    "//lib/names.star",
     "component_name",
-    "container_env",
     "global_values",
     "image",
     "labels",
-    "pod_spec",
-    "service_account",
     "service_account_name",
 )
 load("//lib/rbac.star", "rbac_name", "role_and_binding", "rule")
 
 COMPONENT = "startupapicheck"
 
-def _job(ctx):
-    s = ctx.values.startupapicheck
-    g = global_values(ctx)
-    c = Container(
+def _container(ctx):
+    comp = ctx.values.startupapicheck
+    return Container(
         name = ctx.package.name + "-startupapicheck",
-        image = image(ctx, s.image),
-        imagePullPolicy = s.image.pullPolicy,
-        args = ["check", "api", "--wait=" + s.timeout] + list(s.extraArgs),
-        env = container_env(s),
+        image = image(ctx, comp.image),
+        imagePullPolicy = comp.image.pullPolicy,
+        args = ["check", "api", "--wait=" + comp.timeout] + list(comp.extraArgs),
+        env = container_env(comp),
+        resources = comp.resources or None,
+        securityContext = comp.containerSecurityContext or None,
+        volumeMounts = comp.volumeMounts or None,
     )
-    if s.containerSecurityContext:
-        c.securityContext = s.containerSecurityContext
-    if s.resources:
-        c.resources = s.resources
-    if s.volumeMounts:
-        c.volumeMounts = list(s.volumeMounts)
 
-    pod = pod_spec(ctx, s, COMPONENT, [c])
+def _job(ctx):
+    comp = ctx.values.startupapicheck
+    pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx)])
     pod["restartPolicy"] = "OnFailure"
-    if g.imagePullSecrets:
-        pod["imagePullSecrets"] = list(g.imagePullSecrets)
 
-    spec = {
-        "backoffLimit": s.backoffLimit,
-        "template": {
-            "metadata": {
-                "labels": labels(ctx, COMPONENT, s.podLabels),
-                "annotations": dict(s.podAnnotations) or None,
-            },
-            "spec": pod,
-        },
-    }
-    if s.ttlSecondsAfterFinished != None:
-        spec["ttlSecondsAfterFinished"] = s.ttlSecondsAfterFinished
+    # As in the chart, the Job's pod gets the pull secrets even when it has
+    # its own ServiceAccount.
+    pod["imagePullSecrets"] = global_values(ctx).imagePullSecrets or None
+
+    component_labels = labels(ctx, COMPONENT)
     return Job(
         metadata = {
             "name": component_name(ctx, COMPONENT),
-            "labels": labels(ctx, COMPONENT),
-            "annotations": dict(s.jobAnnotations) or None,
+            "labels": component_labels,
+            "annotations": comp.jobAnnotations or None,
         },
-        spec = spec,
+        spec = {
+            "backoffLimit": comp.backoffLimit,
+            "ttlSecondsAfterFinished": comp.ttlSecondsAfterFinished,
+            "template": {
+                "metadata": {
+                    "labels": component_labels | comp.podLabels,
+                    "annotations": comp.podAnnotations or None,
+                },
+                "spec": pod,
+            },
+        },
+    )
+
+def _rbac(ctx):
+    comp = ctx.values.startupapicheck
+    return role_and_binding(
+        ctx,
+        rbac_name(component_name(ctx, COMPONENT), "create-cert"),
+        labels(ctx, COMPONENT),
+        [rule(["cert-manager.io"], ["certificaterequests"], ["create"])],
+        service_account_name(ctx, comp, COMPONENT),
+        annotations = comp.rbac.annotations or None,
     )
 
 def startupapicheck(ctx):
     """The objects of the startupapicheck phase: ServiceAccount, RBAC and Job."""
-    s = ctx.values.startupapicheck
-    objs = [service_account(ctx, s, COMPONENT)]
+    comp = ctx.values.startupapicheck
+    objs = [service_account(ctx, comp, COMPONENT)]
     if global_values(ctx).rbac.create:
-        objs.extend(role_and_binding(
-            ctx,
-            rbac_name(component_name(ctx, COMPONENT), "create-cert"),
-            labels(ctx, COMPONENT),
-            [rule(["cert-manager.io"], ["certificaterequests"], ["create"])],
-            service_account_name(ctx, s, COMPONENT),
-            annotations = dict(s.rbac.annotations) or None,
-        ))
+        objs.extend(_rbac(ctx))
     objs.append(_job(ctx))
     return objs

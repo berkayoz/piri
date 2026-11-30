@@ -2,125 +2,176 @@
 
 load("@k8s//core/v1", "Container", "Service")
 load(
-    "//lib/common.star",
+    "//lib/component.star",
     "CONFIG_DIR",
-    "component_name",
+    "METRICS_PORT",
+    "METRICS_PORT_NAME",
     "config_map",
     "config_volume",
     "container_env",
     "deployment",
-    "global_values",
-    "image",
-    "labels",
     "leader_election_args",
     "network_policies",
     "pod_disruption_budget",
     "pod_spec",
-    "selector_labels",
     "service_account",
+)
+load(
+    "//lib/names.star",
+    "component_name",
+    "global_values",
+    "image",
+    "labels",
+    "selector_labels",
     "service_account_name",
 )
-load("//lib/rbac.star", "cluster_role_and_binding", "leader_election", "rbac_name", "role_and_binding", "rule")
+load(
+    "//lib/rbac.star",
+    "READ",
+    "cluster_role_and_binding",
+    "leader_election",
+    "rbac_name",
+    "role_and_binding",
+    "rule",
+)
 
 COMPONENT = "cainjector"
 
 def _args(ctx):
     v = ctx.values
-    c = v.cainjector
+    comp = v.cainjector
     args = ["--v=%d" % global_values(ctx).logLevel]
-    if c.config:
+    if comp.config:
         args.append("--config=%s/config.yaml" % CONFIG_DIR)
     args.extend(leader_election_args(ctx))
-    if c.featureGates:
-        args.append("--feature-gates=" + c.featureGates)
-    args.extend(c.extraArgs)
+    if comp.featureGates:
+        args.append("--feature-gates=" + comp.featureGates)
+    args.extend(comp.extraArgs)
     if not v.prometheus.enabled:
         args.append("--metrics-listen-address=0")
     return args
 
 def _container(ctx, mounts):
     v = ctx.values
-    ci = v.cainjector
-    c = Container(
+    comp = v.cainjector
+    metrics_port = {
+        "containerPort": METRICS_PORT,
+        "name": METRICS_PORT_NAME,
+        "protocol": "TCP",
+    }
+    return Container(
         name = ctx.package.name + "-cainjector",
-        image = image(ctx, ci.image),
-        imagePullPolicy = ci.image.pullPolicy,
+        image = image(ctx, comp.image),
+        imagePullPolicy = comp.image.pullPolicy,
         args = _args(ctx),
-        env = container_env(ci),
+        env = container_env(comp),
+        ports = [metrics_port] if v.prometheus.enabled else None,
+        resources = comp.resources or None,
+        securityContext = comp.containerSecurityContext or None,
+        volumeMounts = (mounts + list(comp.volumeMounts)) or None,
     )
-    if v.prometheus.enabled:
-        c.ports = [{"containerPort": 9402, "name": "http-metrics", "protocol": "TCP"}]
-    if ci.containerSecurityContext:
-        c.securityContext = ci.containerSecurityContext
-    if ci.resources:
-        c.resources = ci.resources
-    if mounts or ci.volumeMounts:
-        c.volumeMounts = mounts + list(ci.volumeMounts)
-    return c
+
+def _deployment(ctx):
+    comp = ctx.values.cainjector
+    volumes, mounts = config_volume(ctx, comp, COMPONENT)
+    pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx, mounts)], volumes)
+    return deployment(ctx, comp, COMPONENT, pod)
 
 def _service(ctx):
-    ci = ctx.values.cainjector
+    comp = ctx.values.cainjector
     return Service(
         metadata = {
             "name": component_name(ctx, COMPONENT),
-            "labels": labels(ctx, COMPONENT, ci.serviceLabels),
-            "annotations": dict(ci.serviceAnnotations) or None,
+            "labels": labels(ctx, COMPONENT, comp.serviceLabels),
+            "annotations": comp.serviceAnnotations or None,
         },
         spec = {
             "type": "ClusterIP",
-            "ports": [{"protocol": "TCP", "port": 9402, "name": "http-metrics"}],
+            "ports": [
+                {"protocol": "TCP", "port": METRICS_PORT, "name": METRICS_PORT_NAME},
+            ],
             "selector": selector_labels(ctx, COMPONENT),
         },
     )
 
 def _rbac(ctx):
-    ci = ctx.values.cainjector
-    g = global_values(ctx)
+    comp = ctx.values.cainjector
     name = component_name(ctx, COMPONENT)
-    sa = service_account_name(ctx, ci, COMPONENT)
-    lbl = labels(ctx, COMPONENT)
-    rw = ["get", "list", "watch", "update", "patch"]
-    objs = cluster_role_and_binding(ctx, name, lbl, [
-        rule(["cert-manager.io"], ["certificates"], ["get", "list", "watch"]),
-        rule([""], ["secrets"], ["get", "list", "watch"]),
-        rule([""], ["events"], ["get", "create", "update", "patch"]),
-        rule(["admissionregistration.k8s.io"], ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"], rw),
-        rule(["apiregistration.k8s.io"], ["apiservices"], rw),
-        rule(["apiextensions.k8s.io"], ["customresourcedefinitions"], rw),
-    ], sa)
+    sa_name = service_account_name(ctx, comp, COMPONENT)
+    component_labels = labels(ctx, COMPONENT)
+    read_write = READ + ["update", "patch"]
+
+    objs = cluster_role_and_binding(
+        ctx,
+        name,
+        component_labels,
+        [
+            rule(["cert-manager.io"], ["certificates"], READ),
+            rule([""], ["secrets"], READ),
+            rule([""], ["events"], ["get", "create", "update", "patch"]),
+            rule(
+                ["admissionregistration.k8s.io"],
+                ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"],
+                read_write,
+            ),
+            rule(["apiregistration.k8s.io"], ["apiservices"], read_write),
+            rule(["apiextensions.k8s.io"], ["customresourcedefinitions"], read_write),
+        ],
+        sa_name,
+    )
 
     # Leases of the CertificateBased and SecretBased injector controllers.
-    objs.extend(leader_election(ctx, name, lbl, [
-        "cert-manager-cainjector-leader-election",
-        "cert-manager-cainjector-leader-election-core",
-    ], sa, g.leaderElection.namespace))
+    leases = leader_election(
+        ctx,
+        name,
+        component_labels,
+        [
+            "cert-manager-cainjector-leader-election",
+            "cert-manager-cainjector-leader-election-core",
+        ],
+        sa_name,
+        global_values(ctx).leaderElection.namespace,
+    )
+    objs.extend(leases)
     return objs
 
 def _metrics_rbac(ctx):
-    """Access to the metrics server's dynamic CA Secret, when it lives next to cert-manager."""
-    ci = ctx.values.cainjector
-    dyn = (ci.config.get("metricsTLSConfig") or {}).get("dynamic")
-    if not dyn or dyn.get("secretNamespace") != ctx.release.namespace:
+    """Access to the metrics server's dynamic CA Secret.
+
+    Rendered only when that Secret is in the release namespace.
+    """
+    comp = ctx.values.cainjector
+    dynamic = (comp.config.get("metricsTLSConfig") or {}).get("dynamic")
+    if not dynamic or dynamic.get("secretNamespace") != ctx.release.namespace:
         return []
-    return role_and_binding(ctx, rbac_name(component_name(ctx, COMPONENT), "dynamic-serving"), labels(ctx, COMPONENT), [
-        rule([""], ["secrets"], ["get", "list", "watch", "update"], names = [dyn["secretName"]]),
-        rule([""], ["secrets"], ["create"]),
-    ], service_account_name(ctx, ci, COMPONENT))
+    return role_and_binding(
+        ctx,
+        rbac_name(component_name(ctx, COMPONENT), "dynamic-serving"),
+        labels(ctx, COMPONENT),
+        [
+            rule([""], ["secrets"], READ + ["update"], names = [dynamic["secretName"]]),
+            rule([""], ["secrets"], ["create"]),
+        ],
+        service_account_name(ctx, comp, COMPONENT),
+    )
 
 def cainjector(ctx):
     v = ctx.values
-    ci = v.cainjector
-    if not ci.enabled:
-        return []
-    volumes, mounts = config_volume(ctx, ci, COMPONENT)
+    comp = v.cainjector
     objs = [
-        service_account(ctx, ci, COMPONENT),
-        config_map(ctx, ci, COMPONENT, "cainjector.config.cert-manager.io/v1alpha1", "CAInjectorConfiguration"),
-        deployment(ctx, ci, COMPONENT, pod_spec(ctx, ci, COMPONENT, [_container(ctx, mounts)], volumes)),
+        service_account(ctx, comp, COMPONENT),
+        config_map(
+            ctx,
+            comp,
+            COMPONENT,
+            "cainjector.config.cert-manager.io/v1alpha1",
+            "CAInjectorConfiguration",
+        ),
+        _deployment(ctx),
         _service(ctx) if v.prometheus.enabled else None,
-        pod_disruption_budget(ctx, ci, COMPONENT),
+        pod_disruption_budget(ctx, comp, COMPONENT),
     ]
-    objs.extend(network_policies(ctx, ci, COMPONENT))
+    objs.extend(network_policies(ctx, comp, COMPONENT))
     if global_values(ctx).rbac.create:
         objs.extend(_rbac(ctx))
 
