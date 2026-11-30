@@ -1,31 +1,35 @@
 """Optional Prometheus Operator ServiceMonitor, through the @monitoring library."""
 
 load("@monitoring", "service_monitor")
-load("//lib/meta.star", "fullname", "labels", "selector")
+load("//lib/meta.star", "app_selector", "fullname", "object_labels")
 
 def _relabel(configs):
     # Values objects list every field; unset optional ones are None.
-    return [{k: v for k, v in c.to_dict().items() if v != None} for c in configs]
+    return [
+        {key: value for key, value in config.to_dict().items() if value != None}
+        for config in configs
+    ]
 
 def metrics_service_monitor(ctx, port):
-    sm = ctx.values.serviceMonitor
-    obj = service_monitor(
+    service_monitor_values = ctx.values.serviceMonitor
+    monitor = service_monitor(
         fullname(ctx),
-        labels(ctx),
-        selector(ctx),
+        object_labels(ctx),
+        app_selector(ctx),
         port = port,
         path = "/metrics",
         scheme = "https",
         tls_config = {"insecureSkipVerify": True},
-        interval = sm.interval,
-        scrape_timeout = sm.scrapeTimeout,
+        interval = service_monitor_values.interval,
+        scrape_timeout = service_monitor_values.scrapeTimeout,
         namespace_selector = {"matchNames": [ctx.release.namespace]},
-        extra_labels = sm.additionalLabels,
+        extra_labels = service_monitor_values.additionalLabels,
     )
-    obj.spec.jobLabel = "app.kubernetes.io/instance"
-    endpoint = obj.spec.endpoints[0]
-    if sm.metricRelabelings:
-        endpoint["metricRelabelings"] = _relabel(sm.metricRelabelings)
-    if sm.relabelings:
-        endpoint["relabelings"] = _relabel(sm.relabelings)
-    return obj
+    monitor.spec.jobLabel = "app.kubernetes.io/instance"
+
+    metric_relabelings = _relabel(service_monitor_values.metricRelabelings)
+    relabelings = _relabel(service_monitor_values.relabelings)
+    endpoint = monitor.spec.endpoints[0]
+    endpoint["metricRelabelings"] = metric_relabelings or None
+    endpoint["relabelings"] = relabelings or None
+    return monitor

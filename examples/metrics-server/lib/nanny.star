@@ -1,63 +1,83 @@
-"""The addon-resizer (pod_nanny) sidecar, which patches the Deployment's resources as the cluster grows."""
+"""The addon-resizer (pod_nanny) sidecar: its container, ConfigMap and RBAC.
+
+The sidecar patches the Deployment's resources as the cluster grows.
+"""
 
 load("@k8s//core/v1", "ConfigMap", "Container")
-load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding")
+load(
+    "@k8s//rbac.authorization.k8s.io/v1",
+    "ClusterRole",
+    "ClusterRoleBinding",
+    "Role",
+    "RoleBinding",
+)
 load("@std//images", image_ref = "format")
-load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
+load("//lib/meta.star", "CONTAINER_NAME", "fullname", "metadata", "rbac_name")
+load("//lib/rbac.star", "role_ref", "subjects")
+
+_VOLUME_NAME = "nanny-config-volume"
+_CONFIG_DIR = "/etc/config"
+
+def _nanny_name(ctx):
+    return fullname(ctx) + "-nanny"
 
 def _config_map_name(ctx):
-    return fullname(ctx) + "-nanny-config"
-
-def _role_name(ctx):
-    return rbac_name("system", fullname(ctx) + "-nanny")
+    return _nanny_name(ctx) + "-config"
 
 def nanny_volume(ctx):
-    return {"name": "nanny-config-volume", "configMap": {"name": _config_map_name(ctx)}}
+    return {"name": _VOLUME_NAME, "configMap": {"name": _config_map_name(ctx)}}
 
 def nanny_container(ctx):
-    r = ctx.values.addonResizer
+    addon_resizer = ctx.values.addonResizer
+    image = addon_resizer.image
     return Container(
-        name = "metrics-server-nanny",
-        image = image_ref(r.image.repository, tag = r.image.tag),
-        securityContext = r.securityContext,
+        name = CONTAINER_NAME + "-nanny",
+        image = image_ref(image.repository, tag = image.tag),
         env = [
-            {"name": "MY_POD_NAME", "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}}},
-            {"name": "MY_POD_NAMESPACE", "valueFrom": {"fieldRef": {"fieldPath": "metadata.namespace"}}},
+            {
+                "name": "MY_POD_NAME",
+                "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}},
+            },
+            {
+                "name": "MY_POD_NAMESPACE",
+                "valueFrom": {"fieldRef": {"fieldPath": "metadata.namespace"}},
+            },
         ],
         command = [
             "/pod_nanny",
-            "--config-dir=/etc/config",
+            "--config-dir=" + _CONFIG_DIR,
             "--deployment=" + fullname(ctx),
-            "--container=metrics-server",
-            "--threshold=%d" % r.nanny.threshold,
-            "--poll-period=%d" % r.nanny.pollPeriod,
+            "--container=" + CONTAINER_NAME,
+            "--threshold=%d" % addon_resizer.nanny.threshold,
+            "--poll-period=%d" % addon_resizer.nanny.pollPeriod,
             "--estimator=exponential",
-            "--minClusterSize=%d" % r.nanny.minClusterSize,
+            "--minClusterSize=%d" % addon_resizer.nanny.minClusterSize,
             "--use-metrics=true",
         ],
-        volumeMounts = [{"name": "nanny-config-volume", "mountPath": "/etc/config"}],
-        resources = r.resources,
+        resources = addon_resizer.resources,
+        securityContext = addon_resizer.securityContext,
+        volumeMounts = [{"name": _VOLUME_NAME, "mountPath": _CONFIG_DIR}],
     )
 
 def nanny(ctx):
     """The nanny's ConfigMap, plus its RBAC when rbac.create is set."""
-    n = ctx.values.addonResizer.nanny
+    nanny_values = ctx.values.addonResizer.nanny
+    nanny_config = [
+        "apiVersion: nannyconfig/v1alpha1",
+        "kind: NannyConfiguration",
+        "baseCPU: " + nanny_values.cpu,
+        "cpuPerNode: " + nanny_values.extraCpu,
+        "baseMemory: " + nanny_values.memory,
+        "memoryPerNode: " + nanny_values.extraMemory,
+    ]
     config = ConfigMap(
         metadata = metadata(ctx, _config_map_name(ctx)),
-        data = {"NannyConfiguration": "\n".join([
-            "apiVersion: nannyconfig/v1alpha1",
-            "kind: NannyConfiguration",
-            "baseCPU: " + n.cpu,
-            "cpuPerNode: " + n.extraCpu,
-            "baseMemory: " + n.memory,
-            "memoryPerNode: " + n.extraMemory,
-        ])},
+        data = {"NannyConfiguration": "\n".join(nanny_config)},
     )
     if not ctx.values.rbac.create:
         return [config]
 
-    role = _role_name(ctx)
-    subjects = [{"kind": "ServiceAccount", "name": service_account_name(ctx), "namespace": ctx.release.namespace}]
+    role = rbac_name("system", _nanny_name(ctx))
     return [
         config,
         ClusterRole(
@@ -66,19 +86,28 @@ def nanny(ctx):
         ),
         ClusterRoleBinding(
             metadata = metadata(ctx, role),
-            roleRef = {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": role},
-            subjects = subjects,
+            roleRef = role_ref("ClusterRole", role),
+            subjects = subjects(ctx),
         ),
         Role(
             metadata = metadata(ctx, role),
             rules = [
-                {"apiGroups": [""], "resources": ["pods"], "verbs": ["get"]},
-                {"apiGroups": ["apps"], "resources": ["deployments"], "resourceNames": [fullname(ctx)], "verbs": ["get", "patch"]},
+                {
+                    "apiGroups": [""],
+                    "resources": ["pods"],
+                    "verbs": ["get"],
+                },
+                {
+                    "apiGroups": ["apps"],
+                    "resources": ["deployments"],
+                    "resourceNames": [fullname(ctx)],
+                    "verbs": ["get", "patch"],
+                },
             ],
         ),
         RoleBinding(
-            metadata = metadata(ctx, fullname(ctx) + "-nanny"),
-            roleRef = {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": role},
-            subjects = subjects,
+            metadata = metadata(ctx, _nanny_name(ctx)),
+            roleRef = role_ref("Role", role),
+            subjects = subjects(ctx),
         ),
     ]

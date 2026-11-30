@@ -1,7 +1,15 @@
-"""ServiceAccount and RBAC: what metrics-server needs to read kubelet metrics and serve an aggregated API."""
+"""ServiceAccount and RBAC.
+
+What metrics-server needs to read kubelet metrics and serve an aggregated API.
+"""
 
 load("@k8s//core/v1", "ServiceAccount")
-load("@k8s//rbac.authorization.k8s.io/v1", "ClusterRole", "ClusterRoleBinding", "RoleBinding")
+load(
+    "@k8s//rbac.authorization.k8s.io/v1",
+    "ClusterRole",
+    "ClusterRoleBinding",
+    "RoleBinding",
+)
 load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
 
 # kube-system holds the extension-apiserver-authentication ConfigMap, which
@@ -15,24 +23,37 @@ _AGGREGATE = {
     "rbac.authorization.k8s.io/aggregate-to-view": "true",
 }
 
+_READ = ["get", "list", "watch"]
+
+def role_ref(kind, name):
+    """A roleRef to the Role or ClusterRole name."""
+    return {"apiGroup": "rbac.authorization.k8s.io", "kind": kind, "name": name}
+
 def subjects(ctx):
-    return [{
-        "kind": "ServiceAccount",
-        "name": service_account_name(ctx),
-        "namespace": ctx.release.namespace,
-    }]
+    """The metrics-server ServiceAccount, as the subject of a binding."""
+    return [
+        {
+            "kind": "ServiceAccount",
+            "name": service_account_name(ctx),
+            "namespace": ctx.release.namespace,
+        },
+    ]
 
 def service_account(ctx):
-    sa = ctx.values.serviceAccount
-    obj = ServiceAccount(metadata = metadata(ctx, service_account_name(ctx), annotations = sa.annotations))
-    if sa.secrets:
-        obj.secrets = sa.secrets
-    return obj
+    service_account_values = ctx.values.serviceAccount
+    return ServiceAccount(
+        metadata = metadata(
+            ctx,
+            service_account_name(ctx),
+            annotations = service_account_values.annotations,
+        ),
+        secrets = service_account_values.secrets or None,
+    )
 
-def cluster_role_binding(ctx, name, role):
+def _cluster_role_binding(ctx, name, role):
     return ClusterRoleBinding(
         metadata = metadata(ctx, name),
-        roleRef = {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": role},
+        roleRef = role_ref("ClusterRole", role),
         subjects = subjects(ctx),
     )
 
@@ -43,21 +64,49 @@ def rbac(ctx):
         ClusterRole(
             metadata = metadata(ctx, role),
             rules = [
-                {"apiGroups": [""], "resources": ["nodes/metrics"], "verbs": ["get"]},
-                {"apiGroups": [""], "resources": ["pods", "nodes", "namespaces", "configmaps"], "verbs": ["get", "list", "watch"]},
+                {
+                    "apiGroups": [""],
+                    "resources": ["nodes/metrics"],
+                    "verbs": ["get"],
+                },
+                {
+                    "apiGroups": [""],
+                    "resources": ["pods", "nodes", "namespaces", "configmaps"],
+                    "verbs": _READ,
+                },
             ],
         ),
+
         # Lets admin, edit and view users read pod and node metrics.
         ClusterRole(
-            metadata = metadata(ctx, rbac_name("system", name + "-aggregated-reader"), extra_labels = _AGGREGATE),
-            rules = [{"apiGroups": ["metrics.k8s.io"], "resources": ["pods", "nodes"], "verbs": ["get", "list", "watch"]}],
+            metadata = metadata(
+                ctx,
+                rbac_name("system", name + "-aggregated-reader"),
+                extra_labels = _AGGREGATE,
+            ),
+            rules = [
+                {
+                    "apiGroups": ["metrics.k8s.io"],
+                    "resources": ["pods", "nodes"],
+                    "verbs": _READ,
+                },
+            ],
         ),
-        cluster_role_binding(ctx, role, role),
+        _cluster_role_binding(ctx, role, role),
+
         # Delegated authentication and authorization (TokenReview, SubjectAccessReview).
-        cluster_role_binding(ctx, rbac_name(name, "system", "auth-delegator"), "system:auth-delegator"),
+        _cluster_role_binding(
+            ctx,
+            rbac_name(name, "system", "auth-delegator"),
+            "system:auth-delegator",
+        ),
         RoleBinding(
-            metadata = metadata(ctx, name + "-auth-reader", namespace = AUTH_READER_NAMESPACE),
-            roleRef = {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "extension-apiserver-authentication-reader"},
+            metadata = metadata(
+                ctx,
+                name + "-auth-reader",
+                namespace = AUTH_READER_NAMESPACE,
+            ),
+            roleRef = role_ref("Role", "extension-apiserver-authentication-reader"),
             subjects = subjects(ctx),
         ),
     ]
