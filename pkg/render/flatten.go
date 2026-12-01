@@ -164,8 +164,53 @@ func (f *flattener) object(v starlark.Value, into *Phase, path string, pos synta
 	} else if pos.IsValid() {
 		src = pos.String()
 	}
-	into.Objects = append(into.Objects, &Object{Data: m, Phase: into.Name, Package: pkg, Source: src, Pos: pos, Typed: isTyped})
+	into.Objects = append(into.Objects, &Object{Data: m, Phase: into.Name, Package: pkg, Source: src, Pos: pos, Typed: isTyped, Fields: fieldPositions(v, pos, f.dictPosFn)})
 	return nil
+}
+
+// fieldPositions returns where the parts of object v were built, by data
+// path, leaving out parts built where the object was (pos).
+func fieldPositions(v starlark.Value, pos syntax.Position, dictPos func(*starlark.Dict) (syntax.Position, bool)) map[string]syntax.Position {
+	var out map[string]syntax.Position
+	var walk func(v starlark.Value, path string)
+	walk = func(v starlark.Value, path string) {
+		if path != "" {
+			var p syntax.Position
+			switch x := v.(type) {
+			case *typed.Object:
+				p = x.Pos
+			case *starlark.Dict:
+				if dictPos != nil {
+					p, _ = dictPos(x)
+				}
+			}
+			if p.IsValid() && p != pos {
+				if out == nil {
+					out = map[string]syntax.Position{}
+				}
+				out[path] = p
+			}
+		}
+		switch x := v.(type) {
+		case starlark.String, starlark.Bytes:
+		case starlark.IterableMapping:
+			for _, kv := range x.Items() {
+				if k, ok := kv[0].(starlark.String); ok {
+					sub := string(k)
+					if path != "" {
+						sub = path + "." + sub
+					}
+					walk(kv[1], sub)
+				}
+			}
+		case starlark.Indexable:
+			for i := 0; i < x.Len(); i++ {
+				walk(x.Index(i), fmt.Sprintf("%s[%d]", path, i))
+			}
+		}
+	}
+	walk(v, "")
+	return out
 }
 
 func samePhase(a, b *Phase) bool {

@@ -167,6 +167,9 @@ type Violation struct {
 	Object  int // Object.Index
 	Ref     string
 	Message string
+	// Path is the data path of the part the finding is about
+	// ("spec.template.spec.containers[0]"); empty for the whole object.
+	Path string
 }
 
 func (v Violation) String() string {
@@ -176,24 +179,24 @@ func (v Violation) String() string {
 // Check runs every enabled rule. Violations are ordered by object, then rule.
 func Check(objs []Object, in Input) []Violation {
 	var out []Violation
-	add := func(o Object, id, format string, args ...any) {
+	add := func(o Object, path, id, format string, args ...any) {
 		l := in.Config.level(id)
 		if l == Off {
 			return
 		}
-		out = append(out, Violation{Rule: id, Level: l, Object: o.Index, Ref: o.Ref, Message: fmt.Sprintf(format, args...)})
+		out = append(out, Violation{Rule: id, Level: l, Object: o.Index, Ref: o.Ref, Message: fmt.Sprintf(format, args...), Path: path})
 	}
 	secretsWithSensitive := sensitiveInSecrets(objs, in.Sensitive)
 	for _, o := range objs {
 		kind, _ := o.Data["kind"].(string)
 		md, _ := o.Data["metadata"].(map[string]any)
 		if ns, _ := md["namespace"].(string); ns != "" && ns != in.ReleaseNamespace && !in.MultiNamespace {
-			add(o, "PIRI007", "namespace %q is not the release namespace %q; set spec.multiNamespace: true in piri.yaml if the package needs it", ns, in.ReleaseNamespace)
+			add(o, "metadata.namespace", "PIRI007", "namespace %q is not the release namespace %q; set spec.multiNamespace: true in piri.yaml if the package needs it", ns, in.ReleaseNamespace)
 		}
 		if kind == "ConfigMap" && isCore(o) {
 			for _, s := range secretsWithSensitive {
 				if configMapContains(o.Data, s.value) {
-					add(o, "PIRI005", "contains a sensitive value that is also stored in %s; keep it only in the Secret", s.secret)
+					add(o, "", "PIRI005", "contains a sensitive value that is also stored in %s; keep it only in the Secret", s.secret)
 				}
 			}
 		}
@@ -206,28 +209,28 @@ func Check(objs []Object, in Input) []Violation {
 			if image != "" {
 				switch tag := imageTag(image); tag {
 				case "":
-					add(o, "PIRI001", "%s: image %q has no tag; pin a version or digest", c.path, image)
+					add(o, podPath+"."+c.field, "PIRI001", "%s: image %q has no tag; pin a version or digest", c.path, image)
 				case "latest":
-					add(o, "PIRI001", "%s: image %q uses the latest tag; pin a version or digest", c.path, image)
+					add(o, podPath+"."+c.field, "PIRI001", "%s: image %q uses the latest tag; pin a version or digest", c.path, image)
 				}
 			}
 			if missing := missingResources(c.m); len(missing) > 0 {
-				add(o, "PIRI002", "%s: no %s", c.path, strings.Join(missing, ", "))
+				add(o, podPath+"."+c.field, "PIRI002", "%s: no %s", c.path, strings.Join(missing, ", "))
 			}
 			if sc, _ := c.m["securityContext"].(map[string]any); sc["privileged"] == true {
-				add(o, "PIRI003", "%s: privileged container", c.path)
+				add(o, podPath+"."+c.field+".securityContext", "PIRI003", "%s: privileged container", c.path)
 			}
 		}
 		for _, f := range []string{"hostNetwork", "hostPID"} {
 			if pod[f] == true {
-				add(o, "PIRI003", "%s.%s is true", podPath, f)
+				add(o, podPath+"."+f, "PIRI003", "%s.%s is true", podPath, f)
 			}
 		}
 		vols, _ := pod["volumes"].([]any)
 		for i, v := range vols {
 			if vm, _ := v.(map[string]any); vm["hostPath"] != nil {
 				name, _ := vm["name"].(string)
-				add(o, "PIRI003", "%s.volumes[%d] (%s) is a hostPath volume", podPath, i, name)
+				add(o, fmt.Sprintf("%s.volumes[%d]", podPath, i), "PIRI003", "%s.volumes[%d] (%s) is a hostPath volume", podPath, i, name)
 			}
 		}
 		if (kind == "Deployment" || kind == "StatefulSet") && group(o) == "apps" {
@@ -236,7 +239,7 @@ func Check(objs []Object, in Input) []Violation {
 					continue
 				}
 				if c.m["readinessProbe"] == nil {
-					add(o, "PIRI004", "%s has no readinessProbe", c.path)
+					add(o, podPath+"."+c.field, "PIRI004", "%s has no readinessProbe", c.path)
 				}
 			}
 		}
@@ -246,7 +249,7 @@ func Check(objs []Object, in Input) []Violation {
 				break
 			}
 			if missing := selectorNotInTemplate(o.Data); len(missing) > 0 {
-				add(o, "PIRI006", "spec.selector.matchLabels %s not in spec.template.metadata.labels", strings.Join(missing, ", "))
+				add(o, "spec.selector", "PIRI006", "spec.selector.matchLabels %s not in spec.template.metadata.labels", strings.Join(missing, ", "))
 			}
 		}
 	}
@@ -291,9 +294,10 @@ func podSpec(d map[string]any) (map[string]any, string) {
 }
 
 type container struct {
-	m    map[string]any
-	path string
-	init bool
+	m     map[string]any
+	path  string // "containers[0] (name)", for messages
+	field string // "containers[0]"
+	init  bool
 }
 
 func containers(pod map[string]any) []container {
@@ -306,7 +310,8 @@ func containers(pod map[string]any) []container {
 				continue
 			}
 			name, _ := m["name"].(string)
-			out = append(out, container{m: m, path: fmt.Sprintf("%s[%d] (%s)", f, i, name), init: f == "initContainers"})
+			field := fmt.Sprintf("%s[%d]", f, i)
+			out = append(out, container{m: m, path: field + " (" + name + ")", field: field, init: f == "initContainers"})
 		}
 	}
 	return out

@@ -97,7 +97,12 @@ type Object struct {
 	Package string
 	Source  string          // "main.star:12:20", or "" if unknown
 	Pos     syntax.Position // where the object was built, if known
-	Typed   bool            // validated against a known schema
+	// Fields maps data paths of the object's parts ("spec.template.spec.
+	// containers[0]") to where they were built, for the parts built
+	// separately: typed sub-objects and dict literals with a "name" key.
+	// Policy findings about a part point there. Shared between clones.
+	Fields map[string]syntax.Position
+	Typed  bool // validated against a known schema
 	// AliasPath is the path of dependency aliases from the root package
 	// to the dependency that rendered the object ("redis/common"); empty
 	// for the root package's own objects. Transform targets select on it
@@ -107,6 +112,22 @@ type Object struct {
 
 // Origin is Package and Source combined ("redis@1.0.0 main.star:3:9").
 func (o *Object) Origin() string { return strings.TrimSpace(o.Package + " " + o.Source) }
+
+// fieldPos returns where the part at a data path was built: the
+// innermost recorded part that contains it.
+func (o *Object) fieldPos(path string) (syntax.Position, bool) {
+	for path != "" {
+		if p, ok := o.Fields[path]; ok {
+			return p, true
+		}
+		i := strings.LastIndexAny(path, ".[")
+		if i < 0 {
+			break
+		}
+		path = path[:i]
+	}
+	return syntax.Position{}, false
+}
 
 func (o *Object) clone() *Object {
 	c := *o
@@ -427,7 +448,16 @@ func (res *Result) Policy(cfg *policy.Config) ([]policy.Violation, []*diag.Diagn
 		if v.Level == policy.Warn {
 			d.Severity = diag.Warning
 		}
-		if o.Pos.IsValid() && res.locate != nil {
+		if p, ok := o.fieldPos(v.Path); ok && res.locate != nil {
+			// The part the finding is about was built on its own (a
+			// Container(...) or {"name": ...}): point there, and say
+			// where the object was built.
+			d.Location, d.Excerpt = res.locate(p, "")
+			if o.Pos.IsValid() {
+				ol, _ := res.locate(o.Pos, "")
+				d.Notes = append(d.Notes, "in the "+o.Kind()+" built at "+ol.String())
+			}
+		} else if o.Pos.IsValid() && res.locate != nil {
 			d.Location, d.Excerpt = res.locate(o.Pos, "")
 		} else if o.Origin() != "" {
 			d.Origin = o.Origin()

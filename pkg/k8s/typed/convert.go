@@ -8,6 +8,7 @@ import (
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/k8s/quantity"
 	"piri.dev/piri/pkg/k8s/types"
@@ -17,7 +18,10 @@ import (
 // CRD types (pkg/k8s/crd) use the same converter: their fields are inline
 // types, apart from metadata, which refers to the bundle's ObjectMeta.
 type Converter struct {
-	Bundle  *types.Bundle
+	Bundle *types.Bundle
+	// DictPos returns where a dict literal was written, if known. Typed
+	// objects converted from such a dict keep its position.
+	DictPos func(*starlark.Dict) (syntax.Position, bool)
 	modules map[string]starlark.StringDict
 	ctors   map[*types.TypeDef]*starlark.Builtin
 	kinds   map[*types.TypeDef]*KindConstructor
@@ -89,13 +93,13 @@ func (c *Converter) constructor(name string, def *types.TypeDef) *starlark.Built
 		if def.GVK != nil {
 			o.fields["apiVersion"] = starlark.String(def.GVK.APIVersion())
 			o.fields["kind"] = starlark.String(def.GVK.Kind)
-			// Record the first call site outside the standard library, so
-			// objects built by @std helpers point at the user's code.
-			for d := 1; d < thread.CallStackDepth(); d++ {
-				if fr := thread.CallFrame(d); !strings.HasPrefix(fr.Pos.Filename(), "@std//") {
-					o.Pos = fr.Pos
-					break
-				}
+		}
+		// Record the first call site outside the standard library, so
+		// objects built by @std helpers point at the user's code.
+		for d := 1; d < thread.CallStackDepth(); d++ {
+			if fr := thread.CallFrame(d); !strings.HasPrefix(fr.Pos.Filename(), "@std//") {
+				o.Pos = fr.Pos
+				break
 			}
 		}
 		for _, kv := range kwargs {
@@ -220,6 +224,9 @@ func (c *Converter) Convert(f *types.Field, v starlark.Value, path string) (star
 			name = "object"
 		}
 		o := c.newObject(def, name)
+		if d, ok := v.(*starlark.Dict); ok && c.DictPos != nil {
+			o.Pos, _ = c.DictPos(d)
+		}
 		for _, kv := range items {
 			k, ok := kv[0].(starlark.String)
 			if !ok {

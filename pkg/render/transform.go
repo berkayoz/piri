@@ -3,6 +3,7 @@ package render
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -94,6 +95,10 @@ func (r *renderer) applyTransforms(phases []*Phase, rel eval.Release, vals starl
 		obj, _ := o.Orig.(*Object)
 		if obj == nil {
 			return nil, fmt.Errorf("transform: object %v lost its origin", o.Data["kind"])
+		}
+		if obj.Fields != nil && !reflect.DeepEqual(obj.Data, o.Data) {
+			// The transform changed the object: its parts may have moved.
+			obj.Fields = nil
 		}
 		obj.Data, obj.Phase = o.Data, p.Name
 		p.Objects = append(p.Objects, obj)
@@ -227,7 +232,7 @@ func (r *renderer) starlarkTransform(i int, s *transform.Starlark, in []*transfo
 			out = append(out, &transform.Object{Data: data, Phase: prev.Phase, Source: prev.Source, Orig: orig})
 			continue
 		}
-		obj := &Object{Data: data, Pos: pos, Typed: true}
+		obj := &Object{Data: data, Pos: pos, Typed: true, Fields: fieldPositions(v, pos, ev.DictPos)}
 		// Not built by a package: the origin is the transform file
 		// ("# Source: transform transforms/sidecar.star:10:15").
 		_, obj.Source = r.objectSource(pos)

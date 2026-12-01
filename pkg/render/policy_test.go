@@ -76,3 +76,58 @@ func TestPolicyConfigErrors(t *testing.T) {
 		}
 	}
 }
+
+// Findings about a container point at the container when it was built on
+// its own (a Container(...) or a dict literal with a "name" key), with a
+// note naming the object.
+func TestPolicyLocatesParts(t *testing.T) {
+	dir := pkg(t, map[string]string{
+		"main.star": `load("@k8s//apps/v1", "Deployment")
+load("@k8s//core/v1", "Container")
+load("//lib.star", "sidecar")
+
+def main(ctx):
+    web = Container(name = "web", image = "web:1")
+    return [Deployment(
+        metadata = {"name": "a"},
+        spec = {
+            "selector": {"matchLabels": {"app": "a"}},
+            "template": {
+                "metadata": {"labels": {"app": "a"}},
+                "spec": {"containers": [web, sidecar()]},
+            },
+        },
+    )]
+`,
+		"lib.star": `def sidecar():
+    return {"name": "proxy", "image": "proxy:1"}
+`,
+	})
+	res, err := Render(Request{Package: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ds, err := res.Policy(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, d := range ds {
+		if !strings.Contains(d.Message, "PIRI002") {
+			continue
+		}
+		got[d.Location.String()] = strings.Join(d.Notes, "; ")
+	}
+	want := map[string]string{
+		"main.star:6:20": "in the Deployment built at main.star:7:23",
+		"lib.star:2:12":  "in the Deployment built at main.star:7:23",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("PIRI002 at %v, want %v", got, want)
+	}
+	for loc, note := range want {
+		if got[loc] != note {
+			t.Errorf("at %s: notes %q, want %q (all: %v)", loc, got[loc], note, got)
+		}
+	}
+}

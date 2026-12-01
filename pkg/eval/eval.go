@@ -167,6 +167,7 @@ func New(opts Options) (*Evaluator, error) {
 		CRDs:    crd.NewSet(),
 		Debug:   opts.Debug,
 	}
+	e.conv.DictPos = e.DictPos
 	name := "external"
 	if opts.Root != nil {
 		if err := e.buildScopes(); err != nil {

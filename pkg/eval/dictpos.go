@@ -12,10 +12,12 @@ import (
 // posBuiltin is the hidden predeclared function that records where an
 // object dict literal was written. go.starlark.net keeps no position on
 // dict values, so before compiling a file the loader rewrites every dict
-// literal with a literal "kind" key, {"kind": ...}, into
+// literal with a literal "kind" or "name" key, {"kind": ...}, into
 // __piri_at({"kind": ...}). The call returns the dict unchanged and records
 // its position, so `# Source:` comments and diagnostics can point at dict
-// objects the same way they point at typed constructors.
+// objects the same way they point at typed constructors. "name" covers the
+// named parts of an object (containers, volumes, ports), so policy findings
+// about a container point at the container.
 const posBuiltin = "__piri_at"
 
 func (e *Evaluator) atBuiltin(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
@@ -35,7 +37,7 @@ func (e *Evaluator) atBuiltin(thread *starlark.Thread, b *starlark.Builtin, args
 	return args[0], nil
 }
 
-// DictPos returns where an object dict literal was written, if recorded.
+// DictPos returns where a tracked dict literal was written, if recorded.
 func (e *Evaluator) DictPos(d *starlark.Dict) (syntax.Position, bool) {
 	p, ok := e.dictPos[d]
 	return p, ok
@@ -46,7 +48,7 @@ var (
 	exprSliceType = reflect.TypeFor[[]syntax.Expr]()
 )
 
-// tagObjectDicts rewrites object dict literals in f (see posBuiltin).
+// tagObjectDicts rewrites tracked dict literals in f (see posBuiltin).
 func tagObjectDicts(f *syntax.File) {
 	rewrite(reflect.ValueOf(f))
 }
@@ -83,10 +85,10 @@ func rewrite(v reflect.Value) {
 	}
 }
 
-// wrap returns __piri_at(x) for an object dict literal, or nil.
+// wrap returns __piri_at(x) for a tracked dict literal, or nil.
 func wrap(x syntax.Expr) syntax.Expr {
 	d, ok := x.(*syntax.DictExpr)
-	if !ok || !isObjectLiteral(d) {
+	if !ok || !isTrackedLiteral(d) {
 		return nil
 	}
 	return &syntax.CallExpr{
@@ -97,10 +99,10 @@ func wrap(x syntax.Expr) syntax.Expr {
 	}
 }
 
-func isObjectLiteral(d *syntax.DictExpr) bool {
+func isTrackedLiteral(d *syntax.DictExpr) bool {
 	for _, e := range d.List {
 		if ent, ok := e.(*syntax.DictEntry); ok {
-			if lit, ok := ent.Key.(*syntax.Literal); ok && lit.Token == syntax.STRING && lit.Value == "kind" {
+			if lit, ok := ent.Key.(*syntax.Literal); ok && lit.Token == syntax.STRING && (lit.Value == "kind" || lit.Value == "name") {
 				return true
 			}
 		}

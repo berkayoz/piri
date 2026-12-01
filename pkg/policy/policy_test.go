@@ -68,6 +68,25 @@ func TestRules(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	// Each finding names the part it is about, so callers can point at it.
+	paths := map[string]bool{}
+	for _, v := range vs {
+		paths[v.Rule+" "+v.Path] = true
+	}
+	for _, p := range []string{
+		"PIRI002 spec.template.spec.containers[1]",
+		"PIRI003 spec.template.spec.containers[0].securityContext",
+		"PIRI003 spec.template.spec.hostNetwork",
+		"PIRI003 spec.template.spec.volumes[0]",
+		"PIRI004 spec.template.spec.containers[2]",
+		"PIRI006 spec.selector",
+		"PIRI007 metadata.namespace",
+		"PIRI005 ",
+	} {
+		if !paths[p] {
+			t.Errorf("no violation %q in %v", p, paths)
+		}
+	}
 
 	// Levels are configurable; multiNamespace allows other namespaces.
 	cfg := &Config{Rules: map[string]Level{"PIRI001": Error, "PIRI002": Off, "PIRI003": Off, "PIRI004": Off, "PIRI006": Off, "PIRI005": Off}}

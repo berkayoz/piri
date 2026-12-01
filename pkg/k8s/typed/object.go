@@ -21,7 +21,8 @@ type Object struct {
 	typeName string
 	fields   map[string]starlark.Value
 	frozen   bool
-	// Pos is where the object was constructed (top-level kinds only).
+	// Pos is where the object was constructed, or where the dict literal
+	// it was converted from was written; zero if unknown.
 	Pos syntax.Position
 }
 
@@ -279,5 +280,5 @@ func (o *Object) Merge(patch starlark.Value) error {
 // Other values are returned as is.
 func DeepCopy(v starlark.Value) starlark.Value { return deepCopyValue(v) }
 
-// SetPos records where a top-level object was built.
+// SetPos records where an object was built.
 func (o *Object) SetPos(p syntax.Position) { o.Pos = p }
