@@ -9,8 +9,7 @@ import (
 	"piri.dev/piri/pkg/schema"
 )
 
-// Static docs for the names piri predeclares and its native modules
-// (docs/04 "Universe additions", "ctx reference"; docs/05; docs/07).
+// Static docs for the names piri predeclares and its native modules.
 
 func fn(name, sig, doc string, kw ...string) *funcT {
 	f := &funcT{name: name, sig: sig, doc: doc}
@@ -109,7 +108,7 @@ func schemaFn(name, sig, doc string, kw ...string) *funcT {
 // schemaDSL is the `s` struct of @std//schema.
 func schemaDSL() *structT {
 	formats := "`" + strings.Join(schema.Formats(), "`, `") + "`"
-	s := mod("s", "The values schema DSL (docs/05 \"Schema DSL\").",
+	s := mod("s", "The values schema DSL.",
 		schemaFn("string", "s.string(min_len = None, max_len = None, pattern = None, format = None, **common)", "A string.",
 			"min_len", "Minimum length in characters.", "max_len", "Maximum length in characters.",
 			"pattern", "RE2 regular expression the whole value must match.", "format", "A named format: "+formats+"."),
@@ -135,7 +134,7 @@ func schemaDSL() *structT {
 func lifecycleModule() map[string]typ {
 	return map[string]typ{
 		"phase": fn("phase", "phase(name, objects, order = 0, when = None, wait = \"ready\", timeout = None, cleanup = \"never\", on_failure = \"abort\")",
-			"A named, ordered group of objects with lifecycle semantics. Phases replace Helm hooks (docs/07 \"Lifecycle phases\").",
+			"A named, ordered group of objects with lifecycle semantics. Phases replace Helm hooks.",
 			"name", "Phase name.",
 			"objects", "Objects in the phase.",
 			"order", "Phases run in ascending order. Built-ins: `crds` = -100, `main` = 0. Ties are broken by name.",
@@ -154,11 +153,11 @@ func (a *analysis) ctxType(sc *scopeInfo) *structT {
 	if sc != nil && sc.schema != nil {
 		values = &valT{s: sc.schema, scope: sc}
 	}
-	ctx := &structT{name: "ctx", doc: "The render context: frozen, pure inputs of the render (docs/04 \"ctx reference\")."}
+	ctx := &structT{name: "ctx", doc: "The render context: frozen, pure inputs of the render."}
 	add := func(s *structT, name, doc string, t typ) {
 		s.members = append(s.members, &member{name: name, doc: doc, t: t})
 	}
-	add(ctx, "values", "Validated, defaulted values (docs/05). Attribute access (`v.image.tag`); `.get(key, default)`; `.to_dict()`.", values)
+	add(ctx, "values", "Validated, defaulted values. Attribute access (`v.image.tag`); `.get(key, default)`; `.to_dict()`.", values)
 	rel := &structT{name: "ctx.release", doc: "The release being rendered."}
 	add(rel, "name", "Release name.", stringT)
 	add(rel, "namespace", "Release namespace.", stringT)
@@ -173,7 +172,7 @@ func (a *analysis) ctxType(sc *scopeInfo) *structT {
 	add(kube, "has", "", fn("ctx.kube.has", "ctx.kube.has(api)", "Reports whether the profile serves an API: `\"group/version\"` or `\"group/version/Kind\"`, e.g. `ctx.kube.has(\"monitoring.coreos.com/v1/ServiceMonitor\")`."))
 	add(ctx, "kube", kube.doc, kube)
 	if sc == nil {
-		ctx.doc = "The context of transforms and policy functions: values, release and kube (docs/06)."
+		ctx.doc = "The context of transforms and policy functions: values, release and kube."
 		return ctx
 	}
 	pkg := &structT{name: "ctx.package", doc: "The package, from piri.yaml."}
@@ -196,7 +195,7 @@ func (a *analysis) ctxType(sc *scopeInfo) *structT {
 		d := &structT{name: "ctx.deps." + alias, doc: "Dependency `" + alias + "` (" + dep.label + ")."}
 		if !dep.library {
 			render := fn("ctx.deps."+alias+".render", "ctx.deps."+alias+".render(values = {}, name = None)",
-				"Renders the application dependency (docs/06 \"Rendering dependencies\"). The release name defaults to `<release>-"+alias+"`.",
+				"Renders the application dependency. The release name defaults to `<release>-"+alias+"`.",
 				"values", "Values for the dependency, validated against its schema.",
 				"name", "Release name of the dependency.")
 			if dep.schema != nil {
@@ -212,7 +211,7 @@ func (a *analysis) ctxType(sc *scopeInfo) *structT {
 	return ctx
 }
 
-// testType is t, the argument of test functions (docs/10 "t API").
+// testType is t, the argument of test functions.
 func (a *analysis) testType(sc *scopeInfo) *structT {
 	render := fn("t.render", "t.render(values = {}, name = None, namespace = None, kube_version = None, api_versions = None, transforms = None)",
 		"Runs the full pure pipeline (values, evaluation, dependencies, transforms and normalize) and returns a RenderResult.",
@@ -225,7 +224,7 @@ func (a *analysis) testType(sc *scopeInfo) *structT {
 	if sc != nil && sc.schema != nil {
 		render.params[0].t = &valT{s: sc.schema, scope: sc}
 	}
-	t := mod("t", "The test API (docs/10 \"t API\").",
+	t := mod("t", "The test API.",
 		render,
 		fn("t.eq", "t.eq(a, b, msg = None)", "Asserts `a == b`; on failure, prints a structural diff.", "a", "", "b", "", "msg", "Message on failure."),
 		fn("t.ne", "t.ne(a, b, msg = None)", "Asserts `a != b`.", "a", "", "b", "", "msg", "Message on failure."),

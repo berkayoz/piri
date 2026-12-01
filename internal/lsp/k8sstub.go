@@ -71,7 +71,7 @@ func (a *analysis) genStub(module string) (string, *stub) {
 		"# piri builds these constructors from its type bundle. Field names are the",
 		"# API's camelCase names. Nested dicts and lists are converted to the field's",
 		"# type and checked, and required fields are checked when the object is",
-		"# rendered (docs/04 \"@k8s\").",
+		"# rendered.",
 		"",
 	)
 	mod := b.Module(module)
