@@ -1,7 +1,6 @@
 """Secrets whose data is generated once, in the cluster, by the applier.
 
-See docs/07-releases-and-apply.md#generated-secrets. The rendered Secret has no
-data, so rendering stays deterministic.
+The rendered Secret has no data, so rendering stays deterministic.
 """
 
 load("@k8s//core/v1", "Secret")
