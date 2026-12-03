@@ -34,7 +34,11 @@ const (
 	MaxLoadDepth = 64
 )
 
-// FileOptions is the fixed piri dialect (docs/04-starlark-runtime.md#dialect).
+// FileOptions is the fixed piri dialect (docs/04-starlark-runtime.md#dialect),
+// with static types: type annotations are checked before a file runs
+// (typecheck.go), calls and fields are checked in unannotated code too
+// (CheckUntypedCalls), and calls to annotated functions are checked at
+// run time.
 var FileOptions = &syntax.FileOptions{
 	Set:               true,
 	While:             false,
@@ -42,7 +46,27 @@ var FileOptions = &syntax.FileOptions{
 	GlobalReassign:    false,
 	Recursion:         false,
 	LoadBindsGlobally: false,
+	TypeSyntax:        true,
+	StaticTypeCheck:   true,
+	DynamicTypeCheck:  true,
+	CheckUntypedCalls: true,
 }
+
+// compileOptions compile a file that was already checked statically: its
+// type annotations are kept for dynamic checks.
+var compileOptions = func() *syntax.FileOptions {
+	o := *FileOptions
+	o.StaticTypeCheck, o.CheckUntypedCalls = false, false
+	return &o
+}()
+
+// untypedOptions compile a file whose loads failed, so that running it
+// reports the load error as before (see execSource).
+var untypedOptions = func() *syntax.FileOptions {
+	o := *compileOptions
+	o.DynamicTypeCheck = false
+	return &o
+}()
 
 // Options configures an Evaluator.
 type Options struct {
@@ -456,14 +480,34 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 	}
 }
 
-// execSource parses, rewrites (see posBuiltin), compiles and runs one file.
+// execSource parses, checks, rewrites (see posBuiltin), compiles and runs
+// one file.
+//
+// The modules a file loads run first, so that loaded symbols have static
+// types. The file is checked on its own syntax tree, and compiled from a
+// second parse with the posBuiltin rewrite, which would hide the types of
+// the rewritten dict literals from the checker. When a load fails, the
+// file is compiled without types, and running it reports the failure at
+// the load statement, as it would without types.
 func (e *Evaluator) execSource(filename string, src any, predecl starlark.StringDict) (starlark.StringDict, error) {
 	f, err := FileOptions.Parse(filename, src, 0)
 	if err != nil {
 		return nil, err
 	}
+	loader, ok := e.preload(f, filename)
+	opts := untypedOptions
+	if ok {
+		if err := e.check(f, predecl, loader); err != nil {
+			return nil, err
+		}
+		opts = compileOptions
+	}
+	f, err = opts.Parse(filename, src, 0)
+	if err != nil {
+		return nil, err
+	}
 	tagObjectDicts(f)
-	prog, err := starlark.FileProgram(f, predecl.Has)
+	prog, err := starlark.FileProgramLoader(f, predecl, loader)
 	if err != nil {
 		return nil, err
 	}

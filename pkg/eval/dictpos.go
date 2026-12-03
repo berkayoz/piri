@@ -48,6 +48,19 @@ var (
 	exprSliceType = reflect.TypeFor[[]syntax.Expr]()
 )
 
+// typeExprFields are the fields of syntax nodes that hold type
+// expressions ("*": the whole node), which the rewrite leaves alone: a
+// dict in a type, as in struct[{"name": str}], is not a value.
+var typeExprFields = map[reflect.Type]map[string]bool{
+	reflect.TypeFor[syntax.AssignStmt]():     {"Type": true},
+	reflect.TypeFor[syntax.DefStmt]():        {"ParamTypes": true, "ResultType": true},
+	reflect.TypeFor[syntax.VarStmt]():        {"Type": true},
+	reflect.TypeFor[syntax.CastExpr]():       {"Type": true},
+	reflect.TypeFor[syntax.IsInstanceExpr](): {"Type": true},
+	reflect.TypeFor[syntax.TypeAliasStmt]():  {"*": true},
+	reflect.TypeFor[syntax.TypeApplyExpr]():  {"*": true},
+}
+
 // tagObjectDicts rewrites tracked dict literals in f (see posBuiltin).
 func tagObjectDicts(f *syntax.File) {
 	rewrite(reflect.ValueOf(f))
@@ -70,9 +83,13 @@ func rewrite(v reflect.Value) {
 			}
 		}
 	case reflect.Struct:
+		skip := typeExprFields[v.Type()]
+		if skip["*"] {
+			return
+		}
 		for i := 0; i < v.NumField(); i++ {
 			fv := v.Field(i)
-			if !fv.CanSet() {
+			if !fv.CanSet() || skip[v.Type().Field(i).Name] {
 				continue
 			}
 			rewrite(fv)

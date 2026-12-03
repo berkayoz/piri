@@ -58,7 +58,7 @@ type Frame struct {
 // Diagnostic is one error or warning.
 type Diagnostic struct {
 	Severity Severity `json:"severity"`
-	// Stage is the pipeline stage: package, profile, schema, values, eval, normalize, lint.
+	// Stage is the pipeline stage: package, profile, schema, values, types, eval, normalize, lint.
 	Stage    string   `json:"stage"`
 	Location Location `json:"location,omitzero"`
 	Message  string   `json:"message"`
