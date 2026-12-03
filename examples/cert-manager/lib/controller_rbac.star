@@ -141,13 +141,13 @@ _CONTROLLER_ROLES = {
     ],
 }
 
-def _user_roles(ctx, name):
+def _user_roles(ctx: Ctx, name: str) -> list[Any]:
     """The view and edit ClusterRoles for cert-manager users.
 
     With aggregation, also the cluster-view ClusterRole.
     """
     aggregate = global_values(ctx).rbac.aggregateClusterRoles
-    roles = []
+    roles: list[Any] = []
 
     if aggregate:
         cluster_view = cluster_role(
@@ -198,7 +198,7 @@ def _user_roles(ctx, name):
     roles.append(edit)
     return roles
 
-def _signer_roles(ctx, name, sa_name):
+def _signer_roles(ctx: Ctx, name: str, sa_name: str) -> list[Any]:
     """ClusterRoles and bindings to approve and sign CertificateSigningRequests."""
     v = ctx.values
 
@@ -208,7 +208,7 @@ def _signer_roles(ctx, name, sa_name):
         CONTROLLER,
         {"app.kubernetes.io/component": "cert-manager"},
     )
-    objs = []
+    objs: list[Any] = []
 
     if not v.disableAutoApproval:
         approve = rule(
@@ -257,7 +257,7 @@ def _signer_roles(ctx, name, sa_name):
     objs.extend(signer)
     return objs
 
-def controller_rbac(ctx):
+def controller_rbac(ctx: Ctx) -> list[Any]:
     """The controller's leader-election Role, ClusterRoles and their bindings."""
     v = ctx.values
     name = component_name(ctx, CONTROLLER)

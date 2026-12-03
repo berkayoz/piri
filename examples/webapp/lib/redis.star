@@ -2,7 +2,7 @@
 StatefulSet and Service."""
 
 load("@k8s//apps/v1", "StatefulSet")
-load("@k8s//core/v1", "ConfigMap", "Service")
+load("@k8s//core/v1", "ConfigMap", "Secret", "Service")
 load("@std//checksum", "config_hash")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
@@ -35,13 +35,13 @@ _DATA_DIR = "/data"
 _CONFIG_VOLUME = "config"
 _DATA_VOLUME = "data"
 
-def redis_service_name(ctx):
+def redis_service_name(ctx: Ctx) -> str:
     return fullname(ctx, suffix = COMPONENT)
 
-def redis_auth_secret_name(ctx):
+def redis_auth_secret_name(ctx: Ctx) -> str:
     return fullname(ctx, suffix = COMPONENT + "-auth")
 
-def _redis_conf(v):
+def _redis_conf(v: Values) -> str:
     lines = [
         "maxmemory %s" % v.redis.maxMemory,
         "maxmemory-policy allkeys-lru",
@@ -50,7 +50,7 @@ def _redis_conf(v):
     ]
     return "\n".join(lines) + "\n"
 
-def _container(ctx, auth):
+def _container(ctx: Ctx, auth: Secret) -> dict[str, Any]:
     v = ctx.values
     server = "exec redis-server %s/%s --requirepass \"$%s\"" % (
         _CONFIG_DIR,
@@ -83,7 +83,7 @@ def _container(ctx, auth):
         ],
     }
 
-def redis(ctx):
+def redis(ctx: Ctx) -> list[Secret | ConfigMap | StatefulSet | Service]:
     v = ctx.values
     name = redis_service_name(ctx)
     labels = standard_labels(ctx, component = COMPONENT)

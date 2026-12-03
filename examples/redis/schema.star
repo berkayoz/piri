@@ -118,8 +118,8 @@ schema = s.object(
     affinity = s.k8s("core/v1", "Affinity", optional = True),
 )
 
-def validate(v):
-    errors = []
+def validate(v: Values) -> list[Any]:
+    errors: list[Any] = []
 
     limits = v.resources.get("limits", {}) if v.resources else {}
     limit = limits.get("memory")
@@ -129,7 +129,7 @@ def validate(v):
             errors.append(s.error(".maxMemory", message))
     return errors
 
-def _redis_bytes(memory):
+def _redis_bytes(memory: str) -> int:
     """memory, in Redis units (`64mb`, `1gb`, `100`), as a number of bytes."""
     for suffix, size in _REDIS_UNITS.items():
         if memory.endswith(suffix):

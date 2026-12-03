@@ -51,8 +51,8 @@ schema = s.object(
     ),
 )
 
-def validate(v):
-    errors = []
+def validate(v: Values) -> list[Any]:
+    errors: list[Any] = []
 
     if v.ingress.enabled and not v.ingress.host:
         errors.append(s.error(".ingress.host", "required when ingress.enabled is true"))

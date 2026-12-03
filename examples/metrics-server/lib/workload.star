@@ -24,7 +24,7 @@ _TMP_DIR = "/tmp"
 
 _CERTS_VOLUME = "certs"
 
-def _args(ctx):
+def _args(ctx: Ctx) -> list[str]:
     """metrics-server's command-line flags: the managed ones, then .args."""
     v = ctx.values
     kubelet = v.kubelet
@@ -45,14 +45,14 @@ def _args(ctx):
     args.extend(v.args)
     return args
 
-def _volume_mounts(ctx):
-    mounts = [{"name": _TMP_VOLUME, "mountPath": _TMP_DIR}]
+def _volume_mounts(ctx: Ctx) -> list[Any]:
+    mounts: list[Any] = [{"name": _TMP_VOLUME, "mountPath": _TMP_DIR}]
     if uses_secret(ctx):
         mounts.append({"name": _CERTS_VOLUME, "mountPath": CERT_DIR, "readOnly": True})
     mounts.extend(ctx.values.extraVolumeMounts)
     return mounts
 
-def _container(ctx):
+def _container(ctx: Ctx) -> Container:
     v = ctx.values
     tag = v.image.tag or "v" + ctx.package.app_version
     return Container(
@@ -70,9 +70,9 @@ def _container(ctx):
         volumeMounts = _volume_mounts(ctx),
     )
 
-def _volumes(ctx):
+def _volumes(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    volumes = [v.tmpVolume | {"name": _TMP_VOLUME}]
+    volumes: list[Any] = [v.tmpVolume | {"name": _TMP_VOLUME}]
     if v.addonResizer.enabled:
         volumes.append(nanny_volume(ctx))
     if uses_secret(ctx):
@@ -81,13 +81,13 @@ def _volumes(ctx):
     volumes.extend(v.extraVolumes)
     return volumes
 
-def _topology_spread(ctx):
+def _topology_spread(ctx: Ctx) -> list[Any]:
     """topologySpreadConstraints, with the pod's selector where a constraint has no
     labelSelector."""
-    default = {"labelSelector": {"matchLabels": app_selector(ctx)}}
+    default: dict[str, Any] = {"labelSelector": {"matchLabels": app_selector(ctx)}}
     return [default | constraint for constraint in ctx.values.topologySpreadConstraints]
 
-def _pod_spec(ctx):
+def _pod_spec(ctx: Ctx) -> dict[str, Any]:
     v = ctx.values
     containers = [_container(ctx)]
     if v.addonResizer.enabled:
@@ -110,7 +110,7 @@ def _pod_spec(ctx):
         "volumes": _volumes(ctx),
     }
 
-def deployment(ctx):
+def deployment(ctx: Ctx) -> Deployment:
     v = ctx.values
     selector = app_selector(ctx)
     return Deployment(
@@ -130,7 +130,7 @@ def deployment(ctx):
         },
     )
 
-def service(ctx):
+def service(ctx: Ctx) -> Service:
     service_values = ctx.values.service
     return Service(
         metadata = metadata(
@@ -154,7 +154,7 @@ def service(ctx):
         },
     )
 
-def pod_disruption_budget(ctx):
+def pod_disruption_budget(ctx: Ctx) -> PodDisruptionBudget:
     pod_disruption_budget_values = ctx.values.podDisruptionBudget
     return PodDisruptionBudget(
         metadata = metadata(ctx, fullname(ctx)),

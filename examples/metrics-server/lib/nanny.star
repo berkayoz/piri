@@ -18,16 +18,16 @@ load("//lib/rbac.star", "role_ref", "subjects")
 _VOLUME_NAME = "nanny-config-volume"
 _CONFIG_DIR = "/etc/config"
 
-def _nanny_name(ctx):
+def _nanny_name(ctx: Ctx) -> str:
     return fullname(ctx) + "-nanny"
 
-def _config_map_name(ctx):
+def _config_map_name(ctx: Ctx) -> str:
     return _nanny_name(ctx) + "-config"
 
-def nanny_volume(ctx):
+def nanny_volume(ctx: Ctx) -> dict[str, Any]:
     return {"name": _VOLUME_NAME, "configMap": {"name": _config_map_name(ctx)}}
 
-def nanny_container(ctx):
+def nanny_container(ctx: Ctx) -> Container:
     addon_resizer = ctx.values.addonResizer
     image = addon_resizer.image
     return Container(
@@ -59,7 +59,7 @@ def nanny_container(ctx):
         volumeMounts = [{"name": _VOLUME_NAME, "mountPath": _CONFIG_DIR}],
     )
 
-def nanny(ctx):
+def nanny(ctx: Ctx) -> list[Any]:
     """The nanny's ConfigMap, plus its RBAC when rbac.create is set."""
     nanny_values = ctx.values.addonResizer.nanny
     nanny_config = [

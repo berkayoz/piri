@@ -94,7 +94,7 @@ func TestStarHover(t *testing.T) {
 		{"load label", at(`"@std//names"`, 3), []string{"Release-aware resource names"}},
 		{"load symbol", at(`"ConfigMap", "Container"`, 15), []string{"Container(**fields)"}},
 		{"dict key", at(`"mountPath": "/etc/webapp"`, 3), []string{"mountPath", "Path within the container"}},
-		{"package def", at("def web_container", 6), []string{"def web_container(ctx)"}},
+		{"package def", at("def web_container", 6), []string{"def web_container(ctx: Ctx) -> Container"}},
 		{"variable", at("tag = v.image.tag", 1), []string{"tag: string"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

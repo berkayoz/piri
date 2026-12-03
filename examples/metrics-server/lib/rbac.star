@@ -25,11 +25,11 @@ _AGGREGATE = {
 
 _READ = ["get", "list", "watch"]
 
-def role_ref(kind, name):
+def role_ref(kind: str, name: str) -> dict[str, str]:
     """A roleRef to the Role or ClusterRole name."""
     return {"apiGroup": "rbac.authorization.k8s.io", "kind": kind, "name": name}
 
-def subjects(ctx):
+def subjects(ctx: Ctx) -> list[dict[str, str]]:
     """The metrics-server ServiceAccount, as the subject of a binding."""
     return [
         {
@@ -39,7 +39,7 @@ def subjects(ctx):
         },
     ]
 
-def service_account(ctx):
+def service_account(ctx: Ctx) -> ServiceAccount:
     service_account_values = ctx.values.serviceAccount
     return ServiceAccount(
         metadata = metadata(
@@ -50,14 +50,14 @@ def service_account(ctx):
         secrets = service_account_values.secrets or None,
     )
 
-def _cluster_role_binding(ctx, name, role):
+def _cluster_role_binding(ctx: Ctx, name: str, role: str) -> ClusterRoleBinding:
     return ClusterRoleBinding(
         metadata = metadata(ctx, name),
         roleRef = role_ref("ClusterRole", role),
         subjects = subjects(ctx),
     )
 
-def rbac(ctx):
+def rbac(ctx: Ctx) -> list[Any]:
     name = fullname(ctx)
     role = rbac_name("system", name)
     return [

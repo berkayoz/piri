@@ -15,7 +15,7 @@ _MISSING_API = (
     "no ServiceMonitor is rendered (pass --api-versions {api})"
 )
 
-def missing_api_warning(value):
+def missing_api_warning(value: str) -> str:
     """The warning for when value asks for a ServiceMonitor the cluster can't serve.
 
     Pass it to warn(): warn(missing_api_warning("serviceMonitor.enabled")).
@@ -26,18 +26,20 @@ def missing_api_warning(value):
 # packages that build endpoints themselves.
 Endpoint = ServiceMonitor.type("spec.endpoints[]")
 
+# Label and annotation maps have Any keys: an empty values map has the run-time
+# type dict[Never, Never], whose key type matches only Any.
 def service_monitor(
-        name,
-        labels,
-        selector,
-        port,
-        path = None,
-        interval = None,
-        scrape_timeout = None,
-        scheme = None,
-        tls_config = None,
-        namespace_selector = None,
-        extra_labels = None):
+        name: str,
+        labels: dict[str, str],
+        selector: dict[str, str],
+        port: str,
+        path: str | None = None,
+        interval: str | None = None,
+        scrape_timeout: str | None = None,
+        scheme: str | None = None,
+        tls_config: Mapping[str, Any] | None = None,
+        namespace_selector: Mapping[str, Any] | None = None,
+        extra_labels: Mapping[Any, str] | None = None) -> ServiceMonitor:
     """A ServiceMonitor that scrapes the named port of the Services matching
     selector."""
     endpoint = Endpoint(
@@ -49,8 +51,11 @@ def service_monitor(
         tlsConfig = tls_config,
     )
 
+    if extra_labels != None:
+        labels = labels | extra_labels
+
     return ServiceMonitor(
-        metadata = {"name": name, "labels": labels | (extra_labels or {})},
+        metadata = {"name": name, "labels": labels},
         spec = {
             "selector": {"matchLabels": selector},
             "namespaceSelector": namespace_selector,

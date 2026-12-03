@@ -125,13 +125,13 @@ func TestReferences(t *testing.T) {
 	// and call in the file that loads it.
 	def := posOf(t, webSrc, "def web_container", 0, len("def "))
 	sameList(t, "web_container", locs(t, c.references(web, def, true)),
-		[]string{"webapp/lib/web.star:48", "webapp/lib/web.star:96", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
+		[]string{"webapp/lib/web.star:51", "webapp/lib/web.star:99", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
 	sameList(t, "web_container without its declaration", locs(t, c.references(web, def, false)),
-		[]string{"webapp/lib/web.star:96", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
+		[]string{"webapp/lib/web.star:99", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
 	// The same from the loading file.
 	mig, migSrc := c.openExample("webapp/lib/migrations.star")
 	sameList(t, "web_container from a load", locs(t, c.references(mig, posOf(t, migSrc, "web_container(ctx)", 0, 1), true)),
-		[]string{"webapp/lib/web.star:48", "webapp/lib/web.star:96", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
+		[]string{"webapp/lib/web.star:51", "webapp/lib/web.star:99", "webapp/lib/migrations.star:7", "webapp/lib/migrations.star:17"})
 
 	// A local: only its own def.
 	v := posOf(t, webSrc, "v = ctx.values", 1, 0) // in web_container
@@ -151,9 +151,9 @@ func TestReferences(t *testing.T) {
 	host := posOf(t, schemaSrc, "host = s.string", 0, 0)
 	want := []string{
 		"webapp/schema.star:35", "webapp/schema.star:57", "webapp/schema.star:58",
-		"webapp/lib/ingress.star:15", "webapp/lib/ingress.star:23",
+		"webapp/lib/ingress.star:16", "webapp/lib/ingress.star:24",
 		"webapp/main.star:36",
-		"webapp/tests/main_test.star:44",
+		"webapp/tests/main_test.star:46",
 		"webapp/tests/values/ingress.yaml:5",
 	}
 	sameList(t, "ingress.host", locs(t, c.references(schema, host, true)), want)
@@ -166,7 +166,7 @@ func TestReferences(t *testing.T) {
 	// Fields with the same name at other paths aren't references.
 	img := posOf(t, schemaSrc, "image = s.object", 0, 0)
 	sameList(t, "image", locs(t, c.references(schema, img, true)),
-		[]string{"webapp/schema.star:5", "webapp/lib/web.star:50", "webapp/lib/web.star:53", "webapp/lib/web.star:54", "webapp/tests/main_test.star:14"})
+		[]string{"webapp/schema.star:5", "webapp/lib/web.star:53", "webapp/lib/web.star:56", "webapp/lib/web.star:57", "webapp/tests/main_test.star:16"})
 }
 
 func TestRename(t *testing.T) {
@@ -183,7 +183,7 @@ func TestRename(t *testing.T) {
 		t.Errorf("files changed: %v", len(files))
 	}
 	for file, want := range map[string][]string{
-		"webapp/lib/web.star":        {"def app_container(ctx):", `"containers": [app_container(ctx)]`},
+		"webapp/lib/web.star":        {"def app_container(ctx: Ctx) -> Container:", `"containers": [app_container(ctx)]`},
 		"webapp/lib/migrations.star": {`load("//lib/web.star", "RUN_AS_USER", "app_container")`, "container = app_container(ctx)"},
 	} {
 		for _, w := range want {

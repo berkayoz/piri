@@ -35,9 +35,12 @@ _HEALTH_PATH = "/healthz"
 _CONFIG_VOLUME = "config"
 _TMP_VOLUME = "tmp"
 
-def _env(ctx):
+def _env(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    env = [{"name": name, "value": value} for name, value in sorted(v.env.items())]
+    env: list[Any] = [
+        {"name": name, "value": value}
+        for name, value in sorted(v.env.items())
+    ]
     if v.redis.enabled:
         address = "%s:%d" % (redis_service_name(ctx), REDIS_PORT)
         secret = {"name": redis_auth_secret_name(ctx), "key": PASSWORD_KEY}
@@ -45,7 +48,7 @@ def _env(ctx):
         env.append({"name": "REDIS_PASSWORD", "valueFrom": {"secretKeyRef": secret}})
     return env
 
-def web_container(ctx):
+def web_container(ctx: Ctx) -> Container:
     v = ctx.values
     tag = v.image.tag or ctx.package.app_version
     return Container(
@@ -64,7 +67,7 @@ def web_container(ctx):
         ],
     )
 
-def web(ctx):
+def web(ctx: Ctx) -> list[ServiceAccount | ConfigMap | Deployment | Service]:
     v = ctx.values
     name = fullname(ctx)
     labels = standard_labels(ctx, component = COMPONENT)

@@ -1,20 +1,23 @@
-load("@std//schema", "s")
+load("@std//schema", "Schema", "s")
 
 _MAX_PORT = 65535
 
-def _port(default, doc):
+def _port(default: int, doc: str) -> Schema:
     """A port number."""
     return s.int(default = default, minimum = 1, maximum = _MAX_PORT, doc = doc)
 
-def _port_or_off(default, doc):
+def _port_or_off(default: int, doc: str) -> Schema:
     """A port number that may be 0, which turns the port off."""
     return s.int(default = default, minimum = 0, maximum = _MAX_PORT, doc = doc)
 
-def _host_port(doc):
+def _host_port(doc: str) -> Schema:
     """An optional port on the node."""
     return s.int(optional = True, minimum = 1, maximum = _MAX_PORT, doc = doc)
 
-def _probe_fields(initial_delay, failure_threshold, success_doc = ""):
+def _probe_fields(
+        initial_delay: int,
+        failure_threshold: int,
+        success_doc: str = "") -> dict[str, Schema]:
     """The timing fields every probe has."""
     return dict(
         initialDelaySeconds = s.int(default = initial_delay, minimum = 0),
@@ -29,7 +32,7 @@ def _probe_fields(initial_delay, failure_threshold, success_doc = ""):
         periodSeconds = s.int(default = 10, minimum = 1),
     )
 
-def _probe(doc):
+def _probe(doc: str) -> Schema:
     """The liveness or readiness probe."""
     fields = _probe_fields(
         1,
@@ -439,10 +442,10 @@ schema = s.object(
     probes = _probes,
 )
 
-def validate(v):
-    errors = []
+def validate(v: Values) -> list[Any]:
+    errors: list[Any] = []
 
-    def err(path, msg):
+    def err(path: str, msg: str) -> None:
         errors.append(s.error(path, msg))
 
     if v.spiffe.enabled and not v.tls.enabled:
@@ -497,7 +500,7 @@ def validate(v):
         ("service.grpcPort", v.service.grpcPort),
         ("tls.port", v.tls.port if v.tls.enabled else 0),
     ]
-    used = {}
+    used: dict[str, int] = {}
     for path, port in ports:
         if not port:
             continue

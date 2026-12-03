@@ -6,9 +6,9 @@ load("//lib/migrations.star", "migration_job")
 load("//lib/redis.star", "redis")
 load("//lib/web.star", "SERVICE_PORT", "web")
 
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    objs = web(ctx)
+    objs: list[Any] = web(ctx)
 
     if v.ingress.enabled:
         objs.append(ingress(ctx, find(objs, kind = "Service")))
@@ -29,7 +29,7 @@ def main(ctx):
 
     return objs
 
-def notes(ctx):
+def notes(ctx: Ctx) -> str:
     v = ctx.values
     if v.ingress.enabled:
         scheme = "https" if v.ingress.tls else "http"

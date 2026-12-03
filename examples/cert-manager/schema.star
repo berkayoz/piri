@@ -4,7 +4,7 @@ Components (controller at the top level, webhook, cainjector, startupapicheck)
 share most pod-level fields, so they are built by the helpers below.
 """
 
-load("@std//schema", "s")
+load("@std//schema", "Schema", "s")
 
 _LINUX_NODES = {"kubernetes.io/os": "linux"}
 
@@ -23,7 +23,7 @@ _ip_family_policy = s.enum(
 
 _ip_families = s.list(s.enum("IPv4", "IPv6"), default = [])
 
-def _image(name):
+def _image(name: str) -> Schema:
     return s.object(
         doc = (
             "Image of the component. Built from " +
@@ -57,7 +57,7 @@ def _image(name):
         ),
     )
 
-def _service_account(component):
+def _service_account(component: str) -> Schema:
     return s.object(
         doc = "ServiceAccount of the %s." % component,
         create = s.bool(default = True, doc = "Create the ServiceAccount."),
@@ -73,7 +73,7 @@ def _service_account(component):
         automountServiceAccountToken = s.bool(default = True),
     )
 
-def _pod_security_context():
+def _pod_security_context() -> Schema:
     return s.k8s(
         "core/v1",
         "PodSecurityContext",
@@ -84,7 +84,7 @@ def _pod_security_context():
         doc = "Pod security context.",
     )
 
-def _container_security_context():
+def _container_security_context() -> Schema:
     return s.k8s(
         "core/v1",
         "SecurityContext",
@@ -96,7 +96,7 @@ def _container_security_context():
         doc = "Container security context.",
     )
 
-def _pdb(component):
+def _pdb(component: str) -> Schema:
     default = "With neither `minAvailable` nor `maxUnavailable`, `minAvailable` is 1."
     return s.object(
         doc = "PodDisruptionBudget for the %s. %s" % (component, default),
@@ -110,7 +110,7 @@ def _pdb(component):
         ),
     )
 
-def _network_policy(ingress_ports):
+def _network_policy(ingress_ports: list[str]) -> Schema:
     """ingress_ports: names of the container ports the default ingress rule allows."""
     ingress = {"ports": [{"port": port, "protocol": "TCP"} for port in ingress_ports]}
     egress = {
@@ -138,7 +138,11 @@ def _network_policy(ingress_ports):
         ),
     )
 
-def _probe_fields(initial_delay, period, timeout = 1, failure_threshold = 3):
+def _probe_fields(
+        initial_delay: int,
+        period: int,
+        timeout: int = 1,
+        failure_threshold: int = 3) -> dict[str, Schema]:
     return dict(
         initialDelaySeconds = s.int(default = initial_delay, minimum = 0),
         periodSeconds = s.int(default = period, minimum = 1),
@@ -147,10 +151,10 @@ def _probe_fields(initial_delay, period, timeout = 1, failure_threshold = 3):
         failureThreshold = s.int(default = failure_threshold, minimum = 1),
     )
 
-def _probe(initial_delay, period):
+def _probe(initial_delay: int, period: int) -> Schema:
     return s.object(**_probe_fields(initial_delay, period))
 
-def _pod_fields(image_name, component):
+def _pod_fields(image_name: str, component: str) -> dict[str, Schema]:
     """Fields every long-running component has."""
     return dict(
         replicaCount = s.int(
@@ -553,7 +557,7 @@ schema = s.object(**_top)
 # the host network.
 _KUBELET_PORT = 10250
 
-def _pdb_errors(path, comp):
+def _pdb_errors(path: str, comp: Any) -> list[Any]:
     pod_disruption_budget = comp.podDisruptionBudget
     min_available = pod_disruption_budget.minAvailable
     max_unavailable = pod_disruption_budget.maxUnavailable
@@ -563,10 +567,10 @@ def _pdb_errors(path, comp):
         return [s.error(path + ".podDisruptionBudget", message)]
     return []
 
-def validate(v):
-    errors = []
+def validate(v: Values) -> list[Any]:
+    errors: list[Any] = []
 
-    def err(path, msg):
+    def err(path: str, msg: str) -> None:
         errors.append(s.error(path, msg))
 
     if v.installCRDs and v.crds.enabled:

@@ -1,5 +1,6 @@
 """The cert-manager controller: Deployment, metrics Service, RBAC."""
 
+load("@k8s//apps/v1", "Deployment")
 load("@k8s//core/v1", "Container", "Service")
 load(
     "//lib/component.star",
@@ -31,7 +32,7 @@ COMPONENT = CONTROLLER
 HEALTHZ_PORT = 9403
 HEALTHZ_PORT_NAME = "http-healthz"
 
-def _args(ctx):
+def _args(ctx: Ctx) -> list[str]:
     v = ctx.values
     global_ = global_values(ctx)
     ingress_shim = v.ingressShim
@@ -44,12 +45,14 @@ def _args(ctx):
     args.extend(leader_election_args(ctx))
     args.append("--acme-http01-solver-image=" + image(ctx, v.acmesolver.image))
     args.extend(v.extraArgs)
-    if ingress_shim.defaultIssuerName:
-        args.append("--default-issuer-name=" + ingress_shim.defaultIssuerName)
-    if ingress_shim.defaultIssuerKind:
-        args.append("--default-issuer-kind=" + ingress_shim.defaultIssuerKind)
-    if ingress_shim.defaultIssuerGroup:
-        args.append("--default-issuer-group=" + ingress_shim.defaultIssuerGroup)
+    issuer_flags = [
+        ("--default-issuer-name=", ingress_shim.defaultIssuerName),
+        ("--default-issuer-kind=", ingress_shim.defaultIssuerKind),
+        ("--default-issuer-group=", ingress_shim.defaultIssuerGroup),
+    ]
+    for flag, value in issuer_flags:
+        if value != None and value:
+            args.append(flag + value)
     if v.featureGates:
         args.append("--feature-gates=" + v.featureGates)
     for key, value in sorted(global_.commonLabels.items()):
@@ -69,15 +72,19 @@ def _args(ctx):
         args.append("--acme-http01-solver-runtime-class-name=" + runtime_class)
     return args
 
-def _proxy_env(v):
+def _proxy_env(v: Values) -> list[dict[str, str]]:
     proxies = [
         ("HTTP_PROXY", v.http_proxy),
         ("HTTPS_PROXY", v.https_proxy),
         ("NO_PROXY", v.no_proxy),
     ]
-    return [{"name": name, "value": value} for name, value in proxies if value]
+    env: list[dict[str, str]] = []
+    for name, value in proxies:
+        if value != None and value:
+            env.append({"name": name, "value": value})
+    return env
 
-def _liveness_probe(probe):
+def _liveness_probe(probe: Any) -> dict[str, Any]:
     # Based on the probe kubeadm uses for kube-controller-manager.
     return {
         "httpGet": {"port": HEALTHZ_PORT_NAME, "path": "/livez", "scheme": "HTTP"},
@@ -88,7 +95,7 @@ def _liveness_probe(probe):
         "failureThreshold": probe.failureThreshold,
     }
 
-def _container(ctx, mounts):
+def _container(ctx: Ctx, mounts: list[Any]) -> Container:
     v = ctx.values
     liveness_probe = v.livenessProbe
     return Container(
@@ -117,7 +124,7 @@ def _container(ctx, mounts):
         volumeMounts = (mounts + list(v.volumeMounts)) or None,
     )
 
-def _deployment(ctx):
+def _deployment(ctx: Ctx) -> Deployment:
     v = ctx.values
     volumes, mounts = config_volume(ctx, v, COMPONENT)
     containers = [_container(ctx, mounts)] + list(v.extraContainers)
@@ -127,7 +134,7 @@ def _deployment(ctx):
     pod["hostAliases"] = v.hostAliases or None
     return deployment(ctx, v, COMPONENT, pod)
 
-def _service(ctx):
+def _service(ctx: Ctx) -> Service:
     v = ctx.values
     return Service(
         metadata = {
@@ -146,9 +153,9 @@ def _service(ctx):
         },
     )
 
-def controller(ctx):
+def controller(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    objs = [
+    objs: list[Any] = [
         service_account(ctx, v, COMPONENT),
         config_map(
             ctx,

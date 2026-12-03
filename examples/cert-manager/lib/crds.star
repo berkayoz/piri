@@ -9,7 +9,7 @@ load("//lib/names.star", "global_values")
 
 CRDS_FILE = "files/cert-manager.crds.yaml"
 
-def crd_labels(ctx):
+def crd_labels(ctx: Ctx) -> dict[str, str]:
     labels = {
         "app": ctx.package.name,
         "app.kubernetes.io/name": ctx.package.name,
@@ -19,9 +19,9 @@ def crd_labels(ctx):
     }
     return labels | global_values(ctx).commonLabels
 
-def crds(ctx):
+def crds(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    out = []
+    out: list[Any] = []
     for crd in yaml.decode_all(ctx.files.read(CRDS_FILE)):
         if not crd:
             continue

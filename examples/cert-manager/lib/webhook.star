@@ -5,6 +5,7 @@ load(
     "MutatingWebhookConfiguration",
     "ValidatingWebhookConfiguration",
 )
+load("@k8s//apps/v1", "Deployment")
 load("@k8s//core/v1", "Container", "Service")
 load(
     "//lib/component.star",
@@ -43,17 +44,17 @@ HTTPS_PORT_NAME = "https"
 HEALTHZ_PORT = 6080
 HEALTHZ_PORT_NAME = "healthcheck"
 
-def webhook_name(ctx):
+def webhook_name(ctx: Ctx) -> str:
     return component_name(ctx, COMPONENT)
 
-def ca_secret_name(ctx):
+def ca_secret_name(ctx: Ctx) -> str:
     """The Secret the webhook stores its serving CA in (and cainjector reads)."""
     return webhook_name(ctx) + "-ca"
 
-def _secure_port(comp):
+def _secure_port(comp: Any) -> int:
     return comp.config.get("securePort") or comp.securePort
 
-def _args(ctx):
+def _args(ctx: Ctx) -> list[str]:
     v = ctx.values
     comp = v.webhook
     config = comp.config
@@ -83,15 +84,16 @@ def _args(ctx):
             "--dynamic-serving-dns-names=%s.$(POD_NAMESPACE).svc" % name,
         ]
         args.extend(dynamic_serving)
-        if comp.url.host:
-            args.append("--dynamic-serving-dns-names=" + comp.url.host)
+        host = comp.url.host
+        if host != None and host:
+            args.append("--dynamic-serving-dns-names=" + host)
 
     args.extend(comp.extraArgs)
     if not v.prometheus.enabled:
         args.append("--metrics-listen-address=0")
     return args
 
-def _probe(path, probe):
+def _probe(path: str, probe: Any) -> dict[str, Any]:
     return {
         "httpGet": {"path": path, "port": HEALTHZ_PORT_NAME, "scheme": "HTTP"},
         "initialDelaySeconds": probe.initialDelaySeconds,
@@ -101,11 +103,11 @@ def _probe(path, probe):
         "failureThreshold": probe.failureThreshold,
     }
 
-def _container(ctx, mounts):
+def _container(ctx: Ctx, mounts: list[Any]) -> Container:
     v = ctx.values
     comp = v.webhook
     healthz_port = comp.config.get("healthzPort") or HEALTHZ_PORT
-    ports = [
+    ports: list[Any] = [
         {
             "name": HTTPS_PORT_NAME,
             "protocol": "TCP",
@@ -135,7 +137,7 @@ def _container(ctx, mounts):
         volumeMounts = (mounts + list(comp.volumeMounts)) or None,
     )
 
-def _deployment(ctx):
+def _deployment(ctx: Ctx) -> Deployment:
     comp = ctx.values.webhook
     volumes, mounts = config_volume(ctx, comp, COMPONENT)
     pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx, mounts)], volumes)
@@ -144,7 +146,7 @@ def _deployment(ctx):
         pod["dnsPolicy"] = "ClusterFirstWithHostNet"
     return deployment(ctx, comp, COMPONENT, pod)
 
-def _service(ctx):
+def _service(ctx: Ctx) -> Service:
     v = ctx.values
     comp = v.webhook
     https = {
@@ -153,7 +155,7 @@ def _service(ctx):
         "protocol": "TCP",
         "targetPort": HTTPS_PORT_NAME,
     }
-    ports = [https]
+    ports: list[Any] = [https]
     if v.prometheus.enabled:
         # Named `metrics` here, unlike the other components' metrics Services
         # (as in the chart).
@@ -181,7 +183,7 @@ def _service(ctx):
         },
     )
 
-def _client_config(ctx, path):
+def _client_config(ctx: Ctx, path: str) -> dict[str, Any]:
     host = ctx.values.webhook.url.host
     if host:
         return {"url": "https://%s%s" % (host, path)}
@@ -193,7 +195,7 @@ def _client_config(ctx, path):
         },
     }
 
-def _metadata(ctx, extra_annotations):
+def _metadata(ctx: Ctx, extra_annotations: Any) -> dict[str, Any]:
     ca_secret = "%s/%s" % (ctx.release.namespace, ca_secret_name(ctx))
     inject = {"cert-manager.io/inject-ca-from-secret": ca_secret}
     annotations = inject | extra_annotations
@@ -203,7 +205,11 @@ def _metadata(ctx, extra_annotations):
         "annotations": annotations,
     }
 
-def _webhook(ctx, path, namespace_selector, rules):
+def _webhook(
+        ctx: Ctx,
+        path: str,
+        namespace_selector: Any,
+        rules: list[Any]) -> dict[str, Any]:
     return {
         "name": "webhook.cert-manager.io",
         "rules": rules,
@@ -218,7 +224,7 @@ def _webhook(ctx, path, namespace_selector, rules):
         "clientConfig": _client_config(ctx, path),
     }
 
-def _webhook_configurations(ctx):
+def _webhook_configurations(ctx: Ctx) -> list[Any]:
     comp = ctx.values.webhook
     mutate_rules = [
         {
@@ -262,7 +268,7 @@ def _webhook_configurations(ctx):
         ),
     ]
 
-def _rbac(ctx):
+def _rbac(ctx: Ctx) -> list[Any]:
     comp = ctx.values.webhook
     name = webhook_name(ctx)
     sa_name = service_account_name(ctx, comp, COMPONENT)
@@ -295,9 +301,9 @@ def _rbac(ctx):
     objs.extend(reviews)
     return objs
 
-def webhook(ctx):
+def webhook(ctx: Ctx) -> list[Any]:
     comp = ctx.values.webhook
-    objs = [
+    objs: list[Any] = [
         service_account(ctx, comp, COMPONENT),
         config_map(
             ctx,

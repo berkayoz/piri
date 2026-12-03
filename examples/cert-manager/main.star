@@ -13,10 +13,10 @@ _INSTALL_CRDS_WARNING = (
     "WARNING: `installCRDs` is deprecated, use `crds.enabled` instead."
 )
 
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     v = ctx.values
     prometheus = v.prometheus
-    objs = []
+    objs: list[Any] = []
 
     if v.crds.enabled or v.installCRDs:
         # CRDs outside a phase go to the built-in crds phase.
@@ -51,7 +51,7 @@ def main(ctx):
 
     return objs
 
-def notes(ctx):
+def notes(ctx: Ctx) -> str:
     text = ctx.files.read(_NOTES_FILE).removesuffix("\n") % ctx.package.app_version
     if ctx.values.installCRDs:
         text = _INSTALL_CRDS_WARNING + "\n\n" + text

@@ -1,8 +1,9 @@
 """The Ingress in front of the web Service."""
 
+load("@k8s//core/v1", "Service")
 load("@k8s//networking.k8s.io/v1", "Ingress")
 
-def ingress(ctx, svc):
+def ingress(ctx: Ctx, svc: Service) -> Ingress:
     """An Ingress that routes ingress.host to the first port of the Service svc."""
     v = ctx.values
     name = svc.metadata.name

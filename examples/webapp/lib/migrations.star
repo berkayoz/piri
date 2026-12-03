@@ -8,7 +8,7 @@ load("//lib/web.star", "RUN_AS_USER", "web_container")
 
 COMPONENT = "migrate"
 
-def migration_job(ctx):
+def migration_job(ctx: Ctx) -> Job:
     """A Job that runs migrations.command in the web container's image and
     environment."""
     v = ctx.values
@@ -19,10 +19,14 @@ def migration_job(ctx):
     container.command = v.migrations.command
 
     # A one-off command: it serves nothing and doesn't read the web config.
-    container.ports = None
-    container.readinessProbe = None
-    container.livenessProbe = None
-    container.volumeMounts = None
+    # merge, since a field's type doesn't include None: merging None unsets it.
+    unset = {
+        "ports": None,
+        "readinessProbe": None,
+        "livenessProbe": None,
+        "volumeMounts": None,
+    }
+    container.merge(unset)
 
     pod_security_context = restricted_pod_security_context(run_as_user = RUN_AS_USER)
 

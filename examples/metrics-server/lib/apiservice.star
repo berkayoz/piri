@@ -2,9 +2,10 @@
 Service."""
 
 load("@k8s//apiregistration.k8s.io/v1", "APIService")
+load("@k8s//core/v1", "Service")
 load("//lib/meta.star", "fullname", "metadata")
 
-def api_service(ctx, svc):
+def api_service(ctx: Ctx, svc: Service) -> APIService:
     """svc is the Service object the API server sends metrics.k8s.io requests to."""
     v = ctx.values
     api_service_values = v.apiService

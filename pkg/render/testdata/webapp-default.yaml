@@ -1,6 +1,6 @@
 ---
 # Phase: migrate
-# Source: webapp@0.1.0 lib/migrations.star:29:15
+# Source: webapp@0.1.0 lib/migrations.star:33:15
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -64,7 +64,7 @@ spec:
           type: RuntimeDefault
 ---
 # Phase: main
-# Source: webapp@0.1.0 lib/web.star:78:24
+# Source: webapp@0.1.0 lib/web.star:81:24
 apiVersion: v1
 automountServiceAccountToken: false
 kind: ServiceAccount
@@ -82,7 +82,7 @@ metadata:
   name: webapp
   namespace: default
 ---
-# Source: webapp@0.1.0 lib/web.star:73:23
+# Source: webapp@0.1.0 lib/web.star:76:23
 apiVersion: v1
 data:
   webapp.toml: |
@@ -149,7 +149,7 @@ metadata:
   namespace: default
 type: Opaque
 ---
-# Source: webapp@0.1.0 lib/web.star:109:18
+# Source: webapp@0.1.0 lib/web.star:112:18
 apiVersion: v1
 kind: Service
 metadata:
@@ -201,7 +201,7 @@ spec:
     app.kubernetes.io/instance: webapp
     app.kubernetes.io/name: webapp
 ---
-# Source: webapp@0.1.0 lib/web.star:86:24
+# Source: webapp@0.1.0 lib/web.star:89:24
 apiVersion: apps/v1
 kind: Deployment
 metadata:

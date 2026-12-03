@@ -5,7 +5,7 @@ load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 load("//lib/names.star", "HTTP_PORT_NAME", "http_path")
 
-def metrics_service_monitor(ctx):
+def metrics_service_monitor(ctx: Ctx) -> Any:
     """A ServiceMonitor that scrapes /metrics on the HTTP port of the Service."""
     v = ctx.values
     return service_monitor(

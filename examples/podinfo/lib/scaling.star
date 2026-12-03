@@ -1,12 +1,13 @@
 """HorizontalPodAutoscaler and PodDisruptionBudget."""
 
+load("@k8s//apps/v1", "Deployment")
 load("@k8s//autoscaling/v2", "HorizontalPodAutoscaler")
 load("@k8s//policy/v1", "PodDisruptionBudget")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 
-def _metrics(hpa_values):
-    metrics = []
+def _metrics(hpa_values: Any) -> list[Any]:
+    metrics: list[Any] = []
     if hpa_values.cpu:
         cpu = {
             "type": "Resource",
@@ -42,7 +43,7 @@ def _metrics(hpa_values):
         metrics.append(requests)
     return metrics
 
-def hpa(ctx, deploy):
+def hpa(ctx: Ctx, deploy: Deployment) -> HorizontalPodAutoscaler:
     """The HorizontalPodAutoscaler that scales the Deployment deploy."""
     v = ctx.values
     return HorizontalPodAutoscaler(
@@ -59,7 +60,7 @@ def hpa(ctx, deploy):
         },
     )
 
-def wants_pdb(ctx):
+def wants_pdb(ctx: Ctx) -> bool:
     """Whether a PodDisruptionBudget is rendered.
 
     It is when a budget is set and there is more than one pod.
@@ -72,7 +73,7 @@ def wants_pdb(ctx):
     )
     return configured and v.replicaCount > 1
 
-def pdb(ctx):
+def pdb(ctx: Ctx) -> PodDisruptionBudget:
     pod_disruption_budget = ctx.values.podDisruptionBudget
     return PodDisruptionBudget(
         metadata = {"name": fullname(ctx), "labels": standard_labels(ctx)},

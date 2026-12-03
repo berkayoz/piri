@@ -1,10 +1,14 @@
+load("@k8s//apps/v1", "Deployment")
+load("@k8s//core/v1", "Container")
 load("@monitoring", MONITORING_API = "API")
 load("@std//objects", "filter", "find")
-load("//lib/names.star", "component_name")
 
 NS = "cert-manager"
 
-def _render(t, values = None, api_versions = None):
+def _render(
+        t: T,
+        values: dict[str, Any] | None = None,
+        api_versions: list[str] | None = None) -> RenderResult:
     values = values or {}
     if api_versions != None:
         return t.render(
@@ -15,22 +19,22 @@ def _render(t, values = None, api_versions = None):
         )
     return t.render(values = values, name = "cert-manager", namespace = NS)
 
-def _phase(res, name):
+def _phase(res: RenderResult, name: str) -> Any:
     for phase in res.phases():
         if phase.name == name:
             return phase
     return None
 
-def _deploy(res, name):
+def _deploy(res: RenderResult, name: str) -> Deployment:
     return res.find(kind = "Deployment", name = name)
 
-def _container(res, name):
+def _container(res: RenderResult, name: str) -> Container:
     return _deploy(res, name).spec.template.spec.containers[0]
 
-def _phase_names(res):
+def _phase_names(res: RenderResult) -> list[str]:
     return [phase.name for phase in res.phases()]
 
-def test_components(t):
+def test_components(t: T) -> None:
     res = _render(t)
     deployments = filter(res.objects(), kind = "Deployment")
     expected = [
@@ -44,7 +48,7 @@ def test_components(t):
     )
     t.eq(_container(res, "cert-manager").image, controller_image)
 
-def test_names_follow_the_release(t):
+def test_names_follow_the_release(t: T) -> None:
     res = t.render(name = "certs", namespace = "infra")
     t.ne(res.find(kind = "Deployment", name = "certs-cert-manager-webhook"), None)
     res = t.render(
@@ -54,7 +58,7 @@ def test_names_follow_the_release(t):
     )
     t.ne(res.find(kind = "Deployment", name = "cm-webhook"), None)
 
-def test_startupapicheck_runs_after_main(t):
+def test_startupapicheck_runs_after_main(t: T) -> None:
     res = _render(t)
     t.eq(_phase_names(res), ["main", "startupapicheck"])
     phase = _phase(res, "startupapicheck")
@@ -68,12 +72,12 @@ def test_startupapicheck_runs_after_main(t):
     t.eq(job.spec.template.spec.serviceAccountName, "cert-manager-startupapicheck")
     t.eq(job.spec.template.spec.containers[0].args, ["check", "api", "--wait=1m", "-v"])
 
-def test_startupapicheck_disabled(t):
+def test_startupapicheck_disabled(t: T) -> None:
     res = _render(t, {"startupapicheck": {"enabled": False}})
     t.eq(_phase_names(res), ["main"])
     t.eq(res.find(kind = "Job"), None)
 
-def test_crds_toggled_by_values(t):
+def test_crds_toggled_by_values(t: T) -> None:
     t.eq(_render(t).find(kind = "CustomResourceDefinition"), None)
 
     res = _render(t, {"crds": {"enabled": True}})
@@ -100,14 +104,14 @@ def test_crds_toggled_by_values(t):
     deprecated = _render(t, {"installCRDs": True})
     t.ne(deprecated.find(kind = "CustomResourceDefinition"), None)
 
-def test_installcrds_conflicts(t):
+def test_installcrds_conflicts(t: T) -> None:
     both = {"installCRDs": True, "crds": {"enabled": True}}
     t.fails(lambda: _render(t, both), "cannot be enabled at the same time")
 
     unkept = {"installCRDs": True, "crds": {"keep": False}}
     t.fails(lambda: _render(t, unkept), "crds.keep is not compatible")
 
-def test_webhook_configurations_point_at_the_webhook_service(t):
+def test_webhook_configurations_point_at_the_webhook_service(t: T) -> None:
     res = _render(t)
     svc = res.find(kind = "Service", name = "cert-manager-webhook")
     t.ne(svc, None)
@@ -129,14 +133,14 @@ def test_webhook_configurations_point_at_the_webhook_service(t):
     dns_name = "cert-manager-webhook.$(POD_NAMESPACE).svc"
     t.contains(args, "--dynamic-serving-dns-names=" + dns_name)
 
-def test_webhook_url(t):
+def test_webhook_url(t: T) -> None:
     res = _render(t, {"webhook": {"url": {"host": "cm-webhook.example.com"}}})
     validating = res.find(kind = "ValidatingWebhookConfiguration")
     client_config = validating.webhooks[0].clientConfig
     t.eq(client_config.url, "https://cm-webhook.example.com/validate")
     t.eq(client_config.service, None)
 
-def test_leader_election_namespace(t):
+def test_leader_election_namespace(t: T) -> None:
     res = _render(t)
     roles = [
         obj
@@ -152,7 +156,7 @@ def test_leader_election_namespace(t):
     role = res.find(kind = "Role", name = "cert-manager:leaderelection")
     t.eq(role.metadata.namespace, NS)
 
-def test_rbac_disabled(t):
+def test_rbac_disabled(t: T) -> None:
     res = _render(t, {"global": {"rbac": {"create": False}}})
     rbac = [
         obj.kind
@@ -161,7 +165,7 @@ def test_rbac_disabled(t):
     ]
     t.eq(rbac, [])
 
-def test_auto_approval(t):
+def test_auto_approval(t: T) -> None:
     approver = "cert-manager-controller-approve:cert-manager-io"
     t.ne(_render(t).find(kind = "ClusterRole", name = approver), None)
     res = _render(t, {"disableAutoApproval": True})
@@ -169,7 +173,7 @@ def test_auto_approval(t):
     controller_args = _container(res, "cert-manager").args
     t.contains(controller_args, "--controllers=-certificaterequests-approver")
 
-def test_cainjector_disabled(t):
+def test_cainjector_disabled(t: T) -> None:
     res = _render(t, {"cainjector": {"enabled": False}})
     names = [
         obj.metadata.name
@@ -178,7 +182,7 @@ def test_cainjector_disabled(t):
     ]
     t.eq(names, [])
 
-def test_pod_disruption_budgets(t):
+def test_pod_disruption_budgets(t: T) -> None:
     t.eq(_render(t).find(kind = "PodDisruptionBudget"), None)
     values = {
         "podDisruptionBudget": {"enabled": True},
@@ -193,7 +197,7 @@ def test_pod_disruption_budgets(t):
     webhook = _deploy(res, "cert-manager-webhook")
     t.eq(pdb.spec.selector.matchLabels, webhook.spec.selector.matchLabels)
 
-def test_service_monitor_only_when_api_available(t):
+def test_service_monitor_only_when_api_available(t: T) -> None:
     values = {"prometheus": {"servicemonitor": {"enabled": True}}}
     without = _render(t, values)
     t.eq(without.find(kind = "ServiceMonitor"), None)
@@ -217,7 +221,7 @@ def test_service_monitor_only_when_api_available(t):
     t.eq(annotations["prometheus.io/scrape"], "true")
     t.snapshot("servicemonitor", res)
 
-def test_service_monitor_in_another_namespace(t):
+def test_service_monitor_in_another_namespace(t: T) -> None:
     values = {
         "prometheus": {
             "servicemonitor": {"enabled": True, "namespace": "monitoring"},
@@ -228,7 +232,7 @@ def test_service_monitor_in_another_namespace(t):
     t.eq(sm.metadata.namespace, "monitoring")
     t.eq(sm.spec.namespaceSelector["matchNames"], [NS])
 
-def test_prometheus_disabled(t):
+def test_prometheus_disabled(t: T) -> None:
     res = _render(t, {"prometheus": {"enabled": False}})
     t.eq(res.find(kind = "Service", name = "cert-manager"), None)
     t.eq(res.find(kind = "Service", name = "cert-manager-cainjector"), None)
@@ -237,7 +241,7 @@ def test_prometheus_disabled(t):
     webhook_args = _container(res, "cert-manager-webhook").args
     t.contains(webhook_args, "--metrics-listen-address=0")
 
-def test_config_files(t):
+def test_config_files(t: T) -> None:
     res = _render(t, {"config": {"logging": {"format": "json"}}})
     cm = res.find(kind = "ConfigMap", name = "cert-manager")
     expected = {
@@ -250,13 +254,13 @@ def test_config_files(t):
     t.contains(container.args, "--config=/var/cert-manager/config/config.yaml")
     t.eq(container.volumeMounts[0].mountPath, "/var/cert-manager/config")
 
-def test_webhook_secure_port_from_config(t):
+def test_webhook_secure_port_from_config(t: T) -> None:
     res = _render(t, {"webhook": {"config": {"securePort": 10260}}})
     container = _container(res, "cert-manager-webhook")
     t.eq(container.ports[0].containerPort, 10260)
     t.eq([arg for arg in container.args if arg.startswith("--secure-port")], [])
 
-def test_global_node_selector_wins(t):
+def test_global_node_selector_wins(t: T) -> None:
     node_selector = {"kubernetes.io/os": "windows", "pool": "infra"}
     res = _render(t, {"global": {"nodeSelector": node_selector}})
     expected = {
@@ -265,7 +269,7 @@ def test_global_node_selector_wins(t):
     }
     t.eq(_deploy(res, "cert-manager").spec.template.spec.nodeSelector, expected)
 
-def test_image_reference(t):
+def test_image_reference(t: T) -> None:
     values = {
         "imageRegistry": "registry.example.com",
         "imageNamespace": "",
@@ -283,28 +287,25 @@ def test_image_reference(t):
     solver = "registry.example.com/cert-manager-acmesolver:" + t.package.app_version
     t.contains(controller.args, "--acme-http01-solver-image=" + solver)
 
-def test_host_network_needs_another_port(t):
+def test_host_network_needs_another_port(t: T) -> None:
     host_network = {"webhook": {"hostNetwork": True}}
     t.fails(lambda: _render(t, host_network), "10250 is the kubelet port")
     res = _render(t, {"webhook": {"hostNetwork": True, "securePort": 10260}})
     spec = _deploy(res, "cert-manager-webhook").spec.template.spec
     t.eq((spec.hostNetwork, spec.dnsPolicy), (True, "ClusterFirstWithHostNet"))
 
-def test_unknown_values_are_rejected(t):
+def test_unknown_values_are_rejected(t: T) -> None:
     t.fails(lambda: _render(t, {"replicas": 2}), "replicas")
 
-def test_component_names(t):
-    # Unit test of a helper with a fake ctx.
-    ctx = struct(
-        release = struct(name = "x" * 60),
-        package = struct(name = "cert-manager"),
-        values = struct(fullnameOverride = None),
-    )
-    name = component_name(ctx, "startupapicheck")
+def test_component_names(t: T) -> None:
+    # A long release name: component names are truncated to 63 characters.
+    res = t.render(name = "x" * 60, namespace = NS)
+    job = find(_phase(res, "startupapicheck").objects, kind = "Job")
+    name = job.metadata.name
     t.true(len(name) <= 63, name)
     t.true(name.endswith("-startupapicheck"), name)
 
-def test_policy(t):
+def test_policy(t: T) -> None:
     # Only the chart's deliberate gaps: no default resources (PIRI002) and no
     # readiness probe on the leader-elected controller and cainjector (PIRI004).
     for res in [_render(t), _render(t, {"crds": {"enabled": True}})]:
@@ -319,7 +320,7 @@ def test_policy(t):
         ]
         t.eq(sorted(set(pairs)), expected)
 
-def test_policy_with_resources(t):
+def test_policy_with_resources(t: T) -> None:
     resources = {
         "requests": {"cpu": "10m", "memory": "64Mi"},
         "limits": {"memory": "256Mi"},

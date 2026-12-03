@@ -22,25 +22,26 @@ _DATA_VOLUME = "data"
 _TLS_VOLUME = "tls"
 _SPIFFE_VOLUME = "spiffe-workload-api"
 
-def _spiffe_socket_dir(v):
+def _spiffe_socket_dir(v: Values) -> str:
     path = v.spiffe.endpointSocket.removeprefix("unix://")
     return path[:path.rfind("/")]
 
-def _bool_flag(value):
+def _bool_flag(value: bool) -> str:
     return "true" if value else "false"
 
-def podinfo_args(ctx, cache_server = None):
+def podinfo_args(ctx: Ctx, cache_server: str | None = None) -> list[str]:
     """The podinfo command line. cache_server overrides values.cache."""
     v = ctx.values
     service = v.service
     spiffe = v.spiffe
-    args = [
+    args: list[str] = [
         "./podinfo",
         "--port=%d" % service.httpPort,
         "--prefix=%s" % v.prefix,
     ]
-    if v.host:
-        args.append("--host=" + v.host)
+    host = v.host
+    if host != None and host:
+        args.append("--host=" + host)
     if v.tls.enabled:
         args.append("--secure-port=%d" % v.tls.port)
 
@@ -62,7 +63,7 @@ def podinfo_args(ctx, cache_server = None):
     args.extend(["--backend-url=" + backend for backend in v.backends])
 
     cache = cache_server or v.cache
-    if cache:
+    if cache != None and cache:
         args.append("--cache-server=" + cache)
 
     args.append("--level=" + v.logLevel)
@@ -81,18 +82,25 @@ def podinfo_args(ctx, cache_server = None):
     args.extend(v.extraArgs)
     return args
 
-def _env(v):
+def _env(v: Values) -> list[Any]:
     variables = [
         ("PODINFO_UI_MESSAGE", v.ui.message),
         ("PODINFO_UI_LOGO", v.ui.logo),
         ("PODINFO_UI_COLOR", v.ui.color),
         ("PODINFO_BACKEND_URL", v.backend),
     ]
-    env = [{"name": name, "value": value} for name, value in variables if value]
+    env: list[Any] = [
+        {"name": name, "value": value}
+        for name, value in variables
+        if value
+    ]
     env.extend(v.extraEnvs)
     return env
 
-def _container_port(name, port, host_port = None):
+def _container_port(
+        name: str,
+        port: int,
+        host_port: int | None = None) -> dict[str, Any]:
     return {
         "name": name,
         "containerPort": port,
@@ -100,7 +108,7 @@ def _container_port(name, port, host_port = None):
         "protocol": "TCP",
     }
 
-def _ports(v):
+def _ports(v: Values) -> list[dict[str, Any]]:
     ports = [_container_port(HTTP_PORT_NAME, v.service.httpPort, v.service.hostPort)]
     if v.tls.enabled:
         ports.append(_container_port(HTTPS_PORT_NAME, v.tls.port, v.tls.hostPort))
@@ -110,7 +118,7 @@ def _ports(v):
         ports.append(_container_port(GRPC_PORT_NAME, v.service.grpcPort))
     return ports
 
-def _probe(ctx, path, probe):
+def _probe(ctx: Ctx, path: str, probe: Any) -> dict[str, Any]:
     address = "localhost:%d%s" % (ctx.values.service.httpPort, http_path(ctx, path))
     return exec_probe(
         ["podcli", "check", "http", address],
@@ -121,7 +129,7 @@ def _probe(ctx, path, probe):
         period = probe.periodSeconds,
     )
 
-def _security_context(v):
+def _security_context(v: Values) -> Any:
     if v.securityContext:
         return v.securityContext
     if v.service.hostPort or v.tls.hostPort:
@@ -132,8 +140,8 @@ def _security_context(v):
         }
     return None
 
-def _volume_mounts(v):
-    mounts = [{"name": _DATA_VOLUME, "mountPath": "/data"}]
+def _volume_mounts(v: Values) -> list[dict[str, Any]]:
+    mounts: list[dict[str, Any]] = [{"name": _DATA_VOLUME, "mountPath": "/data"}]
     if v.spiffe.enabled:
         mount = {
             "name": _SPIFFE_VOLUME,
@@ -150,9 +158,9 @@ def _volume_mounts(v):
         mounts.append(mount)
     return mounts
 
-def _volumes(ctx):
+def _volumes(ctx: Ctx) -> list[dict[str, Any]]:
     v = ctx.values
-    volumes = [{"name": _DATA_VOLUME, "emptyDir": {}}]
+    volumes: list[dict[str, Any]] = [{"name": _DATA_VOLUME, "emptyDir": {}}]
     if v.spiffe.enabled:
         volume = {
             "name": _SPIFFE_VOLUME,
@@ -167,7 +175,7 @@ def _volumes(ctx):
         volumes.append(volume)
     return volumes
 
-def podinfo_container(ctx, cache_server = None):
+def podinfo_container(ctx: Ctx, cache_server: str | None = None) -> Container:
     v = ctx.values
     startup = v.probes.startup
     tag = v.image.tag or ctx.package.app_version
@@ -186,9 +194,9 @@ def podinfo_container(ctx, cache_server = None):
         volumeMounts = _volume_mounts(v),
     )
 
-def _topology_spread(ctx, selector):
+def _topology_spread(ctx: Ctx, selector: dict[str, str]) -> list[Any]:
     """The constraints, with podinfo's selector where a constraint has none."""
-    constraints = []
+    constraints: list[Any] = []
     for constraint in ctx.values.topologySpreadConstraints:
         constraint = dict(constraint)
         if "labelSelector" not in constraint:
@@ -196,7 +204,7 @@ def _topology_spread(ctx, selector):
         constraints.append(constraint)
     return constraints
 
-def deployment(ctx, cache_server = None):
+def deployment(ctx: Ctx, cache_server: str | None = None) -> Deployment:
     v = ctx.values
     labels = standard_labels(ctx)
     selector = selector_labels(ctx)

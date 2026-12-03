@@ -1,10 +1,10 @@
 load("@std//names", "fullname")
 load("//lib/redis.star", "redis")
 
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     return redis(ctx)
 
-def notes(ctx):
+def notes(ctx: Ctx) -> str:
     address = "tcp://%s.%s:%d" % (
         fullname(ctx),
         ctx.release.namespace,

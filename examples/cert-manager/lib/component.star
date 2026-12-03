@@ -26,7 +26,11 @@ METRICS_PORT = 9402
 METRICS_PORT_NAME = "http-metrics"
 METRICS_PATH = "/metrics"
 
-def service_account(ctx, comp, component):
+def _or_empty(items: list[Any] | None) -> list[Any]:
+    """items, or [] for None."""
+    return items if items != None else []
+
+def service_account(ctx: Ctx, comp: Any, component: str) -> ServiceAccount | None:
     """The component's ServiceAccount, or None when serviceAccount.create is false."""
     service_account_values = comp.serviceAccount
     if not service_account_values.create:
@@ -43,13 +47,18 @@ def service_account(ctx, comp, component):
         imagePullSecrets = global_values(ctx).imagePullSecrets or None,
     )
 
-def service_monitor_enabled(ctx):
+def service_monitor_enabled(ctx: Ctx) -> bool:
     """Whether a ServiceMonitor is rendered: the flag is set and the API is served."""
     prometheus = ctx.values.prometheus
     enabled = prometheus.enabled and prometheus.servicemonitor.enabled
     return enabled and ctx.kube.has(MONITORING_API)
 
-def config_map(ctx, comp, component, api_version, kind):
+def config_map(
+        ctx: Ctx,
+        comp: Any,
+        component: str,
+        api_version: str,
+        kind: str) -> ConfigMap | None:
     """The --config file of a component, or None when comp.config is empty."""
     if not comp.config:
         return None
@@ -62,7 +71,12 @@ def config_map(ctx, comp, component, api_version, kind):
         data = {"config.yaml": yaml.encode(config)},
     )
 
-def pod_spec(ctx, comp, component, containers, volumes = None):
+def pod_spec(
+        ctx: Ctx,
+        comp: Any,
+        component: str,
+        containers: list[Any],
+        volumes: list[Any] | None = None) -> dict[str, Any]:
     """Pod-level fields every component shares."""
     global_ = global_values(ctx)
     spread = comp.get("topologySpreadConstraints")
@@ -89,10 +103,10 @@ def pod_spec(ctx, comp, component, containers, volumes = None):
         "topologySpreadConstraints": spread or None,
         "runtimeClassName": comp.runtimeClassName or global_.runtimeClassName or None,
         "priorityClassName": global_.priorityClassName or None,
-        "volumes": ((volumes or []) + list(comp.volumes)) or None,
+        "volumes": (_or_empty(volumes) + list(comp.volumes)) or None,
     }
 
-def config_volume(ctx, comp, component):
+def config_volume(ctx: Ctx, comp: Any, component: str) -> tuple[list[Any], list[Any]]:
     """The config volume and mount when comp.config is set: ([volume], [mount])."""
     if not comp.config:
         return [], []
@@ -101,14 +115,14 @@ def config_volume(ctx, comp, component):
         [{"name": "config", "mountPath": CONFIG_DIR}],
     )
 
-def container_env(comp, extra = None):
+def container_env(comp: Any, extra: list[Any] | None = None) -> list[Any]:
     pod_namespace = {
         "name": "POD_NAMESPACE",
         "valueFrom": {"fieldRef": {"fieldPath": "metadata.namespace"}},
     }
-    return [pod_namespace] + list(comp.extraEnv) + (extra or [])
+    return [pod_namespace] + list(comp.extraEnv) + _or_empty(extra)
 
-def leader_election_args(ctx):
+def leader_election_args(ctx: Ctx) -> list[str]:
     leader_election = global_values(ctx).leaderElection
     args = ["--leader-election-namespace=" + leader_election.namespace]
     optional = [
@@ -119,11 +133,11 @@ def leader_election_args(ctx):
     args.extend([flag + value for flag, value in optional if value])
     return args
 
-def deployment(ctx, comp, component, pod):
+def deployment(ctx: Ctx, comp: Any, component: str, pod: dict[str, Any]) -> Deployment:
     """A component Deployment around a pod spec."""
     component_labels = labels(ctx, component)
 
-    scrape = {}
+    scrape: dict[str, str] = {}
     if ctx.values.prometheus.enabled and not service_monitor_enabled(ctx):
         scrape = {
             "prometheus.io/path": METRICS_PATH,
@@ -153,7 +167,10 @@ def deployment(ctx, comp, component, pod):
         },
     )
 
-def pod_disruption_budget(ctx, comp, component):
+def pod_disruption_budget(
+        ctx: Ctx,
+        comp: Any,
+        component: str) -> PodDisruptionBudget | None:
     """The component's PodDisruptionBudget, or None when it is disabled."""
     pod_disruption_budget_values = comp.podDisruptionBudget
     if not pod_disruption_budget_values.enabled:
@@ -179,7 +196,7 @@ def pod_disruption_budget(ctx, comp, component):
         },
     )
 
-def network_policies(ctx, comp, component):
+def network_policies(ctx: Ctx, comp: Any, component: str) -> list[NetworkPolicy]:
     """The component's allow-ingress and allow-egress NetworkPolicies, when enabled."""
     network_policy = comp.networkPolicy
     if not network_policy.enabled:

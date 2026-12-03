@@ -23,7 +23,7 @@ DATA_DIR = "/data"
 DATA_VOLUME = "data"
 CONFIG_VOLUME = "config"
 
-def redis_conf(v):
+def redis_conf(v: Any) -> str:
     """The redis.conf contents: a bounded cache with no persistence."""
     lines = [
         "maxmemory %s" % v.maxMemory,
@@ -35,7 +35,7 @@ def redis_conf(v):
     lines.extend(v.extraConfig)
     return "\n".join(lines) + "\n"
 
-def _container(ctx):
+def _container(ctx: Ctx) -> dict[str, Any]:
     v = ctx.values
     tag = v.image.tag or ctx.package.app_version
     return {
@@ -60,7 +60,7 @@ def _container(ctx):
         ],
     }
 
-def _pod_spec(ctx, config):
+def _pod_spec(ctx: Ctx, config: ConfigMap) -> dict[str, Any]:
     v = ctx.values
     return {
         "automountServiceAccountToken": False,
@@ -83,7 +83,7 @@ def _pod_spec(ctx, config):
         ],
     }
 
-def redis(ctx):
+def redis(ctx: Ctx) -> list[ConfigMap | Deployment | Service]:
     v = ctx.values
     name = fullname(ctx)
     labels = standard_labels(ctx)

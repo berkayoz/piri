@@ -6,7 +6,7 @@ load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 load("//lib/names.star", "GRPC_PORT_NAME", "HTTPS_PORT_NAME", "HTTP_PORT_NAME")
 
-def _service_port(name, port, node_port = None):
+def _service_port(name: str, port: int, node_port: int | None = None) -> dict[str, Any]:
     """A Service port that targets the container port of the same name."""
     return {
         "name": name,
@@ -16,7 +16,7 @@ def _service_port(name, port, node_port = None):
         "protocol": "TCP",
     }
 
-def service(ctx):
+def service(ctx: Ctx) -> Service:
     v = ctx.values
     is_node_port = v.service.type == "NodePort"
     is_load_balancer = v.service.type == "LoadBalancer"
@@ -50,7 +50,7 @@ def service(ctx):
         },
     )
 
-def ingress(ctx, svc):
+def ingress(ctx: Ctx, svc: Service) -> Ingress:
     """The Ingress that routes every configured host and path to svc's HTTP port."""
     v = ctx.values
     http_port = [p for p in svc.spec.ports if p.name == HTTP_PORT_NAME][0]

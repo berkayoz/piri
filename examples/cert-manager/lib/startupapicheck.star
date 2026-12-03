@@ -19,7 +19,7 @@ load("//lib/rbac.star", "rbac_name", "role_and_binding", "rule")
 
 COMPONENT = "startupapicheck"
 
-def _container(ctx):
+def _container(ctx: Ctx) -> Container:
     comp = ctx.values.startupapicheck
     return Container(
         name = ctx.package.name + "-startupapicheck",
@@ -32,7 +32,7 @@ def _container(ctx):
         volumeMounts = comp.volumeMounts or None,
     )
 
-def _job(ctx):
+def _job(ctx: Ctx) -> Job:
     comp = ctx.values.startupapicheck
     pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx)])
     pod["restartPolicy"] = "OnFailure"
@@ -61,7 +61,7 @@ def _job(ctx):
         },
     )
 
-def _rbac(ctx):
+def _rbac(ctx: Ctx) -> list[Any]:
     comp = ctx.values.startupapicheck
     return role_and_binding(
         ctx,
@@ -72,10 +72,10 @@ def _rbac(ctx):
         annotations = comp.rbac.annotations or None,
     )
 
-def startupapicheck(ctx):
+def startupapicheck(ctx: Ctx) -> list[Any]:
     """The objects of the startupapicheck phase: ServiceAccount, RBAC and Job."""
     comp = ctx.values.startupapicheck
-    objs = [service_account(ctx, comp, COMPONENT)]
+    objs: list[Any] = [service_account(ctx, comp, COMPONENT)]
     if global_values(ctx).rbac.create:
         objs.extend(_rbac(ctx))
     objs.append(_job(ctx))

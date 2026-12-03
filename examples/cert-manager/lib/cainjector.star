@@ -1,5 +1,6 @@
 """The cert-manager CA injector: Deployment, metrics Service, RBAC."""
 
+load("@k8s//apps/v1", "Deployment")
 load("@k8s//core/v1", "Container", "Service")
 load(
     "//lib/component.star",
@@ -37,7 +38,7 @@ load(
 
 COMPONENT = "cainjector"
 
-def _args(ctx):
+def _args(ctx: Ctx) -> list[str]:
     v = ctx.values
     comp = v.cainjector
     args = ["--v=%d" % global_values(ctx).logLevel]
@@ -51,7 +52,7 @@ def _args(ctx):
         args.append("--metrics-listen-address=0")
     return args
 
-def _container(ctx, mounts):
+def _container(ctx: Ctx, mounts: list[Any]) -> Container:
     v = ctx.values
     comp = v.cainjector
     metrics_port = {
@@ -71,13 +72,13 @@ def _container(ctx, mounts):
         volumeMounts = (mounts + list(comp.volumeMounts)) or None,
     )
 
-def _deployment(ctx):
+def _deployment(ctx: Ctx) -> Deployment:
     comp = ctx.values.cainjector
     volumes, mounts = config_volume(ctx, comp, COMPONENT)
     pod = pod_spec(ctx, comp, COMPONENT, [_container(ctx, mounts)], volumes)
     return deployment(ctx, comp, COMPONENT, pod)
 
-def _service(ctx):
+def _service(ctx: Ctx) -> Service:
     comp = ctx.values.cainjector
     return Service(
         metadata = {
@@ -94,7 +95,7 @@ def _service(ctx):
         },
     )
 
-def _rbac(ctx):
+def _rbac(ctx: Ctx) -> list[Any]:
     comp = ctx.values.cainjector
     name = component_name(ctx, COMPONENT)
     sa_name = service_account_name(ctx, comp, COMPONENT)
@@ -135,7 +136,7 @@ def _rbac(ctx):
     objs.extend(leases)
     return objs
 
-def _metrics_rbac(ctx):
+def _metrics_rbac(ctx: Ctx) -> list[Any]:
     """Access to the metrics server's dynamic CA Secret.
 
     Rendered only when that Secret is in the release namespace.
@@ -155,10 +156,10 @@ def _metrics_rbac(ctx):
         service_account_name(ctx, comp, COMPONENT),
     )
 
-def cainjector(ctx):
+def cainjector(ctx: Ctx) -> list[Any]:
     v = ctx.values
     comp = v.cainjector
-    objs = [
+    objs: list[Any] = [
         service_account(ctx, comp, COMPONENT),
         config_map(
             ctx,

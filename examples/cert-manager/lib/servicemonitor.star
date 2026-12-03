@@ -8,7 +8,7 @@ load("//lib/webhook.star", WEBHOOK = "COMPONENT")
 # The components that serve metrics through a Service.
 _COMPONENTS = [CAINJECTOR, CONTROLLER, WEBHOOK]
 
-def _selector(ctx):
+def _selector(ctx: Ctx) -> dict[str, Any]:
     """Matches the metrics Services of every component of this release."""
     return {
         "matchExpressions": [
@@ -30,7 +30,7 @@ def _selector(ctx):
         ],
     }
 
-def servicemonitor(ctx):
+def servicemonitor(ctx: Ctx) -> ServiceMonitor:
     servicemonitor_values = ctx.values.prometheus.servicemonitor
 
     instance = servicemonitor_values.prometheusInstance

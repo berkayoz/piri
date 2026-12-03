@@ -9,20 +9,20 @@ CERT_DIR = "/tmp/tls-certs"
 
 _ISSUER_GROUP = "cert-manager.io"
 
-def uses_secret(ctx):
+def uses_secret(ctx: Ctx) -> bool:
     """Whether metrics-server reads its certificate from a Secret.
 
     That is every tls.type except metrics-server.
     """
     return ctx.values.tls.type != "metrics-server"
 
-def secret_name(ctx):
+def secret_name(ctx: Ctx) -> str:
     tls = ctx.values.tls
     if tls.type == "existingSecret":
         return tls.existingSecret.name
     return fullname(ctx)
 
-def tls_args(ctx):
+def tls_args(ctx: Ctx) -> list[str]:
     if not uses_secret(ctx):
         return []
     return [
@@ -30,7 +30,7 @@ def tls_args(ctx):
         "--tls-private-key-file=%s/tls.key" % CERT_DIR,
     ]
 
-def dns_names(ctx):
+def dns_names(ctx: Ctx) -> list[str]:
     host = "%s.%s" % (fullname(ctx), ctx.release.namespace)
     return [
         host,
@@ -38,26 +38,27 @@ def dns_names(ctx):
         "%s.svc.%s" % (host, ctx.values.tls.clusterDomain),
     ]
 
-def cert_manager(ctx):
+def cert_manager(ctx: Ctx) -> list[Any]:
     """The self-signed Issuer (unless an existing one is used) and the Certificate."""
     cert_manager_values = ctx.values.tls.certManager
     name = fullname(ctx)
 
+    issuer: Issuer | None = None
     if cert_manager_values.existingIssuer.enabled:
-        issuer = None
         issuer_ref = {
             "name": cert_manager_values.existingIssuer.name,
             "kind": cert_manager_values.existingIssuer.kind,
             "group": _ISSUER_GROUP,
         }
     else:
-        issuer = Issuer(
+        self_signed = Issuer(
             metadata = metadata(ctx, name + "-issuer"),
             spec = {"selfSigned": {}},
         )
+        issuer = self_signed
         issuer_ref = {
-            "name": issuer.metadata.name,
-            "kind": issuer.kind,
+            "name": self_signed.metadata.name,
+            "kind": self_signed.kind,
             "group": _ISSUER_GROUP,
         }
 

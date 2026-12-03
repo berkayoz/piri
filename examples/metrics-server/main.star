@@ -13,10 +13,10 @@ load(
     "service",
 )
 
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     v = ctx.values
     svc = service(ctx)
-    objs = [
+    objs: list[Any] = [
         svc,
         deployment(ctx),
     ]
@@ -42,7 +42,7 @@ def main(ctx):
 
     return objs
 
-def notes(ctx):
+def notes(ctx: Ctx) -> str:
     v = ctx.values
     installed = "Metrics Server %s is installed as %s/%s." % (
         ctx.package.app_version,

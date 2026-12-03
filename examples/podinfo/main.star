@@ -13,7 +13,7 @@ load("//lib/scaling.star", "hpa", "pdb", "wants_pdb")
 load("//lib/serviceaccount.star", "service_account")
 load("//lib/servicemonitor.star", "metrics_service_monitor")
 
-def _redis(ctx):
+def _redis(ctx: Ctx) -> tuple[RenderResult, str]:
     """Renders the redis dependency; returns (result, cache server address)."""
     v = ctx.values
     values = v.redis.config.to_dict()
@@ -25,11 +25,11 @@ def _redis(ctx):
     svc = res.find(kind = "Service")
     return res, "tcp://%s:%d" % (svc.metadata.name, svc.spec.ports[0].port)
 
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    objs = []
+    objs: list[Any] = []
 
-    cache_server = None
+    cache_server: str | None = None
     if v.redis.enabled:
         res, cache_server = _redis(ctx)
         objs.append(res)
@@ -67,7 +67,7 @@ def main(ctx):
 
     return objs
 
-def notes(ctx):
+def notes(ctx: Ctx) -> str:
     v = ctx.values
     name = fullname(ctx)
     namespace = ctx.release.namespace

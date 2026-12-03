@@ -1,8 +1,8 @@
-load("@std//schema", "s")
+load("@std//schema", "Schema", "s")
 
 # Flags the package assembles from typed values. Setting them through `args`
 # too would pass them twice, so validate() rejects that.
-MANAGED_FLAGS = {
+MANAGED_FLAGS: dict[str, str] = {
     "--secure-port": ".containerPort",
     "--cert-dir": "(fixed: /tmp, the tmp volume)",
     "--kubelet-preferred-address-types": ".kubelet.preferredAddressTypes",
@@ -74,7 +74,7 @@ _int_or_percent = s.one_of(
 
 _PORT_RANGE = {"minimum": 1, "maximum": 65535}
 
-def _https_probe(path, initial_delay):
+def _https_probe(path: str, initial_delay: int) -> Schema:
     return s.k8s(
         "core/v1",
         "Probe",
@@ -87,7 +87,7 @@ def _https_probe(path, initial_delay):
         },
     )
 
-def _quantity(default, doc):
+def _quantity(default: str, doc: str) -> Schema:
     return s.string(default = default, format = "quantity", doc = doc)
 
 schema = s.object(
@@ -437,13 +437,13 @@ schema = s.object(
     ),
 )
 
-def _flag_name(arg):
+def _flag_name(arg: str) -> str:
     return arg.split("=", 1)[0]
 
-def validate(v):
-    errors = []
+def validate(v: Values) -> list[Any]:
+    errors: list[Any] = []
 
-    def err(path, msg):
+    def err(path: str, msg: str) -> None:
         errors.append(s.error(path, msg))
 
     for index, arg in enumerate(v.args):

@@ -13,7 +13,7 @@ MISSING_CERTIFICATE_API = (
     "no Certificate is rendered (pass --api-versions {api})"
 ).format(api = API)
 
-def certificate(ctx):
+def certificate(ctx: Ctx) -> Certificate:
     certificate_values = ctx.values.certificate
     return Certificate(
         metadata = {"name": fullname(ctx), "labels": standard_labels(ctx)},
