@@ -212,3 +212,24 @@ func TestPackageReproducibleAndRenderable(t *testing.T) {
 		t.Fatalf("render of the archive differs (code %d): %s", code, errOut)
 	}
 }
+
+// lint checks the types of every file, also those no render loads (a
+// library's), and reports a static error once, not once per render.
+func TestLintChecksTypes(t *testing.T) {
+	lib := filepath.Join(t.TempDir(), "lib")
+	run(t, "init", lib, "--library")
+	os.WriteFile(filepath.Join(lib, "lib.star"), []byte("def hello(name: str) -> str:\n    return name\n\ndef bad() -> str:\n    return hello(1)\n"), 0o644)
+	out, _, code := run(t, "lint", lib)
+	if code == 0 || !strings.Contains(out, "error[types]: in call to 'hello()', parameter 'name' got value of type 'int', want 'str'") {
+		t.Fatalf("library lint:\n%s", out)
+	}
+
+	app := filepath.Join(t.TempDir(), "app")
+	run(t, "init", app)
+	os.WriteFile(filepath.Join(app, "lib", "extra.star"), []byte("load(\"@k8s//core/v1\", \"ConfigMap\")\n\ndef cm() -> ConfigMap:\n    return ConfigMap(metdata = {})\n"), 0o644)
+	os.WriteFile(filepath.Join(app, "main.star"), []byte("load(\"//lib/app.star\", \"deployment\")\nload(\"//lib/extra.star\", \"cm\")\n\ndef main(ctx: Ctx) -> list[Any]:\n    return [deployment(ctx), cm()]\n"), 0o644)
+	out, _, code = run(t, "lint", app)
+	if code == 0 || strings.Count(out, "got unexpected keyword argument: metdata") != 1 {
+		t.Fatalf("app lint should report the error once:\n%s", out)
+	}
+}

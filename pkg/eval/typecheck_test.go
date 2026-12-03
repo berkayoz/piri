@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go.starlark.net/starlark"
+	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/diag"
 	"piri.dev/piri/pkg/schema"
@@ -250,5 +251,32 @@ func TestValidateIsChecked(t *testing.T) {
 	_, _, err := e.Schema(e.Root())
 	if err == nil || !strings.Contains(err.Error(), "'v' of type 'Values' does not have field 'replcas'") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// Analyze types the expressions of unannotated code (inference mode),
+// tolerates undefined names, and reports the errors piri reports.
+func TestAnalyze(t *testing.T) {
+	files := map[string]string{
+		"schema.star": "load(\"@std//schema\", \"s\")\n\nschema = s.object(replicas = s.int(default = 1))\n",
+	}
+	e, _ := newEval(t, files)
+	src := "load(\"@k8s//core/v1\", \"Container\")\n\ndef main(ctx):\n    v = ctx.values\n    c = Container(name = \"a\")\n    return [v.replicas, c.image, undefined_yet]\n\nx: int = \"s\"\n"
+	f, err := FileOptions.Parse("main.star", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := e.Analyze(e.Root(), "main.star", []byte(src), f)
+	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Error(), "undefined: undefined_yet") {
+		t.Errorf("errors = %v", a.Errors)
+	}
+	ret := f.Stmts[1].(*syntax.DefStmt).Body[2].(*syntax.ReturnStmt).Result.(*syntax.ListExpr)
+	for i, want := range []string{"int", "str"} {
+		if got := a.Type(ret.List[i]); got == nil || got.String() != want {
+			t.Errorf("type of %d = %v, want %s", i, got, want)
+		}
+	}
+	if got := a.Type(ret.List[2]); got != nil {
+		t.Errorf("undefined name has type %v", got)
 	}
 }

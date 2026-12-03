@@ -25,6 +25,25 @@ type lintReport struct {
 	// files names the package file a finding without a source location
 	// is about (for the language server).
 	files map[*diag.Diagnostic]string
+	// static holds the static (types) errors reported so far: a file's
+	// type errors fail every render that loads it, but are reported once.
+	static map[string]bool
+}
+
+// once reports whether d is a static error already reported.
+func (r *lintReport) once(d *diag.Diagnostic) bool {
+	if d.Stage != "types" {
+		return false
+	}
+	key := d.Location.String() + "\x00" + d.Message
+	if r.static[key] {
+		return true
+	}
+	if r.static == nil {
+		r.static = map[string]bool{}
+	}
+	r.static[key] = true
+	return false
 }
 
 // fileWarnf adds a warning about a package file.
@@ -39,7 +58,10 @@ func (r *lintReport) fileWarnf(file, format string, args ...any) {
 }
 
 func (r *lintReport) add(d *diag.Diagnostic, note string) {
-	if note != "" {
+	if r.once(d) {
+		return
+	}
+	if note != "" && d.Stage != "types" {
 		c := *d
 		c.Notes = append(append([]string(nil), d.Notes...), note)
 		d = &c
@@ -141,6 +163,13 @@ func lintPackage(g *globals, f *renderFlags, dir string) *lintReport {
 			r.errorf("%s: %v", file, err)
 		} else if changed {
 			r.fileWarnf(file, "%s is not formatted (run piri fmt)", file)
+		}
+	}
+	// Static errors of every file, including those no render loads.
+	if req, err := f.request(g, dir); err == nil {
+		req.Debug = nil
+		for _, d := range render.Check(req) {
+			r.add(d, "")
 		}
 	}
 	if m.Spec.Type != "application" {
