@@ -23,7 +23,10 @@ func (v *Value) StarlarkType() st.Type { return SchemaType }
 
 var _ starlark.TypedValue = (*Value)(nil)
 
-var schemaEnv = startype.Env(SchemaType)
+var (
+	schemaEnv       = startype.Env(SchemaType)
+	schemaTypeValue = starlark.NewTypeValue(st.WrapType("Schema", SchemaType))
+)
 
 // commonParams are the keyword arguments of every s.* function (common).
 // def is the type of the default.

@@ -24,6 +24,7 @@ The guide has four goals, and when two rules conflict, these decide:
 - [Building objects](#building-objects)
 - [The values schema](#the-values-schema)
 - [main and notes](#main-and-notes)
+- [Types](#types)
 - [Tests](#tests)
 - [Comments and docstrings](#comments-and-docstrings)
 - [Checklist](#checklist)
@@ -252,10 +253,10 @@ last one:
 
 ```starlark
 def role_and_binding(
-        ctx,
-        name,
-        rules,
-        namespace = None):
+        ctx: Ctx,
+        name: str,
+        rules: list[Any],
+        namespace: str | None = None) -> list[Any]:
 ```
 
 Don't use a mutable default (`volumes = []`). Use `None`, and write
@@ -414,7 +415,7 @@ When a name is needed in two files, such as a Secret that one object writes
 and another mounts, give it a function in `lib/names.star`:
 
 ```starlark
-def tls_secret_name(ctx):
+def tls_secret_name(ctx: Ctx) -> str:
     """The Secret holding the TLS key pair (also the Certificate's secretName)."""
     return ctx.values.tls.secretName or fullname(ctx, suffix = "tls")
 ```
@@ -433,7 +434,7 @@ should default to `doc = ""`, which renders the same as no doc.
 ```starlark
 _PORT_RANGE = {"minimum": 1, "maximum": 65535}
 
-def _port(default, doc):
+def _port(default: int, doc: str) -> Schema:
     return s.int(default = default, doc = doc, **_PORT_RANGE)
 
 _int_or_percent = s.one_of(
@@ -643,11 +644,11 @@ empty-string default only when upstream treats `""` as a meaningful value.
 ## main and notes
 
 ```starlark
-def main(ctx):
+def main(ctx: Ctx) -> list[Any]:
     v = ctx.values
     sa = service_account(ctx)
     deploy = deployment(ctx, sa)
-    objs = [sa, deploy]
+    objs: list[Any] = [sa, deploy]
 
     if v.service.enabled:
         svc = service(ctx)
@@ -691,6 +692,43 @@ def main(ctx):
   `API` in `lib/certificate.star`).
 - `notes(ctx)` returns short, copy-pasteable instructions. Build them as a
   list of lines. Longer text goes in `files/`.
+
+## Types
+
+piri checks Starlark types: annotations before a file runs, and calls to
+annotated functions while it runs. Constructor arguments and the fields of
+objects are checked even in unannotated code, so `Container(imagee = ...)`
+fails at `piri lint` even in a branch that the default values never take.
+Annotating a function turns on full checking inside it.
+
+- **Annotate every `def`**: each parameter and the result.
+  `def main(ctx: Ctx) -> list[Any]:`, `def notes(ctx: Ctx) -> str:`,
+  `def validate(v: Values) -> list[Any]:`, `def test_x(t: T) -> None:`.
+- **Use the names piri gives you.** `Ctx` is the package's ctx and `Values`
+  its values (`ctx.values`); `T` is the test helper and `RenderResult` what
+  `t.render()` returns; `Quantity` is what `quantity.parse()` returns. A
+  constructor is also a type: `-> Container`, `-> list[Deployment | Service]`.
+  `@std//lifecycle` exports `Phase`, `@std//images` exports `ImageRef`.
+- **Prefer the precise type to `Any`**: `-> Deployment`, not `-> Any`, and
+  `dict[str, str]` for labels. Schema helpers return `Schema`, which
+  `@std//schema` exports. Use `Any` for what has no name: a values
+  subsection passed as a parameter (`hpa` in `_hpa(hpa)`), and lists that
+  mix objects of different kinds (`main`'s result).
+- **Annotate collections that you fill later**: `env: list[Any] = []`,
+  `labels: dict[str, str] = {}`. A variable's type comes from its first
+  value: an unannotated `[]` is a list of nothing, and `objs = [sa, deploy]`
+  is a list of ServiceAccounts and Deployments, which a Service can't join.
+- **Optional values are `T | None`.** A value with `optional = True` and no
+  default may be `None`, and a typed function must handle that. The checker
+  learns that a name isn't `None` only from a comparison with `None`, so
+  write `if tag != None and tag:` rather than `if tag:` when the body needs
+  a `str`, and `x if x != None else default` rather than `x or default` when
+  the result must not be `None`.
+- **Reading a field of an object gives the field's type**, even though an
+  unset field reads as `None`. Set a field before you read through it
+  (`deploy.spec.template.spec.containers`).
+- **Give module constants their type** when it isn't obvious from the
+  value: `_MANAGED_FLAGS: list[str] = [...]`.
 
 ## Tests
 
@@ -748,6 +786,7 @@ def main(ctx):
 Before you push a package:
 
 - [ ] `piri fmt`, `piri lint` and `piri test` pass.
+- [ ] Every `def` has annotated parameters and a result type.
 - [ ] No line is longer than 88 columns:
       `find . -name '*.star' | xargs awk 'length > 88 {print FILENAME ":" FNR}'`
       (`piri lint` doesn't check this).

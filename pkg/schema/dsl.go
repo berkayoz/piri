@@ -46,7 +46,8 @@ type Hooks struct {
 	CRD func(thread *starlark.Thread, groupVersion, kind string) (*types.TypeDef, error)
 }
 
-// Module returns the @std//schema module, which exports `s`.
+// Module returns the @std//schema module, which exports `s` and the type
+// name Schema.
 func Module(b *types.Bundle, hooks Hooks) starlark.StringDict {
 	d := &dsl{bundle: b, hooks: hooks}
 	members := starlark.StringDict{
@@ -65,7 +66,10 @@ func Module(b *types.Bundle, hooks Hooks) starlark.StringDict {
 		"crd":    dslFunc("crd", d.crd),
 		"error":  dslFunc("error", schemaError),
 	}
-	return starlark.StringDict{"s": &starlarkstruct.Module{Name: "s", Members: members}}
+	return starlark.StringDict{
+		"s":      &starlarkstruct.Module{Name: "s", Members: members},
+		"Schema": schemaTypeValue,
+	}
 }
 
 type dsl struct {
