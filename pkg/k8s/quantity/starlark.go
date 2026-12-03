@@ -7,6 +7,9 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
+	"go.starlark.net/types"
+
+	"piri.dev/piri/pkg/startype"
 )
 
 // Value is a quantity as a Starlark value (the result of quantity.parse).
@@ -20,6 +23,7 @@ var (
 	_ starlark.HasUnary   = Value{}
 	_ starlark.Comparable = Value{}
 	_ starlark.HasAttrs   = Value{}
+	_ starlark.TypedValue = Value{}
 )
 
 func (v Value) String() string        { return v.Q.String() }
@@ -143,7 +147,7 @@ func FromStarlark(x starlark.Value) (Quantity, error) {
 var Module = &starlarkstruct.Module{
 	Name: "quantity",
 	Members: starlark.StringDict{
-		"parse": starlark.NewBuiltin("quantity.parse", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		"parse": startype.Func("quantity.parse", "(x: str | int | float | Quantity, /) -> Quantity", startype.Env(Type), func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			var x starlark.Value
 			if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &x); err != nil {
 				return nil, err
@@ -156,3 +160,56 @@ var Module = &starlarkstruct.Module{
 		}),
 	},
 }
+
+// Type is the static type of quantity values, Quantity: q + q and q - q
+// are quantities, q * n and q / n (n an int or float) too, and quantities
+// are ordered among themselves.
+var Type types.Type = quantityType{}
+
+type quantityType struct{ types.Base }
+
+var (
+	_ types.HasFields     = quantityType{}
+	_ types.HasBinary     = quantityType{}
+	_ types.HasComparable = quantityType{}
+	_ startype.Fielded    = quantityType{}
+	_ startype.Documented = quantityType{}
+)
+
+func (quantityType) String() string { return "Quantity" }
+func (quantityType) Doc() string {
+	return "A Kubernetes resource quantity (quantity.parse): q + q, q - q, q * n, q / n, comparisons. Assigned to a field, it is stored in canonical form."
+}
+
+var quantityFields = map[string]struct {
+	t   types.Type
+	doc string
+}{
+	"value":       {types.Int, "The value rounded up to an integer."},
+	"milli_value": {types.Int, "The value in thousandths, rounded up."},
+	"format":      {types.Str, `The suffix format: "DecimalSI", "BinarySI" or "DecimalExponent".`},
+}
+
+func (quantityType) Field(name string, _ types.Context) types.Type { return quantityFields[name].t }
+func (quantityType) FieldDoc(name string) string                   { return quantityFields[name].doc }
+func (quantityType) FieldNames() []string                          { return []string{"format", "milli_value", "value"} }
+
+func (quantityType) Binary(op syntax.Token, that types.Type, thisLeft bool) types.Type {
+	if that == Type {
+		if op == syntax.PLUS || op == syntax.MINUS {
+			return Type
+		}
+		return nil
+	}
+	if that == types.Int || that == types.Float {
+		if op == syntax.STAR || op == syntax.SLASH && thisLeft {
+			return Type
+		}
+	}
+	return nil
+}
+
+func (quantityType) ComparableWith(that types.Type, _ types.Context) bool { return that == Type }
+
+// StarlarkType reports Quantity.
+func (v Value) StarlarkType() types.Type { return Type }

@@ -88,3 +88,49 @@ func TestFailedLoadReportsTheLoad(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// Typed objects and constructors have static types. Objects accept what
+// they convert on assignment (dicts, sequences of dicts), but not other
+// kinds of objects.
+func TestKubernetesTypes(t *testing.T) {
+	ok := `load("@k8s//apps/v1", "Deployment")
+load("@k8s//core/v1", "Container", "Service")
+
+def container(name: str) -> Container:
+    c = Container(name = name, image = "nginx")
+    c.ports = [{"containerPort": 80}]
+    c.resources = {"limits": {"cpu": quantity.parse("100m")}}
+    c.resources.requests = {"memory": "64Mi"}
+    c.env = []
+    c.env.append({"name": "A", "value": "1"})
+    return c
+
+def deployment(name: str) -> Deployment:
+    d = Deployment(metadata = {"name": name})
+    d.spec = {"replicas": 1, "template": {"spec": {}}}
+    d.spec.template.spec.containers = [container(name), {"name": "side"}]
+    n: int = d.spec.replicas
+    s: str = d["metadata"]["name"]
+    if "spec" in d:
+        pass
+    return d
+
+x = deployment("web")
+`
+	e, _ := newEval(t, map[string]string{"ok.star": ok})
+	if _, err := e.LoadModule("ok.star"); err != nil {
+		t.Fatal(e.FormatError(err))
+	}
+	for src, want := range map[string]string{
+		"def f(d: Deployment) -> Deployment:\n    return d\n\ny = f(Service())\n": "parameter 'd' got value of type 'Service', want 'Deployment'",
+		"y: Container = Container(name = \"a\")\ny.namee = \"b\"\n":               "does not have field 'namee'",
+		"z = Container(ports = [{\"containerPort\": 80}], image = 1)\n":           "parameter 'image' got value of type 'int', want 'str | None'",
+		"def g(c: Container) -> int:\n    return c.name\n":                        "g() declares return type 'int' but may return 'str'",
+		"def h(d: Deployment) -> None:\n    d[\"specc\"] = {}\n":                  `'d' of type 'Deployment' has no key "specc"`,
+	} {
+		e, _ := newEval(t, map[string]string{"m.star": "load(\"@k8s//apps/v1\", \"Deployment\")\nload(\"@k8s//core/v1\", \"Container\", \"Service\")\n\n" + src})
+		if got := loadErr(t, e, "m.star"); !strings.Contains(got, want) {
+			t.Errorf("%s:\ngot:\n%s\nwant %q", src, got, want)
+		}
+	}
+}

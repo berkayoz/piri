@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
@@ -23,13 +24,16 @@ type Converter struct {
 	// objects converted from such a dict keep its position.
 	DictPos func(*starlark.Dict) (syntax.Position, bool)
 	modules map[string]starlark.StringDict
-	ctors   map[*types.TypeDef]*starlark.Builtin
+	ctors   map[*types.TypeDef]*Constructor
 	kinds   map[*types.TypeDef]*KindConstructor
+
+	typesOnce sync.Once
+	types     *typeCache
 }
 
 // NewConverter returns a Converter for the bundle.
 func NewConverter(b *types.Bundle) *Converter {
-	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*starlark.Builtin{}, kinds: map[*types.TypeDef]*KindConstructor{}}
+	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*Constructor{}, kinds: map[*types.TypeDef]*KindConstructor{}}
 }
 
 // Constructors returns the kind constructors for a set of CRD kinds keyed
@@ -41,7 +45,7 @@ func (c *Converter) Constructors(defs map[string]*types.TypeDef) starlark.String
 	for name, def := range defs {
 		k, ok := c.kinds[def]
 		if !ok {
-			k = &KindConstructor{conv: c, name: name, def: def, fn: c.constructor(name, def)}
+			k = &KindConstructor{conv: c, name: name, def: def, fn: c.constructor(name, def).Builtin}
 			c.kinds[def] = k
 		}
 		m[name] = k
@@ -84,8 +88,8 @@ func (c *Converter) Module(path string) (starlark.StringDict, error) {
 	return m, nil
 }
 
-func (c *Converter) constructor(name string, def *types.TypeDef) *starlark.Builtin {
-	return starlark.NewBuiltin(name, func(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+func (c *Converter) constructor(name string, def *types.TypeDef) *Constructor {
+	b := starlark.NewBuiltin(name, func(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if len(args) > 0 {
 			return nil, fmt.Errorf("%s: fields must be passed as keyword arguments (e.g. %s(metadata = {...}))", name, name)
 		}
@@ -120,6 +124,7 @@ func (c *Converter) constructor(name string, def *types.TypeDef) *starlark.Built
 		}
 		return o, nil
 	})
+	return &Constructor{Builtin: b, typ: c.ObjectType(def, name)}
 }
 
 func (c *Converter) newObject(def *types.TypeDef, typeName string) *Object {

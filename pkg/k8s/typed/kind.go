@@ -56,7 +56,7 @@ func (k *KindConstructor) Attr(name string) (starlark.Value, error) {
 }
 
 // subConstructor returns the constructor for a nested type, one per type.
-func (c *Converter) subConstructor(name string, def *types.TypeDef) *starlark.Builtin {
+func (c *Converter) subConstructor(name string, def *types.TypeDef) *Constructor {
 	if ctor, ok := c.ctors[def]; ok {
 		return ctor
 	}

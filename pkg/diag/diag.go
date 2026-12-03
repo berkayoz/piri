@@ -162,15 +162,17 @@ func (l List) Error() string {
 	return strings.Join(parts, "\n")
 }
 
-var didYouMean = regexp.MustCompile(` \(did you mean ("[^"]*")\?\)`)
+var didYouMean = regexp.MustCompile(` \(did you mean (?:"([^"]*)"|'([^']*)')\?\)`)
 
-// SplitHint moves a trailing ` (did you mean "x"?)` out of a message.
+// SplitHint moves a trailing ` (did you mean "x"?)` (or 'x', as the type
+// checker writes it) out of a message.
 func SplitHint(msg string) (string, string) {
-	m := didYouMean.FindStringSubmatchIndex(msg)
+	m := didYouMean.FindStringSubmatch(msg)
 	if m == nil {
 		return msg, ""
 	}
-	return msg[:m[0]] + msg[m[1]:], "did you mean " + msg[m[2]:m[3]] + "?"
+	loc := didYouMean.FindStringIndex(msg)
+	return msg[:loc[0]] + msg[loc[1]:], "did you mean " + strconv.Quote(m[1]+m[2]) + "?"
 }
 
 // New returns an error diagnostic for stage with a plain message. A

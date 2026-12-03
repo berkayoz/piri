@@ -80,14 +80,18 @@ func (e *Evaluator) typeErrors(errs types.ErrorList) diag.List {
 	for _, te := range sorted {
 		d := diag.New("types", te.Msg)
 		d.Location, d.Excerpt = e.Locate(te.Pos, "")
+		// "x.f does not have field" errors are at the dot: point at f.
+		if c := d.Location.Col; c > 0 && c <= len(d.Excerpt) && d.Excerpt[c-1] == '.' {
+			d.Location.Col++
+		}
 		d.Location.Span = wordSpan(d.Excerpt, d.Location.Col)
 		out = append(out, d)
 	}
 	return out
 }
 
-// wordSpan is the length of the identifier (or the operator) at the
-// 1-based column col of line, for underlining.
+// wordSpan is the length of the dotted name (x, x.f.g) at the 1-based
+// column col of line, for underlining.
 func wordSpan(line string, col int) int {
 	i := col - 1
 	if i < 0 || i >= len(line) {
@@ -97,7 +101,7 @@ func wordSpan(line string, col int) int {
 		return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 	}
 	j := i
-	for j < len(line) && isWord(line[j]) {
+	for j < len(line) && (isWord(line[j]) || line[j] == '.' && j+1 < len(line) && isWord(line[j+1]) && j > i) {
 		j++
 	}
 	return j - i
