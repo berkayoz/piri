@@ -6,6 +6,7 @@ import (
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/eval"
 	"piri.dev/piri/pkg/k8s/crd"
@@ -149,10 +150,13 @@ func (d *DepResult) Phases() []*Phase { return d.phases }
 func (d *DepResult) String() string {
 	return fmt.Sprintf("RenderResult(%s, %d objects)", d.label, countObjects(d.phases))
 }
-func (d *DepResult) Type() string          { return "RenderResult" }
-func (d *DepResult) Freeze()               {}
-func (d *DepResult) Truth() starlark.Bool  { return starlark.True }
-func (d *DepResult) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: RenderResult") }
+func (d *DepResult) Type() string { return "RenderResult" }
+
+// StarlarkType reports RenderResult.
+func (d *DepResult) StarlarkType() types.Type { return eval.RenderResultType }
+func (d *DepResult) Freeze()                  {}
+func (d *DepResult) Truth() starlark.Bool     { return starlark.True }
+func (d *DepResult) Hash() (uint32, error)    { return 0, fmt.Errorf("unhashable type: RenderResult") }
 
 func (d *DepResult) AttrNames() []string {
 	return []string{"filter", "find", "map", "notes", "objects", "phases"}

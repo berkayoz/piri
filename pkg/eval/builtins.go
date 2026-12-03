@@ -15,9 +15,11 @@ import (
 	"go.starlark.net/lib/json"
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/render/canon"
+	"piri.dev/piri/pkg/startype"
 )
 
 // Universe returns the names predeclared in every piri Starlark file, in
@@ -25,23 +27,66 @@ import (
 // see docs/11-security.md#sandbox-guarantees. eval_test.go pins this list.
 func (e *Evaluator) universe() starlark.StringDict {
 	return starlark.StringDict{
-		"struct":   starlark.NewBuiltin("struct", starlarkstruct.Make),
-		"json":     json.Module,
+		"struct":   structFunc{startype.Func("struct", "(**kwargs: Any) -> struct", nil, starlarkstruct.Make)},
+		"json":     jsonModule,
 		"yaml":     yamlModule,
 		"base64":   base64Module,
 		"hash":     hashModule,
 		"semver":   semverModule,
 		"duration": durationModule,
 		"quantity": quantity.Module,
-		"warn":     starlark.NewBuiltin("warn", e.warnBuiltin),
+		"warn":     startype.Func("warn", "(msg: str, /) -> None", nil, e.warnBuiltin),
 		posBuiltin: starlark.NewBuiltin(posBuiltin, e.atBuiltin),
 	}
 }
 
+// signatures are the static types of the members of the universe modules.
+var signatures = map[string]string{
+	"json.encode":        "(x: Any, /) -> str",
+	"json.encode_indent": "(x: Any, /, *, prefix: str = ..., indent: str = ...) -> str",
+	"json.decode":        "(x: str, /, default: Any = ...) -> Any",
+	"json.indent":        "(str: str, /, *, prefix: str = ..., indent: str = ...) -> str",
+	"yaml.encode":        "(x: Any, /) -> str",
+	"yaml.decode":        "(s: str, /) -> Any",
+	"yaml.decode_all":    "(s: str, /) -> list[Any]",
+	"base64.encode":      "(s: str | bytes, url: bool = ...) -> str",
+	"base64.decode":      "(s: str, url: bool = ...) -> str",
+	"hash.sha256":        "(s: str | bytes, /) -> str",
+	"hash.fnv32":         "(s: str | bytes, /) -> str",
+	"semver.parse":       "(s: str, /) -> Version",
+	"semver.compare":     "(a: str, b: str, /) -> int",
+	"semver.matches":     "(version: str, constraint: str, /) -> bool",
+	"duration.parse":     "(s: str, /) -> int | float",
+}
+
+// VersionType is the type of semver.parse results.
+var VersionType = startype.NewRecord("Version", "A semantic version (semver.parse).", func(r *startype.Record) {
+	r.Define("major", types.Int, "The major version.")
+	r.Define("minor", types.Int, "The minor version.")
+	r.Define("patch", types.Int, "The patch version.")
+	r.Define("prerelease", types.Str, `The pre-release suffix ("" if none).`)
+	r.Define("string", types.Str, "The version as a string.")
+})
+
+var sigEnv = startype.Env(VersionType)
+
+// jsonModule is go.starlark.net/lib/json with static types.
+var jsonModule = func() *starlarkstruct.Module {
+	m := &starlarkstruct.Module{Name: "json", Members: starlark.StringDict{}}
+	for k, v := range json.Module.Members {
+		m.Members[k] = startype.Typed(v.(*starlark.Builtin), signatures["json."+k], sigEnv)
+	}
+	return m
+}()
+
 func module(name string, fns map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlarkstruct.Module {
 	m := &starlarkstruct.Module{Name: name, Members: starlark.StringDict{}}
 	for k, fn := range fns {
-		m.Members[k] = starlark.NewBuiltin(name+"."+k, fn)
+		sig, ok := signatures[name+"."+k]
+		if !ok {
+			panic("no signature for " + name + "." + k)
+		}
+		m.Members[k] = startype.Func(name+"."+k, sig, sigEnv, fn)
 	}
 	return m
 }
@@ -164,13 +209,13 @@ var hashModule = module("hash", map[string]func(*starlark.Thread, *starlark.Buil
 })
 
 func semverStruct(v *semver.Version) starlark.Value {
-	return starlarkstruct.FromStringDict(starlark.String("semver"), starlark.StringDict{
+	return startype.NewRecordValue(VersionType, "semver", starlark.StringDict{
 		"major":      starlark.MakeUint64(v.Major()),
 		"minor":      starlark.MakeUint64(v.Minor()),
 		"patch":      starlark.MakeUint64(v.Patch()),
 		"prerelease": starlark.String(v.Prerelease()),
 		"string":     starlark.String(v.String()),
-	})
+	}, nil)
 }
 
 var semverModule = module("semver", map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error){

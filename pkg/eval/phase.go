@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"go.starlark.net/starlark"
+
+	"piri.dev/piri/pkg/startype"
 )
 
 // Built-in phases.
@@ -64,6 +66,11 @@ func oneOf(fn, arg, v string, allowed []string) error {
 	}
 	return fmt.Errorf("%s: %s must be one of %s, got %q", fn, arg, strings.Join(allowed, ", "), v)
 }
+
+// phaseFunc is phase() of @std//lifecycle.
+var phaseFunc = startype.Func("phase",
+	"(name: str, objects: Collection[Any], order: int = ..., when: Collection[str] | None = ..., wait: str = ..., timeout: str = ..., cleanup: str = ..., on_failure: str = ...) -> Phase",
+	startype.Env(PhaseType), phaseBuiltin)
 
 func phaseBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (

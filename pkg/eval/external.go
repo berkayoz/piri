@@ -12,11 +12,11 @@ import (
 	"strings"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/resolve"
+	"piri.dev/piri/pkg/startype"
 )
 
 // External files are Starlark files that don't belong to a package: a
@@ -181,6 +181,7 @@ func (e *Evaluator) AddExternal(id, file string, files Sources, extra starlark.S
 		own:    types,
 		deps:   map[string]*Scope{},
 		ext:    &external{files: files, main: main, dir: dir, predecl: predecl},
+		types:  &scopeTypes{},
 	}
 	// External scopes have a node only for its path (the @crd cache key).
 	s.Node = &resolve.Node{Path: id}
@@ -196,26 +197,12 @@ func (e *Evaluator) LoadExternal(s *Scope) (starlark.StringDict, error) {
 // ExternalCtx is the ctx of transforms and policy functions (docs/06):
 // release, kube and the root package's values. There are no deps or files.
 func (e *Evaluator) ExternalCtx(vals starlark.Value, rel Release) starlark.Value {
-	v := e.opts.Profile.Version
 	if vals == nil {
 		vals = starlark.None
 	}
-	ctx := starlarkstruct.FromStringDict(starlark.String("ctx"), starlark.StringDict{
-		"values": vals,
-		"release": starlarkstruct.FromStringDict(starlark.String("release"), starlark.StringDict{
-			"name":      starlark.String(rel.Name),
-			"namespace": starlark.String(rel.Namespace),
-		}),
-		"kube": starlarkstruct.FromStringDict(starlark.String("kube"), starlark.StringDict{
-			"version": starlarkstruct.FromStringDict(starlark.String("version"), starlark.StringDict{
-				"major":  starlark.MakeUint64(v.Major()),
-				"minor":  starlark.MakeUint64(v.Minor()),
-				"patch":  starlark.MakeUint64(v.Patch()),
-				"string": starlark.String(v.String()),
-			}),
-			"has": starlark.NewBuiltin("ctx.kube.has", e.kubeHas),
-		}),
-	})
-	ctx.Freeze()
-	return ctx
+	return startype.NewRecordValue(e.externalCtxType(), "ctx", starlark.StringDict{
+		"values":  vals,
+		"release": e.releaseValue(rel),
+		"kube":    e.kubeValue(),
+	}, nil)
 }

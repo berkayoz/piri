@@ -7,6 +7,7 @@ import (
 	"go.starlark.net/starlarkstruct"
 
 	"piri.dev/piri/pkg/k8s/typed"
+	"piri.dev/piri/pkg/startype"
 )
 
 // objectsNative is predeclared as __objects in @std files only. It gives
@@ -14,7 +15,7 @@ import (
 // even when a CRD field of the same name shadows the method on the object
 // (fields win over methods).
 var objectsNative = &starlarkstruct.Module{Name: "__objects", Members: starlark.StringDict{
-	"get": starlark.NewBuiltin("objects.get", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	"get": startype.Func("objects.get", "(o: Mapping[str, Any], key: str, default: Any = ..., /) -> Any", nil, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var o, key starlark.Value
 		var dflt starlark.Value = starlark.None
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 2, &o, &key, &dflt); err != nil {
@@ -33,21 +34,21 @@ var objectsNative = &starlarkstruct.Module{Name: "__objects", Members: starlark.
 		}
 		return v, nil
 	}),
-	"copy": starlark.NewBuiltin("objects.copy", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	"copy": startype.Func("objects.copy", "(o: Any, /) -> Any", nil, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var o starlark.Value
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &o); err != nil {
 			return nil, err
 		}
 		return typed.DeepCopy(o), nil
 	}),
-	"to_dict": starlark.NewBuiltin("objects.to_dict", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	"to_dict": startype.Func("objects.to_dict", "(o: Any, /) -> dict[str, Any]", nil, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var o starlark.Value
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &o); err != nil {
 			return nil, err
 		}
 		return typed.ToStarlarkDict(o)
 	}),
-	"merge": starlark.NewBuiltin("objects.merge", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	"merge": startype.Func("objects.merge", "(o: Mapping[str, Any], patch: Mapping[str, Any], /) -> None", nil, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var o, patch starlark.Value
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 2, &o, &patch); err != nil {
 			return nil, err

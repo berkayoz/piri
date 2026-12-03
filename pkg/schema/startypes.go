@@ -1,0 +1,282 @@
+package schema
+
+// Static types: the s.* functions are typed built-ins, and the values a
+// schema describes (ctx.values) have types derived from the schema.
+
+import (
+	"sort"
+	"strings"
+	"sync"
+
+	"go.starlark.net/starlark"
+	st "go.starlark.net/types"
+
+	"piri.dev/piri/pkg/k8s/types"
+	"piri.dev/piri/pkg/startype"
+)
+
+// SchemaType is the static type of the values the s.* functions return.
+var SchemaType = startype.NewRecord("Schema", "A values schema node, made by the s.* functions of @std//schema.", nil)
+
+// StarlarkType reports Schema.
+func (v *Value) StarlarkType() st.Type { return SchemaType }
+
+var _ starlark.TypedValue = (*Value)(nil)
+
+var schemaEnv = startype.Env(SchemaType)
+
+// commonParams are the keyword arguments of every s.* function (common).
+// def is the type of the default.
+func commonParams(def string) string {
+	return "default: " + def + " | None = ..., optional: bool = ..., doc: str = ..., deprecated: str = ..., sensitive: bool = ..., examples: Sequence[Any] = ..."
+}
+
+var dslSignatures = map[string]string{
+	"string": "(*, min_len: int = ..., max_len: int = ..., pattern: str = ..., format: str = ..., " + commonParams("str") + ") -> Schema",
+	"int":    "(*, minimum: int | float = ..., maximum: int | float = ..., " + commonParams("int") + ") -> Schema",
+	"number": "(*, minimum: int | float = ..., maximum: int | float = ..., " + commonParams("int | float") + ") -> Schema",
+	"bool":   "(*, " + commonParams("bool") + ") -> Schema",
+	"any":    "(*, " + commonParams("Any") + ") -> Schema",
+	"enum":   "(*values: str | int | float | bool, " + commonParams("str | int | float | bool") + ") -> Schema",
+	"list":   "(item: Schema, /, *, min_items: int = ..., max_items: int = ..., unique: bool = ..., " + commonParams("Sequence[Any]") + ") -> Schema",
+	"map":    "(item: Schema, /, *, " + commonParams("Mapping[str, Any]") + ") -> Schema",
+	// Fields are keyword arguments too: an option name holds a field
+	// when its value is a schema.
+	"object": "(*, additional: bool | Schema = ..., default: Mapping[str, Any] | None | Schema = ..., optional: bool | Schema = ..., doc: str | Schema = ..., deprecated: str | Schema = ..., sensitive: bool | Schema = ..., examples: Sequence[Any] | Schema = ..., **fields: Schema) -> Schema",
+	"one_of": "(*alternatives: Schema, " + commonParams("Any") + ") -> Schema",
+	"k8s":    "(groupversion: str, type: str, /, *, " + commonParams("Mapping[str, Any]") + ") -> Schema",
+	"dep":    "(alias: str, /, *, " + commonParams("Mapping[str, Any]") + ") -> Schema",
+	"crd":    "(groupversion: str, kind: str, /, *, " + commonParams("Mapping[str, Any]") + ") -> Schema",
+	"error":  `(path: str, message: str) -> struct[{"path": str, "message": str}]`,
+}
+
+func dslFunc(name string, fn builtinFn) *starlark.Builtin {
+	return startype.Func("s."+name, dslSignatures[name], schemaEnv, fn)
+}
+
+// Types of values.
+
+// typeCell holds the static type of a schema node (Schema.typ). It is a
+// pointer, so a copied node (s.dep) shares its original's type.
+type typeCell struct {
+	once sync.Once
+	t    st.Type
+}
+
+var cellsMu sync.Mutex
+
+func cell(s *Schema) *typeCell {
+	cellsMu.Lock()
+	defer cellsMu.Unlock()
+	if s.typ == nil {
+		s.typ = &typeCell{}
+	}
+	return s.typ
+}
+
+// ValuesTypeOf returns the static type of the values root schema s
+// describes (ctx.values). It is named Values.
+func ValuesTypeOf(s *Schema) st.Type { return valueType(s, "Values") }
+
+// valueType returns the type of a value of schema node s (not None: see
+// fieldType). name names object types.
+func valueType(s *Schema, name string) st.Type {
+	c := cell(s)
+	c.once.Do(func() { c.t = computeValueType(s, name) })
+	return c.t
+}
+
+// fieldType is the type of a value of s where it may be missing: its
+// value type, or None when the schema allows it to be absent.
+func fieldType(s *Schema, name string) st.Type {
+	t := valueType(s, name)
+	if nullable(s) {
+		return st.Union(t, st.None)
+	}
+	return t
+}
+
+// nullable reports whether a value of s may be None after defaulting
+// (applier.walkNode): an optional value without a default, or a None
+// default.
+func nullable(s *Schema) bool {
+	if s.HasDefault {
+		return s.Default == nil
+	}
+	return s.Optional
+}
+
+var (
+	numberT   = st.Union(st.Int, st.Float)
+	anyDict   = st.Dict(st.Str, st.Any)
+	anyList   = st.List(st.Any)
+	k8sScalar = map[string]st.Type{
+		types.KindString:      st.Str,
+		types.KindInteger:     st.Int,
+		types.KindNumber:      numberT,
+		types.KindBoolean:     st.Bool,
+		types.KindIntOrString: st.Union(st.Int, st.Str),
+		types.KindQuantity:    st.Union(st.Str, st.Int, st.Float),
+		types.KindObject:      anyDict,
+		types.KindMap:         anyDict,
+		types.KindArray:       anyList,
+	}
+)
+
+func computeValueType(s *Schema, name string) st.Type {
+	switch s.Kind {
+	case String:
+		return st.Str
+	case Int:
+		return st.Int
+	case Number:
+		return numberT
+	case Bool:
+		return st.Bool
+	case Enum:
+		var ts []st.Type
+		for _, v := range s.EnumValues {
+			switch v.(type) {
+			case string:
+				ts = append(ts, st.Str)
+			case int64:
+				ts = append(ts, st.Int)
+			case float64:
+				ts = append(ts, st.Float)
+			case bool:
+				ts = append(ts, st.Bool)
+			}
+		}
+		return st.Union(ts...)
+	case List:
+		return st.List(fieldType(s.Items, name+"[]"))
+	case Map:
+		return st.Dict(st.Str, fieldType(s.Items, name+"[]"))
+	case Object:
+		return &ValuesType{s: s, name: name}
+	case OneOf:
+		ts := make([]st.Type, len(s.Alternatives))
+		for i, a := range s.Alternatives {
+			ts[i] = valueType(a, name)
+		}
+		return st.Union(ts...)
+	case K8s:
+		// Values of Kubernetes types are plain data (Freeze).
+		if s.K8sField != nil {
+			if t, ok := k8sScalar[s.K8sField.Kind]; ok {
+				return t
+			}
+		}
+	}
+	return st.Any
+}
+
+// ValuesType is the static type of a values object: ctx.values (named
+// Values) or an object in it (Values.image).
+type ValuesType struct {
+	st.Base
+	s    *Schema
+	name string
+}
+
+var (
+	_ st.HasFields         = (*ValuesType)(nil)
+	_ st.HasConstIndex     = (*ValuesType)(nil)
+	_ st.HasSupertypes     = (*ValuesType)(nil)
+	_ startype.Fielded     = (*ValuesType)(nil)
+	_ startype.Documented  = (*ValuesType)(nil)
+	_ starlark.TypedValue  = (*Struct)(nil)
+	_ st.HasAssignableFrom = (*ValuesType)(nil)
+)
+
+// Schema returns the object schema.
+func (t *ValuesType) Schema() *Schema { return t.s }
+
+func (t *ValuesType) String() string { return t.name }
+func (t *ValuesType) Doc() string    { return t.s.Doc }
+
+var valuesMethods = map[string]st.Type{
+	"get":     startype.Sig("(name: str, default: Any = ..., /) -> Any", nil),
+	"to_dict": startype.Sig("() -> dict[str, Any]", nil),
+}
+
+func (t *ValuesType) Field(name string, _ st.Context) st.Type {
+	if f, ok := t.s.Fields[name]; ok {
+		return fieldType(f, t.name+"."+name)
+	}
+	if m, ok := valuesMethods[name]; ok {
+		return m
+	}
+	if t.s.Additional {
+		return st.Any
+	}
+	return nil
+}
+
+func (t *ValuesType) FieldDoc(name string) string {
+	if f, ok := t.s.Fields[name]; ok {
+		return f.Doc
+	}
+	switch name {
+	case "get":
+		return "v.get(name, default = None): the field's value, or default if it is None."
+	case "to_dict":
+		return "v.to_dict(): the values as a plain dict."
+	}
+	return ""
+}
+
+func (t *ValuesType) FieldNames() []string {
+	names := make([]string, 0, len(t.s.Fields)+2)
+	for k := range t.s.Fields {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return append(names, "get", "to_dict")
+}
+
+// IndexType gives v["field"] the field's type (without None: indexing a
+// missing value fails rather than giving None).
+func (t *ValuesType) IndexType(key string, _ st.Context) (st.Type, bool) {
+	if f, ok := t.s.Fields[key]; ok {
+		return valueType(f, t.name+"."+key), true
+	}
+	return nil, !t.s.Additional
+}
+
+// Values objects are read-only mappings (they can be passed where a dict
+// is accepted, such as a Kubernetes field).
+func (t *ValuesType) Supertypes(st.Context) []st.Type {
+	return []st.Type{st.Mapping(st.Str, st.Any)}
+}
+
+// AssignableFrom accepts the values types of copies of the same schema
+// node (s.dep embeds a copy of a dependency's schema).
+func (t *ValuesType) AssignableFrom(t2 st.Type, _ st.Context) bool {
+	o, ok := t2.(*ValuesType)
+	return ok && sameFields(o.s, t.s)
+}
+
+func sameFields(a, b *Schema) bool {
+	if len(a.Fields) != len(b.Fields) || a.Additional != b.Additional {
+		return false
+	}
+	for k, f := range a.Fields {
+		if b.Fields[k] != f {
+			return false
+		}
+	}
+	return true
+}
+
+// StarlarkType returns the type of the values object.
+func (s *Struct) StarlarkType() st.Type {
+	if s.schema == nil {
+		return st.Any
+	}
+	name := "Values"
+	if s.path != "" {
+		name += "." + strings.TrimPrefix(s.path, ".")
+	}
+	return valueType(s.schema, name)
+}

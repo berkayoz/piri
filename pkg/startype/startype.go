@@ -22,15 +22,13 @@ import (
 
 // Sig parses a signature such as "(x: str, /, *, url: bool = ...) -> str"
 // (see types.ParseSignature). Names in it are resolved in env, then in
-// the universal type names. It panics on a malformed signature: they are
+// the universal type names and struct. It panics on a malformed signature: they are
 // written in Go source.
 func Sig(sig string, env map[string]types.Constructor) *types.GeneralCallable {
-	if env != nil {
-		full := maps.Clone(types.Universe)
-		maps.Copy(full, env)
-		env = full
-	}
-	t, err := types.ParseSignature(sig, env)
+	full := maps.Clone(types.Universe)
+	full["struct"] = types.StructConstructor
+	maps.Copy(full, env)
+	t, err := types.ParseSignature(sig, full)
 	if err != nil {
 		panic(fmt.Sprintf("startype: %v", err))
 	}
@@ -102,6 +100,9 @@ type Record struct {
 	// accept is the assignability of other types to this one (beyond
 	// the record itself), or nil.
 	accept func(t types.Type, ctx types.Context) bool
+	// Tag marks a family of records, for accept functions (for example,
+	// every package's Ctx).
+	Tag any
 }
 
 var (

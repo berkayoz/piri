@@ -10,9 +10,11 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
+	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/diag"
 	"piri.dev/piri/pkg/k8s/crd"
@@ -22,6 +24,7 @@ import (
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
+	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/stdlib"
 )
 
@@ -95,10 +98,14 @@ type Evaluator struct {
 	stack   []string
 	predecl starlark.StringDict
 	stdDecl starlark.StringDict
-	root    *Scope
-	scopes  map[string]*Scope // by node path
-	asts    map[string]*syntax.File
-	dictPos map[*starlark.Dict]syntax.Position
+	// genericDecl is predecl with the general Ctx type (startypes.go).
+	genericDecl starlark.StringDict
+	extCtxOnce  sync.Once
+	extCtx      *startype.Record
+	root        *Scope
+	scopes      map[string]*Scope // by node path
+	asts        map[string]*syntax.File
+	dictPos     map[*starlark.Dict]syntax.Position
 	// CRDs holds every CRD type in the tree (for Normalize).
 	CRDs *crd.Set
 	// DepRender renders an application dependency for ctx.deps.<alias>.render().
@@ -132,6 +139,8 @@ type Scope struct {
 	schema *schemaEntry
 	// ext holds the files of an external scope (AddExternal).
 	ext *external
+	// types are the static types of the scope (startypes.go).
+	types *scopeTypes
 }
 
 type schemaEntry struct {
@@ -204,8 +213,9 @@ func New(opts Options) (*Evaluator, error) {
 	e.thread = &starlark.Thread{Name: name, Load: e.load, Print: e.printer}
 	e.thread.SetMaxExecutionSteps(opts.MaxSteps)
 	e.predecl = e.universe()
+	e.genericDecl = withTypes(e.predecl, GenericCtx, nil)
 	e.stdDecl = starlark.StringDict{"__objects": objectsNative}
-	for k, v := range e.predecl {
+	for k, v := range e.genericDecl {
 		e.stdDecl[k] = v
 	}
 	return e, nil
@@ -213,7 +223,7 @@ func New(opts Options) (*Evaluator, error) {
 
 func (e *Evaluator) buildScopes() error {
 	err := e.opts.Root.Walk(func(n *resolve.Node) error {
-		s := &Scope{Node: n, Label: n.Label(), deps: map[string]*Scope{}, Types: crd.NewSet(), own: crd.NewSet()}
+		s := &Scope{Node: n, Label: n.Label(), deps: map[string]*Scope{}, Types: crd.NewSet(), own: crd.NewSet(), types: &scopeTypes{}}
 		if n.Path != "" {
 			s.prefix = "@" + n.Path + "//"
 		}
@@ -449,7 +459,7 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 	case key == "@std//schema":
 		return schema.Module(e.opts.Profile.Bundle, schema.Hooks{Dep: e.depSchema, CRD: e.crdType}), nil
 	case key == "@std//lifecycle":
-		return starlark.StringDict{"phase": starlark.NewBuiltin("phase", phaseBuiltin)}, nil
+		return starlark.StringDict{"phase": phaseFunc}, nil
 	case strings.HasPrefix(key, "@std//"):
 		name := strings.TrimPrefix(key, "@std//")
 		src, ok := stdlib.Source(name)
@@ -467,7 +477,11 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 			if !ok {
 				return nil, fmt.Errorf("load //%s: no such file next to %s", file, scope.ext.display(scope.ext.main))
 			}
-			return e.execSource(key, src, scope.ext.predecl)
+			var values types.Type
+			if e.root != nil && !e.root.Node.IsLibrary() {
+				values = e.typesOf(e.root).values
+			}
+			return e.execSource(key, src, withTypes(scope.ext.predecl, e.externalCtxType(), values))
 		}
 		src, err := scope.Package().ReadFile(file)
 		if err != nil {
@@ -476,7 +490,7 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 			}
 			return nil, fmt.Errorf("load %s: %v", key, err)
 		}
-		return e.execSource(key, src, e.predecl)
+		return e.execSource(key, src, e.predeclFor(scope, file))
 	}
 }
 

@@ -71,6 +71,8 @@ type Schema struct {
 	K8sType   string // "core/v1.ResourceRequirements"
 	K8sField  *types.Field
 	k8sBundle *types.Bundle
+	// typ is the static type of the values of this node (startypes.go).
+	typ *typeCell
 }
 
 // Problem is a values validation finding.

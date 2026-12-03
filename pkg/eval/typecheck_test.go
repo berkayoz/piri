@@ -5,7 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"go.starlark.net/starlark"
+
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/schema"
+	"piri.dev/piri/pkg/values"
 )
 
 // Type annotations are checked before a file runs, and the errors are
@@ -133,4 +137,103 @@ x = deployment("web")
 			t.Errorf("%s:\ngot:\n%s\nwant %q", src, got, want)
 		}
 	}
+}
+
+// Ctx and Values are the types of a package's ctx and values; @std files
+// see the general Ctx, to which every package's Ctx is assignable.
+func TestCtxAndValuesTypes(t *testing.T) {
+	files := map[string]string{
+		"schema.star": `load("@std//schema", "s")
+
+schema = s.object(
+    replicas = s.int(default = 1),
+    suffix = s.string(optional = True),
+    image = s.object(repo = s.string(default = "nginx")),
+)
+`,
+		"lib.star": `load("@std//names", "fullname")
+
+def name(ctx: Ctx) -> str:
+    v: Values = ctx.values
+    n: int = v.replicas
+    return fullname(ctx, suffix = v.image.repo) + str(n)
+
+def suffix(ctx: Ctx) -> str | None:
+    return ctx.values.suffix
+`,
+	}
+	e, _ := newEval(t, files)
+	g, err := e.LoadModule("lib.star")
+	if err != nil {
+		t.Fatal(e.FormatError(err))
+	}
+	sch, _, err := e.Schema(e.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vals, err := schemaValues(sch, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := e.NewCtx(vals, Release{Name: "r", Namespace: "n"})
+	v, err := e.Call(g["name"], ctx)
+	if err != nil {
+		t.Fatal(e.FormatError(err))
+	}
+	if v.String() != `"r-t-nginx1"` {
+		t.Errorf("name(ctx) = %s", v)
+	}
+
+	for src, want := range map[string]string{
+		"def f(ctx: Ctx) -> str:\n    return ctx.values.suffix\n":  "f() declares return type 'str' but may return 'str | None'",
+		"def f(ctx: Ctx) -> int:\n    return ctx.values.replcas\n": "'ctx.values' of type 'Values' does not have field 'replcas'",
+		"def f(ctx: Ctx) -> str:\n    return ctx.relase.name\n":    "'ctx' of type 'Ctx' does not have field 'relase'",
+		"def f(v: Values) -> str:\n    return v.image.tag\n":       "'v.image' of type 'Values.image' does not have field 'tag'",
+		"def f(ctx: Ctx) -> bool:\n    return ctx.kube.has(1)\n":   "parameter 'api' got value of type 'int', want 'str'",
+		"x = semver.parse(\"1.2.3\").majr\n":                       "does not have field 'majr'",
+		"x = struct(a = 1)\n\ny: struct[{\"a\": str}] = x\n":       "",
+	} {
+		files["m.star"] = src
+		e, _ := newEval(t, files)
+		_, err := e.LoadModule("m.star")
+		if want == "" {
+			if err != nil {
+				t.Errorf("%s: %v", src, e.FormatError(err))
+			}
+			continue
+		}
+		if err == nil {
+			t.Errorf("%s: no error, want %q", src, want)
+		} else if got := e.FormatError(err).Error(); !strings.Contains(got, want) {
+			t.Errorf("%s:\ngot:\n%s\nwant %q", src, got, want)
+		}
+	}
+}
+
+// The ctx of transforms and policies has its own type, with the root
+// package's values.
+func TestExternalCtxType(t *testing.T) {
+	e, _ := newEval(t, map[string]string{
+		"schema.star": "load(\"@std//schema\", \"s\")\n\nschema = s.object(replicas = s.int(default = 1))\n",
+	})
+	files := Sources{"t.star": "def transform(ctx: Ctx, objs: list[Any]) -> list[Any]:\n    n: int = ctx.values.replicas\n    return objs + [ctx.package]\n"}
+	s, err := e.AddExternal("transform.0", "transforms/t.star", files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.LoadExternal(s)
+	if err == nil || !strings.Contains(e.FormatError(err).Error(), "'ctx' of type 'Ctx' does not have field 'package'") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// schemaValues applies and freezes values, as a render does.
+func schemaValues(sch *schema.Schema, data map[string]any) (starlark.Value, error) {
+	v := values.New()
+	v.Data = data
+	applied := schema.Apply(sch, v)
+	if len(applied.Errors) > 0 {
+		return nil, applied.Errors[0]
+	}
+	return schema.Freeze(sch, applied.Data, schema.FreezeOptions{Order: applied.Order})
 }

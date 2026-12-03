@@ -1,0 +1,180 @@
+package eval
+
+// Static types of the values piri gives package code: ctx and its parts,
+// phases, dependency render results, and the universe modules.
+//
+// Every package file has two predeclared type names: Ctx, the type of the
+// package's ctx (whose values field has the type of the package's values
+// schema), and Values, the type of ctx.values. In @std and library files,
+// which run with the ctx of whichever package calls them, Ctx is the
+// general ctx type, whose values and deps are Any; every package's Ctx is
+// assignable to it. Transforms and policy files have the ctx of
+// ExternalCtx under the same name.
+
+import (
+	"sync"
+
+	"go.starlark.net/starlark"
+	"go.starlark.net/types"
+
+	"piri.dev/piri/pkg/schema"
+	"piri.dev/piri/pkg/startype"
+)
+
+// ctxTag marks the Ctx records of packages.
+type ctxTag struct{}
+
+var (
+	ReleaseType = startype.NewRecord("Release", "The release being rendered.", func(r *startype.Record) {
+		r.Define("name", types.Str, "The release name.")
+		r.Define("namespace", types.Str, "The release namespace.")
+	})
+	PackageInfoType = startype.NewRecord("PackageInfo", "The package's metadata, from piri.yaml.", func(r *startype.Record) {
+		r.Define("name", types.Str, "metadata.name of piri.yaml.")
+		r.Define("version", types.Str, "metadata.version of piri.yaml.")
+		r.Define("app_version", types.Str, `spec.appVersion of piri.yaml ("" if unset).`)
+	})
+	KubeVersionType = startype.NewRecord("KubeVersion", "The Kubernetes version of the kube profile.", func(r *startype.Record) {
+		r.Define("major", types.Int, "The major version (1).")
+		r.Define("minor", types.Int, "The minor version.")
+		r.Define("patch", types.Int, "The patch version.")
+		r.Define("string", types.Str, `The version as a string ("1.34.0").`)
+	})
+	KubeType = startype.NewRecord("Kube", "The target cluster, from the kube profile.", func(r *startype.Record) {
+		r.Define("version", KubeVersionType, "The Kubernetes version.")
+		r.Define("has", startype.Sig("(api: str, /) -> bool", nil),
+			`ctx.kube.has("group/version") or ctx.kube.has("group/version/Kind"): whether the profile's cluster serves the API.`)
+	})
+	FilesType = startype.NewRecord("Files", "The package's files/ directory.", func(r *startype.Record) {
+		r.Define("read", startype.Sig("(path: str, /) -> str", nil), "Reads a file under files/ as a string.")
+		r.Define("read_bytes", startype.Sig("(path: str, /) -> bytes", nil), "Reads a file under files/ as bytes.")
+		r.Define("glob", startype.Sig("(pattern: str, /) -> list[str]", nil), "The sorted paths under files/ matching a pattern.")
+	})
+	// PhaseType is the type of phase(...) values.
+	PhaseType = startype.NewRecord("Phase", "A lifecycle phase, made by phase() of @std//lifecycle.", nil)
+	// RenderResultType is the type of ctx.deps.<alias>.render() results.
+	RenderResultType = startype.NewRecord("RenderResult", "The objects and phases of a rendered dependency.", func(r *startype.Record) {
+		r.Define("notes", types.Str, "The dependency's notes(ctx), if it has one.")
+		r.Define("objects", startype.Sig("() -> list[Any]", nil), "Copies of the objects of every phase.")
+		r.Define("phases", startype.Sig(`() -> list[struct[{"name": str, "order": int, "when": list[str], "wait": str, "timeout": str, "cleanup": str, "on_failure": str, "objects": list[Any]}]]`, nil),
+			"The phases with their options and copies of their objects.")
+		r.Define("filter", startype.Sig("(fn: Callable, /) -> RenderResult", startype.Env(r)), "A result with the objects for which fn(obj) is true.")
+		r.Define("map", startype.Sig("(fn: Callable, /) -> RenderResult", startype.Env(r)), "A result with each object replaced by fn(obj) (an object, a list of objects, or None).")
+		r.Define("find", startype.Sig("(kind: str | None = ..., name: str | None = ..., namespace: str | None = ...) -> Any", nil), "A copy of the first object that matches, or None.")
+	})
+	DependencyType = startype.NewRecord("Dependency", "A dependency of the package.", func(r *startype.Record) {
+		r.Define("render", startype.Sig("(values: Mapping[str, Any] | None = ..., name: str | None = ...) -> RenderResult", startype.Env(RenderResultType)),
+			"Renders an application dependency with values; its release is <release>-<alias> unless name is given.")
+	})
+
+	// GenericCtx is the type of ctx in @std and library files: the ctx of
+	// any package.
+	GenericCtx = startype.NewRecord("Ctx", "The render context of a package.", func(r *startype.Record) {
+		defineCtx(r, types.Any, types.Any)
+	}).Accept(func(t types.Type, _ types.Context) bool {
+		r, ok := t.(*startype.Record)
+		return ok && r.Tag == ctxTag{}
+	})
+)
+
+func defineCtx(r *startype.Record, values, deps types.Type) {
+	r.Define("values", values, "The validated, defaulted values (frozen).")
+	r.Define("release", ReleaseType, "The release being rendered.")
+	r.Define("package", PackageInfoType, "The package's metadata, from piri.yaml.")
+	r.Define("kube", KubeType, "The target cluster, from the kube profile.")
+	r.Define("files", FilesType, "Read-only access to files/.")
+	r.Define("deps", deps, "The package's dependencies, by alias.")
+}
+
+// scopeTypes are the static types of one package scope.
+type scopeTypes struct {
+	once    sync.Once
+	ctx     *startype.Record
+	values  types.Type
+	deps    *startype.Record
+	predecl starlark.StringDict
+}
+
+// typesOf returns the types of a package scope: Ctx, Values and the
+// predeclared names of its files.
+func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
+	st := s.types
+	st.once.Do(func() {
+		st.values = types.Any
+		if !s.Node.IsLibrary() {
+			if sch, _, err := e.Schema(s); err == nil && sch != nil {
+				st.values = schema.ValuesTypeOf(sch)
+			}
+		}
+		st.deps = startype.NewRecord("Deps", "The dependencies of "+s.Label+", by alias.", func(r *startype.Record) {
+			for _, a := range s.Node.Aliases {
+				r.Define(a, DependencyType, "Dependency "+s.deps[a].Label+".")
+			}
+		})
+		st.ctx = startype.NewRecord("Ctx", "The render context of "+s.Label+".", func(r *startype.Record) {
+			defineCtx(r, st.values, st.deps)
+		})
+		st.ctx.Tag = ctxTag{}
+		st.predecl = withTypes(e.predecl, st.ctx, st.values)
+	})
+	return st
+}
+
+// predeclFor returns the predeclared names of a package file. The schema
+// file, which defines the values type, and library files get the general
+// Ctx.
+func (e *Evaluator) predeclFor(s *Scope, file string) starlark.StringDict {
+	if file == s.SchemaFile() || s.Node.IsLibrary() {
+		return e.genericDecl
+	}
+	return e.typesOf(s).predecl
+}
+
+// withTypes adds the type names Ctx (and Values, if not nil) to predecl.
+func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.StringDict {
+	out := make(starlark.StringDict, len(predecl)+2)
+	for k, v := range predecl {
+		out[k] = v
+	}
+	out["Ctx"] = starlark.NewTypeValue(types.WrapType("Ctx", ctx))
+	if values != nil {
+		out["Values"] = starlark.NewTypeValue(types.WrapType("Values", values))
+	}
+	return out
+}
+
+// externalCtxType is the type of the ctx of transforms and policies:
+// values of the root package, release and kube.
+func (e *Evaluator) externalCtxType() *startype.Record {
+	e.extCtxOnce.Do(func() {
+		values := types.Type(types.Any)
+		if e.root != nil && !e.root.Node.IsLibrary() {
+			values = e.typesOf(e.root).values
+		}
+		e.extCtx = startype.NewRecord("Ctx", "The context of transforms and policy functions.", func(r *startype.Record) {
+			r.Define("values", values, "The root package's validated, defaulted values (None if it has none).")
+			r.Define("release", ReleaseType, "The release being rendered.")
+			r.Define("kube", KubeType, "The target cluster, from the kube profile.")
+		})
+	})
+	return e.extCtx
+}
+
+// StarlarkType reports the dependencies' type.
+func (d *depsStruct) StarlarkType() types.Type { return d.types.deps }
+
+// StarlarkType reports Phase.
+func (p *Phase) StarlarkType() types.Type { return PhaseType }
+
+var (
+	_ starlark.TypedValue = (*depsStruct)(nil)
+	_ starlark.TypedValue = (*Phase)(nil)
+)
+
+// structFunc is the predeclared struct: the struct() function, and the
+// struct type constructor (struct[{"name": str}]).
+type structFunc struct{ *starlark.Builtin }
+
+func (structFunc) TypeConstructor() types.Constructor { return types.StructConstructor }
+
+var _ starlark.TypeConstructorValue = structFunc{}

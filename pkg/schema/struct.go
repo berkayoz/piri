@@ -14,6 +14,7 @@ import (
 // Struct is a frozen values object exposed as ctx.values (and nested objects).
 // Fields are accessed as attributes; unknown names are errors with a hint.
 type Struct struct {
+	schema *Schema
 	path   string
 	fields map[string]starlark.Value
 	names  []string // all schema field names, sorted
@@ -93,7 +94,7 @@ func (fz *freezer) freeze(s *Schema, data any, path string) (starlark.Value, err
 	switch s.Kind {
 	case Object:
 		m, _ := data.(map[string]any)
-		st := &Struct{path: path, fields: map[string]starlark.Value{}, open: s.Additional}
+		st := &Struct{schema: s, path: path, fields: map[string]starlark.Value{}, open: s.Additional}
 		for name, fs := range s.Fields {
 			st.names = append(st.names, name)
 			fv, err := fz.freeze(fs, m[name], values.Key(path, name))

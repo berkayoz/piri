@@ -5,10 +5,10 @@ import (
 	"strings"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/pkgsrc"
+	"piri.dev/piri/pkg/startype"
 )
 
 // Release identifies the release being rendered.
@@ -26,37 +26,43 @@ func (e *Evaluator) NewCtx(vals starlark.Value, rel Release) starlark.Value {
 // of a package. docs/04-starlark-runtime.md#ctx-reference lists the fields.
 func (e *Evaluator) NewCtxIn(sc *Scope, vals starlark.Value, rel Release) starlark.Value {
 	m := sc.Manifest()
-	v := e.opts.Profile.Version
 	str := func(s string) starlark.Value { return starlark.String(s) }
-	ctx := starlarkstruct.FromStringDict(starlark.String("ctx"), starlark.StringDict{
-		"values": vals,
-		"release": starlarkstruct.FromStringDict(starlark.String("release"), starlark.StringDict{
-			"name":      str(rel.Name),
-			"namespace": str(rel.Namespace),
-		}),
-		"package": starlarkstruct.FromStringDict(starlark.String("package"), starlark.StringDict{
+	return startype.NewRecordValue(e.typesOf(sc).ctx, "ctx", starlark.StringDict{
+		"values":  vals,
+		"release": e.releaseValue(rel),
+		"package": startype.NewRecordValue(PackageInfoType, "package", starlark.StringDict{
 			"name":        str(m.Metadata.Name),
 			"version":     str(m.Metadata.Version),
 			"app_version": str(m.Spec.AppVersion),
-		}),
-		"kube": starlarkstruct.FromStringDict(starlark.String("kube"), starlark.StringDict{
-			"version": starlarkstruct.FromStringDict(starlark.String("version"), starlark.StringDict{
-				"major":  starlark.MakeUint64(v.Major()),
-				"minor":  starlark.MakeUint64(v.Minor()),
-				"patch":  starlark.MakeUint64(v.Patch()),
-				"string": str(v.String()),
-			}),
-			"has": starlark.NewBuiltin("ctx.kube.has", e.kubeHas),
-		}),
-		"files": starlarkstruct.FromStringDict(starlark.String("files"), starlark.StringDict{
+		}, nil),
+		"kube": e.kubeValue(),
+		"files": startype.NewRecordValue(FilesType, "files", starlark.StringDict{
 			"read":       starlark.NewBuiltin("ctx.files.read", filesRead(sc, false)),
 			"read_bytes": starlark.NewBuiltin("ctx.files.read_bytes", filesRead(sc, true)),
 			"glob":       starlark.NewBuiltin("ctx.files.glob", filesGlob(sc)),
-		}),
+		}, nil),
 		"deps": e.depsValue(sc, rel),
-	})
-	ctx.Freeze()
-	return ctx
+	}, nil)
+}
+
+func (e *Evaluator) releaseValue(rel Release) starlark.Value {
+	return startype.NewRecordValue(ReleaseType, "release", starlark.StringDict{
+		"name":      starlark.String(rel.Name),
+		"namespace": starlark.String(rel.Namespace),
+	}, nil)
+}
+
+func (e *Evaluator) kubeValue() starlark.Value {
+	v := e.opts.Profile.Version
+	return startype.NewRecordValue(KubeType, "kube", starlark.StringDict{
+		"version": startype.NewRecordValue(KubeVersionType, "version", starlark.StringDict{
+			"major":  starlark.MakeUint64(v.Major()),
+			"minor":  starlark.MakeUint64(v.Minor()),
+			"patch":  starlark.MakeUint64(v.Patch()),
+			"string": starlark.String(v.String()),
+		}, nil),
+		"has": starlark.NewBuiltin("ctx.kube.has", e.kubeHas),
+	}, nil)
 }
 
 func (e *Evaluator) kubeHas(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
@@ -139,7 +145,7 @@ func (e *Evaluator) depsValue(sc *Scope, rel Release) starlark.Value {
 	for _, alias := range sc.Node.Aliases {
 		dep := sc.deps[alias]
 		name := "ctx.deps." + alias + ".render"
-		members[alias] = starlarkstruct.FromStringDict(starlark.String("dependency"), starlark.StringDict{
+		members[alias] = startype.NewRecordValue(DependencyType, "dependency", starlark.StringDict{
 			"render": starlark.NewBuiltin(name, func(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 				var vals starlark.Value = starlark.None
 				var relName starlark.Value = starlark.None
@@ -165,15 +171,16 @@ func (e *Evaluator) depsValue(sc *Scope, rel Release) starlark.Value {
 				}
 				return e.DepRender(thread, dep, vals, depRel)
 			}),
-		})
+		}, nil)
 	}
-	return &depsStruct{scope: sc, members: members}
+	return &depsStruct{scope: sc, members: members, types: e.typesOf(sc)}
 }
 
 // depsStruct is ctx.deps. Unknown aliases get a hint.
 type depsStruct struct {
 	scope   *Scope
 	members starlark.StringDict
+	types   *scopeTypes
 }
 
 func (d *depsStruct) String() string        { return "ctx.deps" }

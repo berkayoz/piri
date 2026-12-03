@@ -50,20 +50,20 @@ type Hooks struct {
 func Module(b *types.Bundle, hooks Hooks) starlark.StringDict {
 	d := &dsl{bundle: b, hooks: hooks}
 	members := starlark.StringDict{
-		"string": starlark.NewBuiltin("s.string", d.scalar(String)),
-		"int":    starlark.NewBuiltin("s.int", d.scalar(Int)),
-		"number": starlark.NewBuiltin("s.number", d.scalar(Number)),
-		"bool":   starlark.NewBuiltin("s.bool", d.scalar(Bool)),
-		"any":    starlark.NewBuiltin("s.any", d.scalar(Any)),
-		"enum":   starlark.NewBuiltin("s.enum", d.enum),
-		"list":   starlark.NewBuiltin("s.list", d.list),
-		"map":    starlark.NewBuiltin("s.map", d.mapOf),
-		"object": starlark.NewBuiltin("s.object", d.object),
-		"one_of": starlark.NewBuiltin("s.one_of", d.oneOf),
-		"k8s":    starlark.NewBuiltin("s.k8s", d.k8s),
-		"dep":    starlark.NewBuiltin("s.dep", d.dep),
-		"crd":    starlark.NewBuiltin("s.crd", d.crd),
-		"error":  starlark.NewBuiltin("s.error", schemaError),
+		"string": dslFunc("string", d.scalar(String)),
+		"int":    dslFunc("int", d.scalar(Int)),
+		"number": dslFunc("number", d.scalar(Number)),
+		"bool":   dslFunc("bool", d.scalar(Bool)),
+		"any":    dslFunc("any", d.scalar(Any)),
+		"enum":   dslFunc("enum", d.enum),
+		"list":   dslFunc("list", d.list),
+		"map":    dslFunc("map", d.mapOf),
+		"object": dslFunc("object", d.object),
+		"one_of": dslFunc("one_of", d.oneOf),
+		"k8s":    dslFunc("k8s", d.k8s),
+		"dep":    dslFunc("dep", d.dep),
+		"crd":    dslFunc("crd", d.crd),
+		"error":  dslFunc("error", schemaError),
 	}
 	return starlark.StringDict{"s": &starlarkstruct.Module{Name: "s", Members: members}}
 }
