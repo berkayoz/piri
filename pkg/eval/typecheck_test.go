@@ -237,3 +237,18 @@ func schemaValues(sch *schema.Schema, data map[string]any) (starlark.Value, erro
 	}
 	return schema.Freeze(sch, applied.Data, schema.FreezeOptions{Order: applied.Order})
 }
+
+// validate(v: Values) in the schema file is checked with the values type
+// that the file's schema defines, once the schema is known.
+func TestValidateIsChecked(t *testing.T) {
+	sch := "load(\"@std//schema\", \"s\")\n\nschema = s.object(replicas = s.int(default = 1))\n\n"
+	e, _ := newEval(t, map[string]string{"schema.star": sch + "def validate(v: Values) -> list[Any]:\n    n: int = v.replicas\n    return []\n"})
+	if _, _, err := e.Schema(e.Root()); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = newEval(t, map[string]string{"schema.star": sch + "def validate(v: Values) -> list[Any]:\n    return [v.replcas]\n"})
+	_, _, err := e.Schema(e.Root())
+	if err == nil || !strings.Contains(err.Error(), "'v' of type 'Values' does not have field 'replcas'") {
+		t.Fatalf("got %v", err)
+	}
+}

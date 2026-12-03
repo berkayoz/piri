@@ -98,8 +98,10 @@ type Evaluator struct {
 	stack   []string
 	predecl starlark.StringDict
 	stdDecl starlark.StringDict
-	// genericDecl is predecl with the general Ctx type (startypes.go).
+	// genericDecl is predecl with the general Ctx type (startypes.go);
+	// schemaDecl adds Values = Any for schema files.
 	genericDecl starlark.StringDict
+	schemaDecl  starlark.StringDict
 	extCtxOnce  sync.Once
 	extCtx      *startype.Record
 	root        *Scope
@@ -214,6 +216,7 @@ func New(opts Options) (*Evaluator, error) {
 	e.thread.SetMaxExecutionSteps(opts.MaxSteps)
 	e.predecl = e.universe()
 	e.genericDecl = withTypes(e.predecl, GenericCtx, nil)
+	e.schemaDecl = withTypes(e.predecl, GenericCtx, types.Any)
 	e.stdDecl = starlark.StringDict{"__objects": objectsNative}
 	for k, v := range e.genericDecl {
 		e.stdDecl[k] = v

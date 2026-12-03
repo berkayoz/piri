@@ -60,6 +60,9 @@ func (e *Evaluator) loadSchema(s *Scope) (*schema.Schema, starlark.Value, error)
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := e.recheckSchema(s, file, sch); err != nil {
+		return nil, nil, e.Diagnose("schema", err)
+	}
 	var validateFn starlark.Value
 	if v, ok := globals["validate"]; ok {
 		if _, ok := v.(starlark.Callable); !ok {

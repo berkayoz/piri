@@ -142,11 +142,15 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 	return st
 }
 
-// predeclFor returns the predeclared names of a package file. The schema
-// file, which defines the values type, and library files get the general
-// Ctx.
+// predeclFor returns the predeclared names of a package file. Library
+// files get the general Ctx. The schema file defines the values type, so
+// while it runs, its Values is Any; once it has run, it is checked again
+// with the real Values (recheckSchema).
 func (e *Evaluator) predeclFor(s *Scope, file string) starlark.StringDict {
-	if file == s.SchemaFile() || s.Node.IsLibrary() && !IsTestFile(file) {
+	if file == s.SchemaFile() {
+		return e.schemaDecl
+	}
+	if s.Node.IsLibrary() && !IsTestFile(file) {
 		return e.genericDecl
 	}
 	st := e.typesOf(s)
@@ -183,6 +187,25 @@ func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.Str
 		out["Values"] = starlark.NewTypeValue(types.WrapType("Values", values))
 	}
 	return out
+}
+
+// recheckSchema checks the schema file of s again, with the values type
+// its schema defines, so that validate(v: Values) is checked.
+func (e *Evaluator) recheckSchema(s *Scope, file string, sch *schema.Schema) error {
+	src, err := s.Package().ReadFile(file)
+	if err != nil {
+		return nil // reported when the file was loaded
+	}
+	f, err := FileOptions.Parse(s.Filename(file), src, 0)
+	if err != nil {
+		return nil
+	}
+	loader, ok := e.preload(f, s.Filename(file))
+	if !ok {
+		return nil
+	}
+	predecl := withTypes(e.genericDecl, GenericCtx, schema.ValuesTypeOf(sch))
+	return e.check(f, predecl, loader)
 }
 
 // externalCtxType is the type of the ctx of transforms and policies:
