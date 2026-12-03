@@ -90,7 +90,7 @@ func TestStarHover(t *testing.T) {
 		{"kwarg", at("imagePullPolicy = v", 2), []string{"imagePullPolicy", "Always"}},
 		{"values field", at("v.image.tag or", 9), []string{".image.tag", "Image tag. Empty means the package appVersion."}},
 		{"ctx member", at("ctx.package.app_version", 14), []string{"app_version", "spec.appVersion"}},
-		{"std function", at("fullname(ctx)\n", 2), []string{"def fullname(ctx, suffix = None)", "at most 63 characters"}},
+		{"std function", at("fullname(ctx)\n", 2), []string{"def fullname(ctx: Ctx, suffix: str | None = None) -> str", "at most 63 characters"}},
 		{"load label", at(`"@std//names"`, 3), []string{"Release-aware resource names"}},
 		{"load symbol", at(`"ConfigMap", "Container"`, 15), []string{"Container(**fields)"}},
 		{"dict key", at(`"mountPath": "/etc/webapp"`, 3), []string{"mountPath", "Path within the container"}},

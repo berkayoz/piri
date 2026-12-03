@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.starlark.net/starlark"
+	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/startype"
 )
@@ -66,6 +67,9 @@ func oneOf(fn, arg, v string, allowed []string) error {
 	}
 	return fmt.Errorf("%s: %s must be one of %s, got %q", fn, arg, strings.Join(allowed, ", "), v)
 }
+
+// phaseTypeValue is the type name Phase, exported by @std//lifecycle.
+var phaseTypeValue = starlark.NewTypeValue(types.WrapType("Phase", PhaseType))
 
 // phaseFunc is phase() of @std//lifecycle.
 var phaseFunc = startype.Func("phase",

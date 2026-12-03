@@ -5,21 +5,21 @@ Values are dicts accepted wherever a ResourceRequirements is expected
 Quantities are compared and added exactly, with quantity.parse().
 """
 
-def _get(r, key):
+def _get(r: Any, key: str) -> dict[str, Any]:
     if r == None:
         return {}
     v = r.get(key) if type(r) == "dict" else r[key] if key in r else None
     return dict(v) if v != None else {}
 
-def requirements(cpu = None, memory = None, limit_cpu = None, limit_memory = None, ephemeral_storage = None, limit_ephemeral_storage = None):
+def requirements(cpu: str | int | float | Quantity | None = None, memory: str | int | float | Quantity | None = None, limit_cpu: str | int | float | Quantity | None = None, limit_memory: str | int | float | Quantity | None = None, ephemeral_storage: str | int | float | Quantity | None = None, limit_ephemeral_storage: str | int | float | Quantity | None = None) -> dict[str, Any]:
     """A ResourceRequirements dict.
 
     The memory limit defaults to the memory request, so pods aren't killed
     for using the memory they asked for. There is no default CPU limit:
     CPU limits throttle, and most workloads are better off without one.
     """
-    requests = {}
-    limits = {}
+    requests: dict[str, str] = {}
+    limits: dict[str, str] = {}
     if cpu != None:
         requests["cpu"] = str(quantity.parse(cpu))
     if memory != None:
@@ -34,16 +34,16 @@ def requirements(cpu = None, memory = None, limit_cpu = None, limit_memory = Non
         limits["memory"] = requests["memory"]
     if limit_ephemeral_storage != None:
         limits["ephemeral-storage"] = str(quantity.parse(limit_ephemeral_storage))
-    out = {}
+    out: dict[str, Any] = {}
     if requests:
         out["requests"] = requests
     if limits:
         out["limits"] = limits
     return out
 
-def merge(base, override):
+def merge(base: Any, override: Any) -> dict[str, Any]:
     """base with override's requests and limits replacing it key by key."""
-    out = {}
+    out: dict[str, Any] = {}
     for key in ("requests", "limits"):
         m = _get(base, key)
         m.update(_get(override, key))
@@ -51,10 +51,10 @@ def merge(base, override):
             out[key] = m
     return out
 
-def _combine(rs, fn):
-    out = {}
+def _combine(rs: Collection[Any], fn: Callable[[Quantity, Quantity], Quantity]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for key in ("requests", "limits"):
-        acc = {}
+        acc: dict[str, Quantity] = {}
         for r in rs:
             for name, q in _get(r, key).items():
                 v = quantity.parse(q)
@@ -63,24 +63,24 @@ def _combine(rs, fn):
             out[key] = {k: str(v) for k, v in acc.items()}
     return out
 
-def add(*rs):
+def add(*rs: Any) -> dict[str, Any]:
     """The sum of several requirements, e.g. for a pod's containers."""
     return _combine(rs, lambda a, b: a + b)
 
-def max(*rs):
+def max(*rs: Any) -> dict[str, Any]:
     """The per-resource maximum of several requirements."""
     return _combine(rs, lambda a, b: a if a >= b else b)
 
-def scale(r, n):
+def scale(r: Any, n: int | float) -> dict[str, Any]:
     """Every request and limit multiplied by n (an int or float)."""
-    out = {}
+    out: dict[str, Any] = {}
     for key in ("requests", "limits"):
         m = {k: str(quantity.parse(v) * n) for k, v in _get(r, key).items()}
         if m:
             out[key] = m
     return out
 
-def fits(r, budget):
+def fits(r: Any, budget: Any) -> bool:
     """Whether every request (and limit) of r is at most the same entry of budget.
 
     Resources that budget doesn't list are unconstrained.
@@ -92,9 +92,9 @@ def fits(r, budget):
                 return False
     return True
 
-def problems(r):
+def problems(r: Any) -> list[str]:
     """Messages for requests that exceed their limit (the API server rejects these)."""
-    out = []
+    out: list[str] = []
     limits = _get(r, "limits")
     for name, q in sorted(_get(r, "requests").items()):
         if name in limits and quantity.parse(q) > quantity.parse(limits[name]):

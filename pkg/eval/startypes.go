@@ -17,6 +17,7 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/types"
 
+	"piri.dev/piri/pkg/k8s/quantity"
 	"piri.dev/piri/pkg/schema"
 	"piri.dev/piri/pkg/startype"
 )
@@ -130,13 +131,20 @@ func (e *Evaluator) predeclFor(s *Scope, file string) starlark.StringDict {
 	return e.typesOf(s).predecl
 }
 
-// withTypes adds the type names Ctx (and Values, if not nil) to predecl.
+// quantityTypeValue is the predeclared type name Quantity (the type of
+// quantity.parse results), which modules can't export: quantity is a
+// struct, and type expressions are plain names.
+var quantityTypeValue = starlark.NewTypeValue(types.WrapType("Quantity", quantity.Type))
+
+// withTypes adds the type names Ctx, Quantity and (if not nil) Values to
+// predecl.
 func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.StringDict {
-	out := make(starlark.StringDict, len(predecl)+2)
+	out := make(starlark.StringDict, len(predecl)+3)
 	for k, v := range predecl {
 		out[k] = v
 	}
 	out["Ctx"] = starlark.NewTypeValue(types.WrapType("Ctx", ctx))
+	out["Quantity"] = quantityTypeValue
 	if values != nil {
 		out["Values"] = starlark.NewTypeValue(types.WrapType("Values", values))
 	}

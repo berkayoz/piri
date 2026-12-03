@@ -7,13 +7,13 @@ load("@k8s//core/v1", "Secret")
 
 _CHARSETS = ["alnum", "hex", "base64url", "printable"]
 
-def generated(name, keys, keep = False, labels = None):
+def generated(name: str, keys: Mapping[str, dict[str, Any]], keep: bool = False, labels: Mapping[str, str] | None = None) -> Secret:
     """A Secret with keys generated at apply time.
 
     keys maps each key to {"length": int, "charset": "alnum"|"hex"|"base64url"|"printable"}.
     keep = True keeps the Secret on uninstall and when it stops being rendered.
     """
-    spec = {}
+    spec: dict[str, Any] = {}
     for key in sorted(keys):
         opts = keys[key]
         length = opts.get("length", 32)
@@ -26,10 +26,10 @@ def generated(name, keys, keep = False, labels = None):
             if k not in ("length", "charset"):
                 fail("secrets.generated(%r): %s has unknown option %r" % (name, key, k))
         spec[key] = {"length": length, "charset": charset}
-    annotations = {"piri.dev/generate": json.encode(spec)}
+    annotations: dict[str, str] = {"piri.dev/generate": json.encode(spec)}
     if keep:
         annotations["piri.dev/prune"] = "false"
-    metadata = {"name": name, "annotations": annotations}
+    metadata: dict[str, Any] = {"name": name, "annotations": annotations}
     if labels:
         metadata["labels"] = labels
     return Secret(metadata = metadata, type = "Opaque")

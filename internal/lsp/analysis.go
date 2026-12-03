@@ -468,16 +468,25 @@ func (a *analysis) typeOf(f *starFile, e syntax.Expr, depth int) typ {
 // defType describes a def as a function.
 func (a *analysis) defType(f *starFile, d *syntax.DefStmt) *funcT {
 	fn := &funcT{name: d.Name.Name, def: d, file: f, doc: docstring(d.Body)}
-	var ps []string
 	for _, p := range d.Params {
-		start, end := p.Span()
-		ps = append(ps, f.t.src[f.t.runeOffset(int(start.Line), int(start.Col)):f.t.runeOffset(int(end.Line), int(end.Col))])
 		for _, id := range idents(paramIdent(p)) {
 			fn.params = append(fn.params, param{name: id.Name})
 		}
 	}
-	fn.sig = "def " + d.Name.Name + "(" + strings.Join(ps, ", ") + ")"
+	fn.sig = "def " + d.Name.Name + "(" + f.sourceText(d.Lparen.Line, d.Lparen.Col+1, d.Rparen) + ")"
+	if d.ResultType != nil {
+		start, end := d.ResultType.Span()
+		fn.sig += " -> " + f.sourceText(start.Line, start.Col, end)
+	}
 	return fn
+}
+
+// sourceText is the text from line:col to end, on one line: parameter
+// lists and types may span lines.
+func (f *starFile) sourceText(line, col int32, end syntax.Position) string {
+	text := f.t.src[f.t.runeOffset(int(line), int(col)):f.t.runeOffset(int(end.Line), int(end.Col))]
+	text = strings.Join(strings.Fields(text), " ")
+	return strings.TrimSuffix(strings.ReplaceAll(strings.ReplaceAll(text, "( ", "("), " )", ")"), ",")
 }
 
 func paramIdent(p syntax.Expr) syntax.Expr {

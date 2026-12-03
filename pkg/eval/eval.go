@@ -459,7 +459,7 @@ func (e *Evaluator) exec(key string) (starlark.StringDict, error) {
 	case key == "@std//schema":
 		return schema.Module(e.opts.Profile.Bundle, schema.Hooks{Dep: e.depSchema, CRD: e.crdType}), nil
 	case key == "@std//lifecycle":
-		return starlark.StringDict{"phase": phaseFunc}, nil
+		return starlark.StringDict{"phase": phaseFunc, "Phase": phaseTypeValue}, nil
 	case strings.HasPrefix(key, "@std//"):
 		name := strings.TrimPrefix(key, "@std//")
 		src, ok := stdlib.Source(name)
