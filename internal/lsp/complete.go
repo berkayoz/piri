@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"piri.dev/piri/pkg/eval"
 	"sort"
 	"strings"
 
@@ -617,7 +618,7 @@ func stdDoc(name string) string {
 	if !ok {
 		return ""
 	}
-	f, err := syntax.Parse(name, src, 0)
+	f, err := eval.FileOptions.Parse(name, src, 0)
 	if err != nil {
 		return ""
 	}

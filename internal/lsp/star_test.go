@@ -3,6 +3,7 @@ package lsp
 import (
 	"os"
 	"path/filepath"
+	"piri.dev/piri/pkg/stdlib"
 	"strings"
 	"testing"
 )
@@ -266,5 +267,14 @@ func TestLiveTypeErrors(t *testing.T) {
 	c.open(file, "def f(n: int) -> str:\n    return n\n")
 	if ds := c.diagnostics(file); len(ds) != 1 || !strings.Contains(ds[0].Message, "f() declares return type 'str' but may return 'int'") {
 		t.Errorf("diagnostics: %+v", ds)
+	}
+}
+
+// Every @std module (annotated, so parsed with piri's dialect) has a doc.
+func TestStdDocs(t *testing.T) {
+	for _, name := range stdlib.Names() {
+		if stdDoc(name) == "" {
+			t.Errorf("@std//%s has no doc", name)
+		}
 	}
 }
