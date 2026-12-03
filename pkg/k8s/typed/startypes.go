@@ -19,6 +19,7 @@ package typed
 import (
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"go.starlark.net/starlark"
@@ -52,6 +53,10 @@ func (c *Converter) cache() *typeCache {
 // ObjectType returns the static type of objects of schema def. name is
 // used for the first type of def (a type is named once).
 func (c *Converter) ObjectType(def *types.TypeDef, name string) *ObjectType {
+	return c.objectType(def, name, nil, "")
+}
+
+func (c *Converter) objectType(def *types.TypeDef, name string, parent *ObjectType, path string) *ObjectType {
 	tc := c.cache()
 	tc.mu.Lock()
 	defer tc.mu.Unlock()
@@ -65,9 +70,33 @@ func (c *Converter) ObjectType(def *types.TypeDef, name string) *ObjectType {
 		name = "object"
 	}
 	t := &ObjectType{conv: c, def: def, name: name, key: objectKey(def, name)}
+	if def.Name == "" && def.GVK == nil && parent != nil {
+		t.root, t.path = parent.Root(), joinPath(parent.path, path)
+	} else {
+		t.root = t
+	}
 	tc.objects[def] = t
 	return t
 }
+
+func joinPath(a, b string) string {
+	if a == "" || strings.HasPrefix(b, "[") {
+		return a + b
+	}
+	return a + "." + b
+}
+
+// Root returns the named type this type is part of (itself if it is
+// named), and Path the field path from it.
+func (t *ObjectType) Root() *ObjectType {
+	if t.root == nil {
+		return t
+	}
+	return t.root
+}
+
+// Path is the field path of the type from Root ("" for named types).
+func (t *ObjectType) Path() string { return t.path }
 
 // objectKey identifies a schema across converters: each evaluator (and
 // so each t.render() of a test) has its own converter, CRD type
@@ -115,6 +144,11 @@ var (
 // FieldType returns the static type of a value of field schema f. name
 // names the anonymous object schemas in it.
 func (c *Converter) FieldType(f *types.Field, name string) st.Type {
+	return c.fieldType(f, name, nil, "")
+}
+
+// fieldType is FieldType for field path of object type parent.
+func (c *Converter) fieldType(f *types.Field, name string, parent *ObjectType, path string) st.Type {
 	switch f.Kind {
 	case types.KindString:
 		return st.Str
@@ -132,15 +166,15 @@ func (c *Converter) FieldType(f *types.Field, name string) st.Type {
 		if f.Items == nil {
 			return st.List(st.Any)
 		}
-		return c.listType(c.FieldType(f.Items, name+"[]"))
+		return c.listType(c.fieldType(f.Items, name+"[]", parent, path+"[]"))
 	case types.KindMap:
 		if f.Items == nil {
 			return st.Dict(st.Str, st.Any)
 		}
-		return c.mapType(c.FieldType(f.Items, name+"[]"))
+		return c.mapType(c.fieldType(f.Items, name+"[]", parent, path+"[]"))
 	case types.KindObject:
 		if def := c.Bundle.Type(f); def != nil {
-			return c.ObjectType(def, name)
+			return c.objectType(def, name, parent, path)
 		}
 	}
 	return st.Any
@@ -153,6 +187,10 @@ type ObjectType struct {
 	def  *types.TypeDef
 	name string
 	key  string
+	// root is the named type (a kind or an @k8s type) this one is part of,
+	// and path the field path from it ("spec.endpoints[]"; "" for root).
+	root *ObjectType
+	path string
 
 	once  sync.Once
 	ctor  *ConstructorType
@@ -185,7 +223,7 @@ var objectMethodTypes = map[string]func(self st.Type) st.Type{
 
 func (t *ObjectType) Field(name string, _ st.Context) st.Type {
 	if f, ok := t.def.Fields[name]; ok {
-		return t.conv.FieldType(f, t.name+"."+name)
+		return t.conv.fieldType(f, t.name+"."+name, t, name)
 	}
 	if m, ok := objectMethodTypes[name]; ok {
 		return m(t)
@@ -218,7 +256,7 @@ func (t *ObjectType) SetIndexable() bool { return true }
 // unless the schema accepts unknown fields.
 func (t *ObjectType) IndexType(key string, _ st.Context) (st.Type, bool) {
 	if f, ok := t.def.Fields[key]; ok {
-		return t.conv.FieldType(f, t.name+"."+key), true
+		return t.conv.fieldType(f, t.name+"."+key, t, key), true
 	}
 	return nil, !t.def.Open
 }

@@ -226,3 +226,36 @@ func (v *RecordValue) String() string {
 	sb.WriteByte(')')
 	return sb.String()
 }
+
+// A Function is the type of a documented built-in function: a callable
+// type with the function's name, docs, and docs of its parameters. Tools
+// show them; the checker sees the callable type.
+type Function struct {
+	*types.GeneralCallable
+	Name      string
+	Text      string
+	ParamDocs map[string]string
+}
+
+var _ types.CallableType = (*Function)(nil)
+
+// Doc is the function's documentation.
+func (f *Function) Doc() string { return f.Text }
+
+// NewFunction returns the type of built-in name with signature sig, doc,
+// and param docs given as name, doc pairs.
+func NewFunction(name, sig string, env map[string]types.Constructor, doc string, params ...string) *Function {
+	f := &Function{GeneralCallable: Sig(sig, env), Name: name, Text: doc}
+	if len(params) > 0 {
+		f.ParamDocs = map[string]string{}
+		for i := 0; i+1 < len(params); i += 2 {
+			f.ParamDocs[params[i]] = params[i+1]
+		}
+	}
+	return f
+}
+
+// Builtin is a built-in function of type t.
+func Builtin(t *Function, fn func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlark.Builtin {
+	return starlark.NewTypedBuiltin(t.Name, fn, t)
+}

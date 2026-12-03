@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"piri.dev/piri/pkg/eval"
@@ -41,6 +42,24 @@ type model struct {
 	// partly usable).
 	err   error
 	stale bool
+
+	// ev evaluates the package tree: it runs the modules that analyzed
+	// files load, and checks their types. It isn't safe for concurrent
+	// use: hold mu. tree stays open while the model is used.
+	mu     sync.Mutex
+	ev     *eval.Evaluator
+	tree   *resolve.Node
+	scopes map[*scopeInfo]*eval.Scope
+	// analyses caches the last analysis of each file (view.go).
+	analyses map[string]*cachedAnalysis
+}
+
+// close releases the package tree.
+func (m *model) close() {
+	if m.tree != nil {
+		m.tree.Close()
+		m.tree = nil
+	}
 }
 
 // scopeInfo is one package of the tree.
@@ -88,7 +107,7 @@ func buildModel(dir string) *model {
 		// Without its dependencies; @dep loads and s.dep won't resolve.
 		tree = &resolve.Node{Pkg: pkg, Deps: map[string]*resolve.Node{}}
 	}
-	defer tree.Close()
+	m.tree = tree
 
 	minor := tree.Manifest().Spec.Kube.DefaultProfile
 	prof, err := profileFor(minor)
@@ -103,6 +122,8 @@ func buildModel(dir string) *model {
 	if err != nil {
 		m.setErr(err)
 	}
+	m.ev = ev
+	m.scopes = map[*scopeInfo]*eval.Scope{}
 	scopes := map[string]*scopeInfo{}
 	_ = tree.Walk(func(n *resolve.Node) error {
 		sc := &scopeInfo{
@@ -136,6 +157,7 @@ func buildModel(dir string) *model {
 	// Schemas and CRD types, through the evaluator's scopes.
 	var walk func(es *eval.Scope, sc *scopeInfo)
 	walk = func(es *eval.Scope, sc *scopeInfo) {
+		m.scopes[sc] = es
 		sc.crdTypes = es.Types
 		addCRDs(sc, es.CRDs, sc.dir)
 		for _, alias := range sc.aliases {

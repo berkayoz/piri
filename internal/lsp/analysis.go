@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/eval"
@@ -20,6 +21,9 @@ type starFile struct {
 	std   bool
 	t     *text
 	ast   *syntax.File // nil when the file doesn't parse
+	// an is the file's type analysis (checked), once analyzed.
+	an       *eval.Analysis
+	analyzed bool
 }
 
 // isSchema reports whether the file is its package's schema file.
@@ -38,7 +42,8 @@ type analysis struct {
 	s     *Server
 	m     *model // nil for files outside packages
 	files map[string]*starFile
-	univ  map[string]typ
+	// mods caches the globals of loaded modules, by label.
+	mods map[string]starlark.StringDict
 	// fields caches the schema fields of packages (references).
 	fields map[*scopeInfo][]schemaField
 	// usesDepth bounds expectedByUses recursion.
@@ -46,7 +51,7 @@ type analysis struct {
 }
 
 func (s *Server) newAnalysis(m *model) *analysis {
-	return &analysis{s: s, m: m, files: map[string]*starFile{}, univ: universe()}
+	return &analysis{s: s, m: m, files: map[string]*starFile{}, mods: map[string]starlark.StringDict{}}
 }
 
 // file returns the parsed file at an absolute path (an open document's
@@ -182,8 +187,8 @@ func (a *analysis) lookup(f *starFile, name string, p syntax.Position) *binding 
 // (and the universe).
 func (a *analysis) lookupScope(f *starFile, name string, p syntax.Position) (*binding, syntax.Node) {
 	if f == nil || f.ast == nil {
-		if t, ok := a.univ[name]; ok && t != nil {
-			return &binding{name: name, kind: bUniverse}, nil
+		if a.isPredeclared(f, name) {
+			return &binding{name: name, kind: bUniverse, file: f}, nil
 		}
 		return nil, nil
 	}
@@ -211,8 +216,8 @@ func (a *analysis) lookupScope(f *starFile, name string, p syntax.Position) (*bi
 	if b := choose(collect(f, f.ast.Stmts), name, p); b != nil {
 		return b, nil
 	}
-	if _, ok := a.univ[name]; ok {
-		return &binding{name: name, kind: bUniverse}, nil
+	if a.isPredeclared(f, name) {
+		return &binding{name: name, kind: bUniverse, file: f}, nil
 	}
 	return nil, nil
 }
@@ -307,6 +312,10 @@ func collect(f *starFile, stmts []syntax.Stmt) []*binding {
 			for _, id := range idents(st.LHS) {
 				out = append(out, &binding{name: id.Name, kind: bAssign, file: f, id: id, stmt: st})
 			}
+		case *syntax.VarStmt:
+			out = append(out, &binding{name: st.Name.Name, kind: bAssign, file: f, id: st.Name, stmt: st})
+		case *syntax.TypeAliasStmt:
+			out = append(out, &binding{name: st.Name.Name, kind: bAssign, file: f, id: st.Name, stmt: st})
 		case *syntax.DefStmt:
 			out = append(out, &binding{name: st.Name.Name, kind: bDef, file: f, id: st.Name, stmt: st, def: st})
 		case *syntax.LoadStmt:
@@ -370,43 +379,33 @@ func (a *analysis) bindingType(b *binding, depth int) typ {
 	}
 	switch b.kind {
 	case bUniverse:
-		return a.univ[b.name]
-	case bParam:
-		if b.name == "ctx" {
-			if b.file.std {
-				return a.ctxType(nil)
-			}
-			return a.ctxType(b.file.scope)
-		}
-		// validate(values) in the schema file receives the values.
-		if d, ok := b.owner.(*syntax.DefStmt); ok && d.Name.Name == "validate" && b.index == 0 && b.file.isSchema() && b.file.scope.schema != nil {
-			return &valT{s: b.file.scope.schema, scope: b.file.scope}
-		}
-		// test_*(t) in tests/*_test.star receives the test API.
-		if d, ok := b.owner.(*syntax.DefStmt); ok && strings.HasPrefix(d.Name.Name, "test_") && b.index == 0 && b.file.isTest() {
-			return a.testType(b.file.scope)
-		}
-		return nil
-	case bAssign:
-		if b.rhs == nil {
-			return nil
-		}
-		return a.typeOf(b.file, b.rhs, depth+1)
+		return a.predeclView(b.file, b.name)
 	case bDef:
 		return a.defType(b.file, b.def)
 	case bLoad:
 		label, _ := b.load.Module.Value.(string)
 		return a.loadSymbol(b.file, label, b.load.From[b.index].Name, depth+1)
-	case bFor:
-		if b.iter == nil {
-			return nil
+	}
+	// Parameters and variables: the type the checker declared or
+	// inferred.
+	if t := a.checked(b.file).BindingType(b.id); t != nil {
+		return a.view(t, b.name, 0)
+	}
+	switch b.kind {
+	case bAssign:
+		if b.rhs != nil {
+			return a.typeOf(b.file, b.rhs, depth+1)
 		}
-		return a.elem(a.typeOf(b.file, b.iter, depth+1))
+	case bFor:
+		if b.iter != nil {
+			return a.elem(a.typeOf(b.file, b.iter, depth+1))
+		}
 	}
 	return nil
 }
 
-// typeOf infers the type of expression e of file f.
+// typeOf describes the type of expression e of file f, as the checker
+// infers it.
 func (a *analysis) typeOf(f *starFile, e syntax.Expr, depth int) typ {
 	if depth > maxDepth || e == nil {
 		return nil
@@ -414,55 +413,143 @@ func (a *analysis) typeOf(f *starFile, e syntax.Expr, depth int) typ {
 	switch e := e.(type) {
 	case *syntax.Ident:
 		return a.bindingType(a.lookup(f, e.Name, e.NamePos), depth+1)
-	case *syntax.DotExpr:
-		return a.attr(a.typeOf(f, e.X, depth+1), e.Name.Name)
-	case *syntax.CallExpr:
-		return a.call(a.typeOf(f, e.Fn, depth+1), e, f, depth+1)
-	case *syntax.IndexExpr:
-		key := ""
-		if lit, ok := e.Y.(*syntax.Literal); ok {
-			key, _ = lit.Value.(string)
-		}
-		return a.index(a.typeOf(f, e.X, depth+1), key)
 	case *syntax.ParenExpr:
 		return a.typeOf(f, e.X, depth+1)
-	case *syntax.Literal:
-		switch e.Token {
-		case syntax.STRING:
-			return stringT
-		case syntax.BYTES:
-			return bytesT
-		case syntax.INT:
-			return intT
+	case *syntax.DotExpr:
+		// Kind.type: the checker can't follow its path argument.
+		if ct, ok := a.typeOf(f, e.X, depth+1).(*ctorT); ok && ct.crd != nil && e.Name.Name == "type" {
+			return a.attr(ct, "type")
 		}
-	case *syntax.ListExpr:
-		return listT
-	case *syntax.DictExpr:
-		return dictT
-	case *syntax.Comprehension:
-		if e.Curly {
-			return dictT
-		}
-		return listT
-	case *syntax.CondExpr:
-		if t := a.typeOf(f, e.True, depth+1); t != nil {
-			return t
-		}
-		return a.typeOf(f, e.False, depth+1)
-	case *syntax.BinaryExpr:
-		switch e.Op {
-		case syntax.PLUS, syntax.OR:
-			if t := a.typeOf(f, e.X, depth+1); t != nil {
+		// The fields of values keep their schema path (references, hover).
+		x := a.typeOf(f, e.X, depth+1)
+		if v, ok := x.(*valT); ok {
+			if t := a.attr(v, e.Name.Name); t != nil {
 				return t
 			}
-			return a.typeOf(f, e.Y, depth+1)
-		case syntax.PERCENT:
-			if _, ok := e.X.(*syntax.Literal); ok {
-				return stringT
+		}
+		if t := a.view(a.stType(f, e), dotName(e), 0); t != nil {
+			return t
+		}
+		return a.attr(x, e.Name.Name)
+	case *syntax.CallExpr:
+		// Kind.type("spec.endpoints[]") is the constructor at that path.
+		if fn, ok := a.typeOf(f, e.Fn, depth+1).(*funcT); ok && strings.HasSuffix(fn.name, ".type") {
+			if ct, ok := fn.ret.(*ctorT); ok {
+				return a.subCtor(ct, e)
 			}
 		}
+		if t := a.view(a.stType(f, e), "", 0); t != nil {
+			return t
+		}
+		// An unannotated def returns what its return statements return.
+		if fn, ok := a.typeOf(f, e.Fn, depth+1).(*funcT); ok && fn.def != nil {
+			return a.returnType(fn, depth+1)
+		}
+		return nil
+	case *syntax.IndexExpr:
+		key, _ := literalString(e.Y)
+		x := a.typeOf(f, e.X, depth+1)
+		if v, ok := x.(*valT); ok {
+			if t := a.index(v, key); t != nil {
+				return t
+			}
+		}
+		if t := a.view(a.stType(f, e), "", 0); t != nil {
+			return t
+		}
+		return a.index(x, key)
 	}
-	return nil
+	return a.view(a.stType(f, e), "", 0)
+}
+
+// dotName is the dotted name of x.y.z ("" if it isn't one).
+func dotName(e syntax.Expr) string {
+	switch e := e.(type) {
+	case *syntax.Ident:
+		return e.Name
+	case *syntax.DotExpr:
+		if x := dotName(e.X); x != "" {
+			return x + "." + e.Name.Name
+		}
+	}
+	return ""
+}
+
+// predeclView describes a name predeclared in file f.
+func (a *analysis) predeclView(f *starFile, name string) typ {
+	if a.m == nil || a.m.ev == nil {
+		return &funcT{name: name, sig: name + "(...)", doc: starlarkDoc(name)}
+	}
+	es, file := a.evalScope(f)
+	a.m.mu.Lock()
+	t := a.m.ev.PredeclaredType(es, file, name)
+	a.m.mu.Unlock()
+	switch name {
+	case "True", "False", "None":
+		return &basicT{name: "constant"}
+	}
+	return a.view(t, name, 0)
+}
+
+// evalScope returns the evaluator's scope of f and its package-relative
+// name (nil and the module name for @std files).
+func (a *analysis) evalScope(f *starFile) (*eval.Scope, string) {
+	if f == nil || a.m == nil {
+		return nil, "x.star"
+	}
+	if f.std || f.scope == nil {
+		return nil, strings.TrimPrefix(f.name, "@std//")
+	}
+	return a.m.scopes[f.scope], f.name
+}
+
+// isPredeclared reports whether name is predeclared in file f.
+func (a *analysis) isPredeclared(f *starFile, name string) bool {
+	if starlark.Universe.Has(name) {
+		return true
+	}
+	for _, n := range a.predeclNames(f) {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// predeclNames lists the names piri predeclares in file f (besides the
+// Starlark built-ins).
+func (a *analysis) predeclNames(f *starFile) []string {
+	if a.m == nil || a.m.ev == nil {
+		return []string{"base64", "duration", "hash", "json", "quantity", "semver", "struct", "warn", "yaml"}
+	}
+	es, file := a.evalScope(f)
+	a.m.mu.Lock()
+	defer a.m.mu.Unlock()
+	if f != nil && !f.std && es == nil {
+		return a.m.ev.PredeclaredNames(nil, file)
+	}
+	return a.m.ev.PredeclaredNames(es, file)
+}
+
+// moduleValues returns the globals of the module a load() label of file f
+// names (run by the evaluator), or nil.
+func (a *analysis) moduleValues(f *starFile, label string) starlark.StringDict {
+	if a.m == nil || a.m.ev == nil {
+		return nil
+	}
+	es, file := a.evalScope(f)
+	key := label
+	if es != nil {
+		key = f.scope.dir + "\x00" + label
+	}
+	if g, ok := a.mods[key]; ok {
+		return g
+	}
+	a.m.mu.Lock()
+	g, _ := a.m.ev.Exports(es, file, label)
+	a.m.mu.Unlock()
+	a.mods[key] = g
+	return g
 }
 
 // defType describes a def as a function.
@@ -477,6 +564,20 @@ func (a *analysis) defType(f *starFile, d *syntax.DefStmt) *funcT {
 	if d.ResultType != nil {
 		start, end := d.ResultType.Span()
 		fn.sig += " -> " + f.sourceText(start.Line, start.Col, end)
+	}
+	// Declared types (and those the inference mode gives ctx, ...).
+	if c := a.checked(f).FuncType(d); c != nil {
+		names := c.ParamNames()
+		for i := range fn.params {
+			for j, n := range names {
+				if n == fn.params[i].name {
+					fn.params[i].t = a.view(c.ParamType(j), "", 1)
+				}
+			}
+		}
+		if d.ResultType != nil {
+			fn.ret = a.view(c.ResultType(), "", 1)
+		}
 	}
 	return fn
 }
@@ -660,12 +761,24 @@ func (a *analysis) exports(r moduleRef) []item {
 			t := a.crdCtor(r.scope, r.gv, name)
 			out = append(out, item{name: name, kind: kindClass, t: t, detail: "@crd//" + r.gv, doc: ctorDoc(t)})
 		}
-	case modSchema:
-		s := schemaDSL()
-		out = append(out, item{name: "s", kind: kindModule, t: s, doc: s.doc})
-	case modLifecycle:
-		for name, t := range lifecycleModule() {
-			out = append(out, item{name: name, kind: kindFunction, t: t, detail: t.(*funcT).sig, doc: t.(*funcT).doc})
+	case modSchema, modLifecycle:
+		label := "@std//schema"
+		if r.kind == modLifecycle {
+			label = "@std//lifecycle"
+		}
+		g := a.moduleValues(nil, label)
+		for _, name := range g.Keys() {
+			t := a.view(starlark.StarlarkType(g[name]), name, 0)
+			it := item{name: name, kind: kindVariable, t: t}
+			switch t := t.(type) {
+			case *funcT:
+				it.kind, it.detail, it.doc = kindFunction, t.sig, t.doc
+			case *structT:
+				it.kind, it.doc = kindModule, t.doc
+			default:
+				it.kind = kindClass // a type name
+			}
+			out = append(out, it)
 		}
 	case modStar:
 		if r.file == nil || r.file.ast == nil {
@@ -695,27 +808,15 @@ func isConst(name string) bool { return strings.ToUpper(name) == name }
 // loadSymbol returns the type of symbol name of the module label loads.
 func (a *analysis) loadSymbol(f *starFile, label, name string, depth int) typ {
 	r := a.resolveLabel(f, label)
-	switch r.kind {
-	case modK8s:
-		if t := a.k8sCtor(r.gv, name); t != nil {
-			return t
-		}
-	case modCRD:
-		if t := a.crdCtor(r.scope, r.gv, name); t != nil {
-			return t
-		}
-	case modSchema:
-		if name == "s" {
-			return schemaDSL()
-		}
-	case modLifecycle:
-		return lifecycleModule()[name]
-	case modStar:
+	if r.kind == modStar {
 		if r.file == nil || r.file.ast == nil || strings.HasPrefix(name, "_") {
 			return nil
 		}
 		end := syntax.Position{Line: 1 << 30}
 		return a.bindingType(choose(collect(r.file, r.file.ast.Stmts), name, end), depth+1)
+	}
+	if v, ok := a.moduleValues(f, label)[name]; ok {
+		return a.view(starlark.StarlarkType(v), name, 0)
 	}
 	return nil
 }

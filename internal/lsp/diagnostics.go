@@ -29,6 +29,7 @@ type diagStore struct {
 	mu      sync.Mutex
 	live    map[string][]diagnostic          // by URI
 	liveVal map[string]bool                  // URIs whose values are checked live
+	liveTyp map[string]bool                  // URIs whose types are checked live
 	lints   map[string]map[string][]lintDiag // by package root, then URI
 	running map[string]bool                  // lint running, by root
 	pending map[string]bool                  // lint requested while running
@@ -40,6 +41,7 @@ type diagStore struct {
 type lintDiag struct {
 	diagnostic
 	values bool // a values finding (checked live when the file is open)
+	static bool // a static (types) error (checked live when the file is open)
 }
 
 func newDiagStore(s *Server) *diagStore {
@@ -47,6 +49,7 @@ func newDiagStore(s *Server) *diagStore {
 		s:       s,
 		live:    map[string][]diagnostic{},
 		liveVal: map[string]bool{},
+		liveTyp: map[string]bool{},
 		lints:   map[string]map[string][]lintDiag{},
 		running: map[string]bool{},
 		pending: map[string]bool{},
@@ -144,7 +147,7 @@ func (ds *diagStore) publish(uri string) {
 	}
 	for _, byURI := range ds.lints {
 		for _, d := range byURI[uri] {
-			if d.values && ds.liveVal[uri] {
+			if d.values && ds.liveVal[uri] || d.static && ds.liveTyp[uri] {
 				continue
 			}
 			add(d.diagnostic)
@@ -166,7 +169,11 @@ func (ds *diagStore) publish(uri string) {
 func (s *Server) checkLive(d *document) {
 	switch kindOf(d.path) {
 	case fileStar:
-		s.diags.setLive(d.uri, s.checkStar(d))
+		diags, typed := s.checkStar(d)
+		s.diags.mu.Lock()
+		s.diags.liveTyp[d.uri] = typed
+		s.diags.mu.Unlock()
+		s.diags.setLive(d.uri, diags)
 	case fileYAML:
 		vd := s.checkValues(d)
 		s.diags.mu.Lock()
@@ -176,31 +183,57 @@ func (s *Server) checkLive(d *document) {
 	}
 }
 
-// checkStar reports syntax errors and undefined names.
-func (s *Server) checkStar(d *document) []diagnostic {
+// checkStar reports the static errors of a Starlark file: syntax errors,
+// undefined names and type errors, as piri reports them before running
+// it. It reports true if the file's types were checked (it belongs to a
+// package whose modules load).
+func (s *Server) checkStar(d *document) ([]diagnostic, bool) {
 	f, err := eval.FileOptions.Parse(d.name(), d.t.src, 0)
 	if err != nil {
 		var se syntax.Error
 		if errors.As(err, &se) {
-			return []diagnostic{s.starDiag(d, se.Pos, 0, se.Msg)}
+			return []diagnostic{s.starDiag(d, se.Pos, 0, se.Msg)}, false
 		}
-		return []diagnostic{{Range: d.t.rangeOf(0, 0), Severity: severityError, Source: "piri", Message: err.Error()}}
+		return []diagnostic{{Range: d.t.rangeOf(0, 0), Severity: severityError, Source: "piri", Message: err.Error()}}, false
 	}
-	univ := universe()
-	isPredeclared := func(name string) bool {
-		_, ok := univ[name]
-		return ok || name == "__piri_at"
+	a := s.newAnalysis(s.modelFor(d.path))
+	if sf := a.file(d.path); sf != nil {
+		if an := a.checked(sf); an != nil && an.LoadErr == nil {
+			var out []diagnostic
+			for _, e := range an.Errors {
+				out = append(out, s.diagAt(d, e))
+			}
+			return out, true
+		}
 	}
-	isUniversal := func(name string) bool { return false }
-	err = resolve.File(f, isPredeclared, isUniversal)
+	// Outside a package (or when a load fails): names only.
+	isPredeclared := func(name string) bool { return a.isPredeclared(nil, name) || name == "__piri_at" }
 	var out []diagnostic
 	var el resolve.ErrorList
-	if errors.As(err, &el) {
+	if errors.As(resolve.File(f, isPredeclared, func(string) bool { return false }), &el) {
 		for _, e := range el {
 			out = append(out, s.starDiag(d, e.Pos, 0, e.Msg))
 		}
 	}
-	return out
+	return out, false
+}
+
+// diagAt converts a diagnostic of the document's file.
+func (s *Server) diagAt(d *document, e *diag.Diagnostic) diagnostic {
+	msg := e.Message
+	if e.Hint != "" {
+		msg += " (" + e.Hint + ")"
+	}
+	if e.Location.Line == 0 {
+		return diagnostic{Range: d.t.rangeOf(0, 0), Severity: severityError, Source: "piri", Message: msg}
+	}
+	p := syntax.Position{Line: int32(e.Location.Line), Col: int32(e.Location.Col)}
+	dg := s.starDiag(d, p, 0, msg)
+	if e.Location.Span > 1 {
+		off := d.t.runeOffset(e.Location.Line, e.Location.Col)
+		dg.Range = d.t.rangeOf(off, min(off+e.Location.Span, len(d.t.src)))
+	}
+	return dg
 }
 
 // starDiag makes a diagnostic at a Starlark position, underlining the
@@ -303,6 +336,7 @@ func lintFindings(root string, labels map[string]string, utf8 bool) map[string][
 		out[uri] = append(out[uri], lintDiag{
 			diagnostic: diagnostic{Range: r, Severity: sev, Source: "piri lint", Message: lintMessage(d, loc)},
 			values:     d.Stage == "values" && kindOf(file) == fileYAML,
+			static:     d.Stage == "types",
 		})
 	}
 	return out

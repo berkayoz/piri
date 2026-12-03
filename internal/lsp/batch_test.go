@@ -54,7 +54,7 @@ func TestSignatureHelp(t *testing.T) {
 		{"constructor kwarg", "load(\"@k8s//core/v1\", \"Container\")\nx = Container(name = \"x\", ima‸", "Container(", "image"},
 		{"constructor value", "load(\"@k8s//core/v1\", \"Container\")\nx = Container(image = \"x‸\")", "Container(", "image"},
 		{"std positional", "load(\"@std//names\", \"fullname\")\ndef f(ctx):\n    return fullname(ctx, ‸)", "def fullname(ctx: Ctx, suffix: str | None = None) -> str", "suffix"},
-		{"phase kwarg", "load(\"@std//lifecycle\", \"phase\")\nx = phase(\"m\", [], ord‸", "phase(name, objects, order", "order"},
+		{"phase kwarg", "load(\"@std//lifecycle\", \"phase\")\nx = phase(\"m\", [], ord‸", "phase(name: str, objects: Collection[Any], order: int = ...", "order"},
 		{"schema dsl", "load(\"@std//schema\", \"s\")\nx = s.string(doc = \"a\", ‸)", "s.string(", ""},
 		{"nested call", "load(\"@std//names\", \"fullname\")\ndef f(ctx):\n    return fullname(ctx, suffix = str(‸))", "str(", ""},
 	} {

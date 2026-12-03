@@ -266,7 +266,7 @@ func TestAnalyze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := e.Analyze(e.Root(), "main.star", []byte(src), f)
+	a := e.Analyze(e.Root(), "main.star", []byte(src), []byte(src))
 	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Error(), "undefined: undefined_yet") {
 		t.Errorf("errors = %v", a.Errors)
 	}

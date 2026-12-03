@@ -147,7 +147,8 @@ func FromStarlark(x starlark.Value) (Quantity, error) {
 var Module = &starlarkstruct.Module{
 	Name: "quantity",
 	Members: starlark.StringDict{
-		"parse": startype.Func("quantity.parse", "(x: str | int | float | Quantity, /) -> Quantity", startype.Env(Type), func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		"parse": startype.Builtin(startype.NewFunction("quantity.parse", "(x: str | int | float | Quantity, /) -> Quantity", startype.Env(Type),
+			"Parses a Kubernetes quantity (`\"500m\"`, `\"1Gi\"`) or a number. The result supports arithmetic and comparison."), func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			var x starlark.Value
 			if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &x); err != nil {
 				return nil, err

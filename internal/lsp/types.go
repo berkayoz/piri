@@ -249,25 +249,6 @@ func (a *analysis) elem(t typ) typ {
 	return nil
 }
 
-// call returns the result type of calling t.
-func (a *analysis) call(t typ, c *syntax.CallExpr, f *starFile, depth int) typ {
-	switch t := t.(type) {
-	case *ctorT:
-		return &k8sT{f: t.f, d: t.d}
-	case *funcT:
-		if t.ret != nil {
-			if ct, ok := t.ret.(*ctorT); ok && strings.HasSuffix(t.name, ".type") {
-				return a.subCtor(ct, c)
-			}
-			return t.ret
-		}
-		if t.def != nil {
-			return a.returnType(t, depth)
-		}
-	}
-	return nil
-}
-
 // subCtor resolves Kind.type("path") of a CRD kind constructor.
 func (a *analysis) subCtor(ct *ctorT, c *syntax.CallExpr) typ {
 	if len(c.Args) != 1 {

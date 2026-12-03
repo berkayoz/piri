@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 
 	"piri.dev/piri/pkg/k8s/types"
@@ -246,18 +247,21 @@ func (a *analysis) nameItems(f *starFile, p syntax.Position, doc *document, off 
 			out = append(out, ci)
 		}
 	}
-	for name, t := range a.univ {
+	for _, name := range append(starlark.Universe.Keys(), a.predeclNames(f)...) {
 		if seen[name] {
 			continue
 		}
+		seen[name] = true
 		it := item{name: name, kind: kindFunction}
-		switch t := t.(type) {
+		switch t := a.predeclView(f, name).(type) {
 		case *funcT:
 			it.detail, it.doc = t.sig, t.doc
 		case *structT:
 			it.kind, it.doc = kindModule, t.doc
 		case *basicT:
 			it.kind = kindConstant
+		case nil:
+			it.kind = kindClass // a type name (Any, Ctx, ...)
 		}
 		ci := toCompletion(it, r, "")
 		ci.SortText = "1" + name

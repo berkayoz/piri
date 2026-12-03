@@ -72,9 +72,18 @@ func oneOf(fn, arg, v string, allowed []string) error {
 var phaseTypeValue = starlark.NewTypeValue(types.WrapType("Phase", PhaseType))
 
 // phaseFunc is phase() of @std//lifecycle.
-var phaseFunc = startype.Func("phase",
+var phaseFunc = startype.Builtin(startype.NewFunction("phase",
 	"(name: str, objects: Collection[Any], order: int = ..., when: Collection[str] | None = ..., wait: str = ..., timeout: str = ..., cleanup: str = ..., on_failure: str = ...) -> Phase",
-	startype.Env(PhaseType), phaseBuiltin)
+	startype.Env(PhaseType),
+	"A named, ordered group of objects with lifecycle semantics. Phases replace Helm hooks.",
+	"name", "Phase name.",
+	"objects", "Objects in the phase.",
+	"order", "Phases run in ascending order. Built-ins: `crds` = -100, `main` = 0. Ties are broken by name.",
+	"when", "Operations in which the phase runs: `install`, `upgrade`, `rollback`, `uninstall`. Default `[\"install\", \"upgrade\", \"rollback\"]`.",
+	"wait", "`\"ready\"` (default), `\"complete\"` (Jobs succeeded) or `\"none\"`.",
+	"timeout", "Per-phase wait timeout (a duration); default: the release's `apply.timeout`.",
+	"cleanup", "When the objects are deleted: `\"never\"` (default), `\"on_success\"`, `\"always\"`, `\"before_next\"`.",
+	"on_failure", "`\"abort\"` (default) or `\"continue\"`, which records a warning and proceeds."), phaseBuiltin)
 
 func phaseBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (

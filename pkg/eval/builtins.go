@@ -27,7 +27,7 @@ import (
 // see docs/11-security.md#sandbox-guarantees. eval_test.go pins this list.
 func (e *Evaluator) universe() starlark.StringDict {
 	return starlark.StringDict{
-		"struct":   structFunc{startype.Func("struct", "(**kwargs: Any) -> struct", nil, starlarkstruct.Make)},
+		"struct":   structFunc{startype.Builtin(structType, starlarkstruct.Make)},
 		"json":     jsonModule,
 		"yaml":     yamlModule,
 		"base64":   base64Module,
@@ -35,28 +35,39 @@ func (e *Evaluator) universe() starlark.StringDict {
 		"semver":   semverModule,
 		"duration": durationModule,
 		"quantity": quantity.Module,
-		"warn":     startype.Func("warn", "(msg: str, /) -> None", nil, e.warnBuiltin),
+		"warn":     startype.Builtin(warnType, e.warnBuiltin),
 		posBuiltin: starlark.NewBuiltin(posBuiltin, e.atBuiltin),
 	}
 }
 
-// signatures are the static types of the members of the universe modules.
-var signatures = map[string]string{
-	"json.encode":        "(x: Any, /) -> str",
-	"json.encode_indent": "(x: Any, /, *, prefix: str = ..., indent: str = ...) -> str",
-	"json.decode":        "(x: str, /, default: Any = ...) -> Any",
-	"json.indent":        "(str: str, /, *, prefix: str = ..., indent: str = ...) -> str",
-	"yaml.encode":        "(x: Any, /) -> str",
-	"yaml.decode":        "(s: str, /) -> Any",
-	"yaml.decode_all":    "(s: str, /) -> list[Any]",
-	"base64.encode":      "(s: str | bytes, url: bool = ...) -> str",
-	"base64.decode":      "(s: str, url: bool = ...) -> str",
-	"hash.sha256":        "(s: str | bytes, /) -> str",
-	"hash.fnv32":         "(s: str | bytes, /) -> str",
-	"semver.parse":       "(s: str, /) -> Version",
-	"semver.compare":     "(a: str, b: str, /) -> int",
-	"semver.matches":     "(version: str, constraint: str, /) -> bool",
-	"duration.parse":     "(s: str, /) -> int | float",
+// signatures are the static types and docs of the members of the
+// universe modules: signature, doc, then parameter docs as name, doc
+// pairs.
+var signatures = map[string][]string{
+	"json.encode":        {"(x: Any, /) -> str", "Returns the JSON encoding of x."},
+	"json.encode_indent": {"(x: Any, /, *, prefix: str = ..., indent: str = ...) -> str", "Encodes x as indented JSON."},
+	"json.decode":        {"(x: str, /, default: Any = ...) -> Any", "Decodes a JSON string; returns default instead of failing, if given."},
+	"json.indent":        {"(str: str, /, *, prefix: str = ..., indent: str = ...) -> str", "Re-indents a JSON string."},
+	"yaml.encode":        {"(x: Any, /) -> str", "Encodes x as canonical YAML (sorted keys)."},
+	"yaml.decode":        {"(s: str, /) -> Any", "Decodes a single YAML document."},
+	"yaml.decode_all":    {"(s: str, /) -> list[Any]", "Decodes a multi-document YAML stream into a list."},
+	"base64.encode":      {"(s: str | bytes, url: bool = ...) -> str", "Standard base64 encoding; `url = True` for the URL-safe alphabet.", "url", "Use the URL-safe alphabet."},
+	"base64.decode":      {"(s: str, url: bool = ...) -> str", "Decodes base64; `url = True` for the URL-safe alphabet.", "url", "Use the URL-safe alphabet."},
+	"hash.sha256":        {"(s: str | bytes, /) -> str", "Hex SHA-256 digest of s."},
+	"hash.fnv32":         {"(s: str | bytes, /) -> str", "Hex FNV-1a 32-bit hash of s."},
+	"semver.parse":       {"(s: str, /) -> Version", "Parses a semantic version into its major, minor, patch and prerelease parts."},
+	"semver.compare":     {"(a: str, b: str, /) -> int", "Returns -1, 0 or 1."},
+	"semver.matches":     {"(version: str, constraint: str, /) -> bool", "Reports whether version satisfies constraint (e.g. `\">=1.2, <2\"`)."},
+	"duration.parse":     {"(s: str, /) -> int | float", "Parses a Go-style duration (`\"1h30m\"`) into seconds."},
+}
+
+// funcType is the documented type of universe module member name.
+func funcType(name string) *startype.Function {
+	d, ok := signatures[name]
+	if !ok {
+		panic("no signature for " + name)
+	}
+	return startype.NewFunction(name, d[0], sigEnv, d[1], d[2:]...)
 }
 
 // VersionType is the type of semver.parse results.
@@ -68,13 +79,22 @@ var VersionType = startype.NewRecord("Version", "A semantic version (semver.pars
 	r.Define("string", types.Str, "The version as a string.")
 })
 
-var sigEnv = startype.Env(VersionType)
+var (
+	sigEnv     = startype.Env(VersionType)
+	structType = startype.NewFunction("struct", "(**kwargs: Any) -> struct", nil,
+		"An immutable record (from `starlarkstruct`). Fields are read with `x.field`; `struct` is also the struct type: `struct[{\"name\": str}]`.")
+	warnType = startype.NewFunction("warn", "(msg: str, /) -> None", nil,
+		"Adds a render warning. It is shown, but doesn't fail the render.")
+)
 
 // jsonModule is go.starlark.net/lib/json with static types.
 var jsonModule = func() *starlarkstruct.Module {
 	m := &starlarkstruct.Module{Name: "json", Members: starlark.StringDict{}}
 	for k, v := range json.Module.Members {
-		m.Members[k] = startype.Typed(v.(*starlark.Builtin), signatures["json."+k], sigEnv)
+		b := v.(*starlark.Builtin)
+		m.Members[k] = startype.Builtin(funcType("json."+k), func(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+			return b.CallInternal(thread, args, kwargs)
+		})
 	}
 	return m
 }()
@@ -82,11 +102,7 @@ var jsonModule = func() *starlarkstruct.Module {
 func module(name string, fns map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlarkstruct.Module {
 	m := &starlarkstruct.Module{Name: name, Members: starlark.StringDict{}}
 	for k, fn := range fns {
-		sig, ok := signatures[name+"."+k]
-		if !ok {
-			panic("no signature for " + name + "." + k)
-		}
-		m.Members[k] = startype.Func(name+"."+k, sig, sigEnv, fn)
+		m.Members[k] = startype.Builtin(funcType(name+"."+k), fn)
 	}
 	return m
 }

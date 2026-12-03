@@ -53,8 +53,46 @@ var dslSignatures = map[string]string{
 	"error":  `(path: str, message: str) -> struct[{"path": str, "message": str}]`,
 }
 
+// dslDocs are the docs of the s.* functions: the function's, then its
+// own parameters' as name, doc pairs (commonDocs are added to all but
+// s.error).
+var dslDocs = map[string][]string{
+	"string": {"A string.",
+		"min_len", "Minimum length in characters.", "max_len", "Maximum length in characters.",
+		"pattern", "RE2 regular expression the whole value must match.", "format", "A named format (see `piri schema formats`)."},
+	"int":    {"An integer.", "minimum", "Smallest allowed value.", "maximum", "Largest allowed value."},
+	"number": {"A number (int or float).", "minimum", "Smallest allowed value.", "maximum", "Largest allowed value."},
+	"bool":   {"A boolean."},
+	"any":    {"Any value. An escape hatch: it isn't validated, and `piri lint` warns."},
+	"enum":   {"One of the given scalar values."},
+	"list": {"A list. Values files replace lists, they never concatenate.",
+		"min_items", "Minimum number of items.", "max_items", "Maximum number of items.", "unique", "`True`: items must be distinct."},
+	"map": {"A map with free-form string keys and values of one schema."},
+	"object": {"An object with named fields. Keyword arguments whose value is a schema are fields; the rest are options. Closed by default: unknown keys are errors.",
+		"additional", "`True`: keys that aren't fields are accepted."},
+	"one_of": {"A value matching one of the schemas."},
+	"k8s":    {"A Kubernetes type, e.g. `s.k8s(\"core/v1\", \"ResourceRequirements\")`. In `ctx.values` the value is a plain dict."},
+	"dep":    {"The values schema of an application dependency. Its `default` overrides the dependency's own defaults."},
+	"crd":    {"A CRD kind visible to the package (its own CRDs and its direct dependencies')."},
+	"error":  {"A validation error for `validate()` to return. path is a values path such as `\".ingress.host\"`."},
+}
+
+var commonDocs = []string{
+	"default", "Default value. It is validated against the schema when schema.star loads.",
+	"optional", "`True`: the value may be absent (None). Exclusive with `default`.",
+	"doc", "Description, shown by `piri show values`, in exported JSON Schema and in editors.",
+	"deprecated", "Deprecation message; setting the value warns.",
+	"sensitive", "`True`: the value is a secret. Rendering warns when it flows into a ConfigMap or an annotation.",
+	"examples", "List of example values.",
+}
+
 func dslFunc(name string, fn builtinFn) *starlark.Builtin {
-	return startype.Func("s."+name, dslSignatures[name], schemaEnv, fn)
+	d := dslDocs[name]
+	params := d[1:]
+	if name != "error" {
+		params = append(append([]string(nil), params...), commonDocs...)
+	}
+	return startype.Builtin(startype.NewFunction("s."+name, dslSignatures[name], schemaEnv, d[0], params...), fn)
 }
 
 // Types of values.
@@ -62,8 +100,9 @@ func dslFunc(name string, fn builtinFn) *starlark.Builtin {
 // typeCell holds the static type of a schema node (Schema.typ). It is a
 // pointer, so a copied node (s.dep) shares its original's type.
 type typeCell struct {
-	once sync.Once
-	t    st.Type
+	once  sync.Once
+	t     st.Type
+	input *InputType // InputTypeOf
 }
 
 var cellsMu sync.Mutex
@@ -79,20 +118,24 @@ func cell(s *Schema) *typeCell {
 
 // ValuesTypeOf returns the static type of the values root schema s
 // describes (ctx.values). It is named Values.
-func ValuesTypeOf(s *Schema) st.Type { return valueType(s, "Values") }
+func ValuesTypeOf(s *Schema) st.Type { return valueType(s, "Values", s, nil) }
 
 // valueType returns the type of a value of schema node s (not None: see
-// fieldType). name names object types.
-func valueType(s *Schema, name string) st.Type {
+// fieldType). name names object types; root and path locate s.
+func valueType(s *Schema, name string, root *Schema, path []string) st.Type {
 	c := cell(s)
-	c.once.Do(func() { c.t = computeValueType(s, name) })
+	c.once.Do(func() { c.t = computeValueType(s, name, root, path) })
 	return c.t
+}
+
+func childPath(path []string, seg string) []string {
+	return append(append([]string(nil), path...), seg)
 }
 
 // fieldType is the type of a value of s where it may be missing: its
 // value type, or None when the schema allows it to be absent.
-func fieldType(s *Schema, name string) st.Type {
-	t := valueType(s, name)
+func fieldType(s *Schema, name string, root *Schema, path []string) st.Type {
+	t := valueType(s, name, root, path)
 	if nullable(s) {
 		return st.Union(t, st.None)
 	}
@@ -126,7 +169,7 @@ var (
 	}
 )
 
-func computeValueType(s *Schema, name string) st.Type {
+func computeValueType(s *Schema, name string, root *Schema, path []string) st.Type {
 	switch s.Kind {
 	case String:
 		return st.Str
@@ -152,15 +195,15 @@ func computeValueType(s *Schema, name string) st.Type {
 		}
 		return st.Union(ts...)
 	case List:
-		return st.List(fieldType(s.Items, name+"[]"))
+		return st.List(fieldType(s.Items, name+"[]", root, childPath(path, "[]")))
 	case Map:
-		return st.Dict(st.Str, fieldType(s.Items, name+"[]"))
+		return st.Dict(st.Str, fieldType(s.Items, name+"[]", root, childPath(path, "*")))
 	case Object:
-		return &ValuesType{s: s, name: name}
+		return &ValuesType{s: s, name: name, root: root, path: path}
 	case OneOf:
 		ts := make([]st.Type, len(s.Alternatives))
 		for i, a := range s.Alternatives {
-			ts[i] = valueType(a, name)
+			ts[i] = valueType(a, name, root, path)
 		}
 		return st.Union(ts...)
 	case K8s:
@@ -180,7 +223,15 @@ type ValuesType struct {
 	st.Base
 	s    *Schema
 	name string
+	root *Schema
+	path []string
 }
+
+// Root returns the root schema of the values (ctx.values's), and Path
+// the path of these values in it: field names, "[]" for list items and
+// "*" for map values.
+func (t *ValuesType) Root() *Schema  { return t.root }
+func (t *ValuesType) Path() []string { return t.path }
 
 var (
 	_ st.HasFields         = (*ValuesType)(nil)
@@ -205,7 +256,7 @@ var valuesMethods = map[string]st.Type{
 
 func (t *ValuesType) Field(name string, _ st.Context) st.Type {
 	if f, ok := t.s.Fields[name]; ok {
-		return fieldType(f, t.name+"."+name)
+		return fieldType(f, t.name+"."+name, t.root, childPath(t.path, name))
 	}
 	if m, ok := valuesMethods[name]; ok {
 		return m
@@ -242,7 +293,7 @@ func (t *ValuesType) FieldNames() []string {
 // missing value fails rather than giving None).
 func (t *ValuesType) IndexType(key string, _ st.Context) (st.Type, bool) {
 	if f, ok := t.s.Fields[key]; ok {
-		return valueType(f, t.name+"."+key), true
+		return valueType(f, t.name+"."+key, t.root, childPath(t.path, key)), true
 	}
 	return nil, !t.s.Additional
 }
@@ -281,5 +332,54 @@ func (s *Struct) StarlarkType() st.Type {
 	if s.path != "" {
 		name += "." + strings.TrimPrefix(s.path, ".")
 	}
-	return valueType(s.schema, name)
+	return valueType(s.schema, name, nil, nil)
+}
+
+// InputType is the type of the values passed to a render
+// (t.render(values = ...), ctx.deps.x.render(values = ...)): any mapping
+// with string keys, since such values are partial and are checked when
+// they are applied. Tools complete its keys from the schema.
+type InputType struct {
+	st.Base
+	root *Schema
+}
+
+var (
+	_ st.HasAssignableFrom = (*InputType)(nil)
+	_ st.HasSupertypes     = (*InputType)(nil)
+)
+
+// InputTypeOf returns the type of values for the root schema s.
+func InputTypeOf(s *Schema) *InputType {
+	c := cell(s)
+	cellsMu.Lock()
+	defer cellsMu.Unlock()
+	if c.input == nil {
+		c.input = &InputType{root: s}
+	}
+	return c.input
+}
+
+// Root returns the schema.
+func (t *InputType) Root() *Schema { return t.root }
+
+func (t *InputType) String() string { return "ValuesDict" }
+
+func (t *InputType) Supertypes(st.Context) []st.Type {
+	return []st.Type{st.Mapping(st.Str, st.Any)}
+}
+
+func (t *InputType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
+	switch t2.(type) {
+	case *ValuesType, *st.StructType:
+		return true
+	}
+	k, _, ok := st.MappingTypes(t2)
+	return ok && st.AssignableFrom(st.Str, k, ctx)
+}
+
+// ObjectOptions are the keyword arguments of s.object() that are options,
+// not fields (when their value isn't a schema).
+func ObjectOptions() []string {
+	return []string{"additional", "default", "optional", "doc", "deprecated", "sensitive", "examples"}
 }

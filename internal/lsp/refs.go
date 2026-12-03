@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"piri.dev/piri/pkg/schema"
 	"regexp"
 	"sort"
 	"strings"
@@ -559,10 +560,8 @@ func (a *analysis) calleeReturns(f *starFile, call *syntax.CallExpr) []fileExpr 
 // fields.
 var objectOptions = func() map[string]bool {
 	out := map[string]bool{}
-	if m := schemaDSL().member("object"); m != nil {
-		for _, p := range m.t.(*funcT).params {
-			out[p.name] = true
-		}
+	for _, name := range schema.ObjectOptions() {
+		out[name] = true
 	}
 	return out
 }()

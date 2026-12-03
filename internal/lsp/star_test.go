@@ -231,3 +231,40 @@ func TestLintDiagnostics(t *testing.T) {
 		t.Errorf("after the fix: %+v", ds)
 	}
 }
+
+// Types come from the checker: annotated parameters and results, and the
+// types it infers for variables, also in unannotated code.
+func TestCheckerTypes(t *testing.T) {
+	c := newClient(t, nil)
+	file := example(t, "webapp/lib/new.star")
+	head := "load(\"@k8s//core/v1\", \"Container\")\n"
+	wantLabels(t, c.complete(file, head+"def f(c: Container):\n    c.‸"), "image", "ports")
+	wantLabels(t, c.complete(file, head+"def f():\n    x = Container(name = \"a\")\n    x.‸"), "image", "ports")
+	wantLabels(t, c.complete(file, head+"def mk() -> Container:\n    return {}\n\ndef f():\n    mk().‸"), "image", "ports")
+	wantLabels(t, c.complete(file, "def f(v: Values):\n    v.‸"), "image", "replicas", "ingress")
+	wantLabels(t, c.complete(file, "def f(v: Values):\n    v.image.‸"), "repository", "tag")
+	if h := c.hover(file, head+"def f(c‸: Container):\n    pass\n"); !strings.Contains(h, "Container") {
+		t.Errorf("hover of an annotated parameter:\n%s", h)
+	}
+	if h := c.hover(file, "x = yaml.enc‸ode(1)\n"); !strings.Contains(h, "yaml.encode(x, /) -> str") || !strings.Contains(h, "canonical YAML") {
+		t.Errorf("hover of a built-in:\n%s", h)
+	}
+}
+
+// Type errors are reported while typing, as piri reports them.
+func TestLiveTypeErrors(t *testing.T) {
+	c := newClient(t, nil)
+	file := example(t, "webapp/lib/new.star")
+	c.open(file, "load(\"@k8s//core/v1\", \"Container\")\n\ndef f(ctx):\n    if False:\n        return Container(imagee = \"x\")\n    return None\n")
+	ds := c.diagnostics(file)
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "unexpected keyword argument: imagee") || ds[0].Range.Start.Line != 4 {
+		t.Fatalf("diagnostics: %+v", ds)
+	}
+	if !strings.Contains(ds[0].Message, `did you mean "image"?`) {
+		t.Errorf("no hint: %s", ds[0].Message)
+	}
+	c.open(file, "def f(n: int) -> str:\n    return n\n")
+	if ds := c.diagnostics(file); len(ds) != 1 || !strings.Contains(ds[0].Message, "f() declares return type 'str' but may return 'int'") {
+		t.Errorf("diagnostics: %+v", ds)
+	}
+}

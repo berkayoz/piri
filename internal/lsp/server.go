@@ -74,6 +74,11 @@ func newServer(r io.Reader, w io.Writer, log io.Writer) *Server {
 var errExit = errors.New("exit")
 
 func (s *Server) run() error {
+	defer func() {
+		for _, m := range s.models {
+			m.close()
+		}
+	}()
 	for {
 		m, err := s.conn.read()
 		if err == io.EOF {
@@ -433,6 +438,9 @@ func (s *Server) modelFor(file string) *model {
 	}
 	m := s.models[root]
 	if m == nil || m.stale {
+		if m != nil {
+			m.close()
+		}
 		m = buildModel(root)
 		s.models[root] = m
 		if m.err != nil {

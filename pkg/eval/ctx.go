@@ -145,7 +145,7 @@ func (e *Evaluator) depsValue(sc *Scope, rel Release) starlark.Value {
 	for _, alias := range sc.Node.Aliases {
 		dep := sc.deps[alias]
 		name := "ctx.deps." + alias + ".render"
-		members[alias] = startype.NewRecordValue(DependencyType, "dependency", starlark.StringDict{
+		members[alias] = startype.NewRecordValue(e.typesOf(sc).depTypes[alias], "dependency", starlark.StringDict{
 			"render": starlark.NewBuiltin(name, func(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 				var vals starlark.Value = starlark.None
 				var relName starlark.Value = starlark.None
