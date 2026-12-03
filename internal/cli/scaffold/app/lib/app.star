@@ -10,7 +10,7 @@ load("@std//probes", http_probe = "http")
 PORT_NAME = "http"
 SERVICE_PORT = 80
 
-def _container(ctx):
+def _container(ctx: Ctx) -> Container:
     v = ctx.values
     image = image_ref(v.image.repository, tag = v.image.tag or ctx.package.app_version)
     return Container(
@@ -21,7 +21,7 @@ def _container(ctx):
         resources = v.resources,
     )
 
-def deployment(ctx):
+def deployment(ctx: Ctx) -> Deployment:
     v = ctx.values
     labels = standard_labels(ctx)
     return Deployment(
@@ -36,7 +36,7 @@ def deployment(ctx):
         },
     )
 
-def service(ctx):
+def service(ctx: Ctx) -> Service:
     return Service(
         metadata = {"name": fullname(ctx), "labels": standard_labels(ctx)},
         spec = {

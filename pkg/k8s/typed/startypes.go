@@ -64,9 +64,22 @@ func (c *Converter) ObjectType(def *types.TypeDef, name string) *ObjectType {
 	if name == "" {
 		name = "object"
 	}
-	t := &ObjectType{conv: c, def: def, name: name}
+	t := &ObjectType{conv: c, def: def, name: name, key: objectKey(def, name)}
 	tc.objects[def] = t
 	return t
+}
+
+// objectKey identifies a schema across converters: each evaluator (and
+// so each t.render() of a test) has its own converter, CRD type
+// definitions and types, but a Deployment is a Deployment.
+func objectKey(def *types.TypeDef, name string) string {
+	switch {
+	case def.GVK != nil:
+		return def.GVK.String()
+	case def.Module != "":
+		return def.Module + "." + def.Name
+	}
+	return "." + name // a nested schema of a CRD, by path
 }
 
 func (c *Converter) listType(elem st.Type) *ListType {
@@ -139,6 +152,7 @@ type ObjectType struct {
 	conv *Converter
 	def  *types.TypeDef
 	name string
+	key  string
 
 	once  sync.Once
 	ctor  *ConstructorType
@@ -217,14 +231,15 @@ var objectMapping = st.Mapping(st.Str, st.Object)
 
 func (t *ObjectType) Supertypes(st.Context) []st.Type { return []st.Type{objectMapping} }
 
-// AssignableFrom accepts what Convert converts into an object: mappings
-// with string keys (but not other objects) and structs.
+// AssignableFrom accepts the same schema's type from other converters
+// (objectKey), and what Convert converts into an object: mappings with
+// string keys (but not other kinds of objects) and structs.
 func (t *ObjectType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
-	switch t2.(type) {
+	switch t2 := t2.(type) {
 	case *st.StructType:
 		return true
 	case *ObjectType:
-		return false
+		return t2.key == t.key
 	}
 	if k, v, ok := st.MappingTypes(t2); ok {
 		return v != st.Object && st.AssignableFrom(st.Str, k, ctx)

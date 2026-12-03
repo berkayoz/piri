@@ -9,12 +9,16 @@ import (
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
+	"go.starlark.net/types"
+
+	"piri.dev/piri/pkg/eval"
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/render/canon"
+	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/transform"
 )
 
@@ -52,22 +56,25 @@ func newT(run *testRun, m *manifest.Manifest) *tValue {
 		"fails":    b("fails", t.fails),
 		"snapshot": b("snapshot", t.snapshot),
 		"policy":   b("policy", t.policy),
-		"package": starlarkstruct.FromStringDict(starlark.String("package"), starlark.StringDict{
+		"package": startype.NewRecordValue(eval.PackageInfoType, "package", starlark.StringDict{
 			"name":        starlark.String(m.Metadata.Name),
 			"version":     starlark.String(m.Metadata.Version),
 			"app_version": starlark.String(m.Spec.AppVersion),
-		}),
+		}, nil),
 	}
 	t.members.Freeze()
 	return t
 }
 
-func (t *tValue) String() string        { return "t(" + t.run.test + ")" }
-func (t *tValue) Type() string          { return "test" }
-func (t *tValue) Freeze()               {}
-func (t *tValue) Truth() starlark.Bool  { return starlark.True }
-func (t *tValue) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: test") }
-func (t *tValue) AttrNames() []string   { return t.members.Keys() }
+func (t *tValue) String() string { return "t(" + t.run.test + ")" }
+func (t *tValue) Type() string   { return "test" }
+
+// StarlarkType reports T.
+func (t *tValue) StarlarkType() types.Type { return eval.TestType }
+func (t *tValue) Freeze()                  {}
+func (t *tValue) Truth() starlark.Bool     { return starlark.True }
+func (t *tValue) Hash() (uint32, error)    { return 0, fmt.Errorf("unhashable type: test") }
+func (t *tValue) AttrNames() []string      { return t.members.Keys() }
 func (t *tValue) Attr(name string) (starlark.Value, error) {
 	if v, ok := t.members[name]; ok {
 		return v, nil

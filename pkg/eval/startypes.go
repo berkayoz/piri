@@ -12,6 +12,7 @@ package eval
 // ExternalCtx under the same name.
 
 import (
+	"strings"
 	"sync"
 
 	"go.starlark.net/starlark"
@@ -68,6 +69,23 @@ var (
 			"Renders an application dependency with values; its release is <release>-<alias> unless name is given.")
 	})
 
+	// TestType is the type of the t argument of test functions, T in test
+	// files (tests/*_test.star).
+	TestType = startype.NewRecord("T", "The test helper passed to test_* functions.", func(r *startype.Record) {
+		env := startype.Env(RenderResultType)
+		r.Define("render", startype.Sig("(values: Mapping[str, Any] | None = ..., name: str | None = ..., namespace: str | None = ..., kube_version: str | None = ..., api_versions: Collection[str] | None = ..., transforms: Sequence[Mapping[str, Any]] | None = ...) -> RenderResult", env),
+			"Renders the package (values, evaluation, dependencies, normalize), as piri render does.")
+		r.Define("eq", startype.Sig("(a: Any, b: Any, msg: str = ...) -> None", nil), "Fails the test unless a == b.")
+		r.Define("ne", startype.Sig("(a: Any, b: Any, msg: str = ...) -> None", nil), "Fails the test if a == b.")
+		r.Define("true", startype.Sig("(x: Any, msg: str = ...) -> None", nil), "Fails the test unless x is true.")
+		r.Define("contains", startype.Sig("(container: Any, item: Any, msg: str = ...) -> None", nil), "Fails the test unless item is in container.")
+		r.Define("fails", startype.Sig("(fn: Callable, substr: str, /) -> None", nil), "Fails the test unless fn() fails with an error containing substr.")
+		r.Define("snapshot", startype.Sig("(name: str, value: Any, /) -> None", nil), "Compares value (canonical YAML) with tests/snapshots/<name>.")
+		r.Define("policy", startype.Sig(`(result: RenderResult, /) -> list[struct[{"rule": str, "level": str, "object": str, "message": str}]]`, env),
+			"The policy violations of a t.render() result.")
+		r.Define("package", PackageInfoType, "The package's metadata, from piri.yaml.")
+	})
+
 	// GenericCtx is the type of ctx in @std and library files: the ctx of
 	// any package.
 	GenericCtx = startype.NewRecord("Ctx", "The render context of a package.", func(r *startype.Record) {
@@ -89,11 +107,12 @@ func defineCtx(r *startype.Record, values, deps types.Type) {
 
 // scopeTypes are the static types of one package scope.
 type scopeTypes struct {
-	once    sync.Once
-	ctx     *startype.Record
-	values  types.Type
-	deps    *startype.Record
-	predecl starlark.StringDict
+	once     sync.Once
+	ctx      *startype.Record
+	values   types.Type
+	deps     *startype.Record
+	predecl  starlark.StringDict
+	testDecl starlark.StringDict
 }
 
 // typesOf returns the types of a package scope: Ctx, Values and the
@@ -117,6 +136,8 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 		})
 		st.ctx.Tag = ctxTag{}
 		st.predecl = withTypes(e.predecl, st.ctx, st.values)
+		st.testDecl = withTypes(st.predecl, st.ctx, st.values)
+		st.testDecl["T"] = starlark.NewTypeValue(types.WrapType("T", TestType))
 	})
 	return st
 }
@@ -125,10 +146,20 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 // file, which defines the values type, and library files get the general
 // Ctx.
 func (e *Evaluator) predeclFor(s *Scope, file string) starlark.StringDict {
-	if file == s.SchemaFile() || s.Node.IsLibrary() {
+	if file == s.SchemaFile() || s.Node.IsLibrary() && !IsTestFile(file) {
 		return e.genericDecl
 	}
-	return e.typesOf(s).predecl
+	st := e.typesOf(s)
+	if IsTestFile(file) {
+		return st.testDecl
+	}
+	return st.predecl
+}
+
+// IsTestFile reports whether a package file is a test file
+// (docs/10: tests/*_test.star), whose files also have the type name T.
+func IsTestFile(file string) bool {
+	return strings.HasPrefix(file, "tests/") && strings.HasSuffix(file, "_test.star") && !strings.Contains(file[len("tests/"):], "/")
 }
 
 // quantityTypeValue is the predeclared type name Quantity (the type of
@@ -136,8 +167,10 @@ func (e *Evaluator) predeclFor(s *Scope, file string) starlark.StringDict {
 // struct, and type expressions are plain names.
 var quantityTypeValue = starlark.NewTypeValue(types.WrapType("Quantity", quantity.Type))
 
-// withTypes adds the type names Ctx, Quantity and (if not nil) Values to
-// predecl.
+var renderResultTypeValue = starlark.NewTypeValue(types.WrapType("RenderResult", RenderResultType))
+
+// withTypes adds the type names Ctx, Quantity, RenderResult and (if not
+// nil) Values to predecl.
 func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.StringDict {
 	out := make(starlark.StringDict, len(predecl)+3)
 	for k, v := range predecl {
@@ -145,6 +178,7 @@ func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.Str
 	}
 	out["Ctx"] = starlark.NewTypeValue(types.WrapType("Ctx", ctx))
 	out["Quantity"] = quantityTypeValue
+	out["RenderResult"] = renderResultTypeValue
 	if values != nil {
 		out["Values"] = starlark.NewTypeValue(types.WrapType("Values", values))
 	}
