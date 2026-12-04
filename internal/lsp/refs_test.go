@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -271,6 +272,16 @@ func TestRenamePossibleReferences(t *testing.T) {
 	caps := map[string]any{"workspace": map[string]any{"workspaceEdit": map[string]any{
 		"documentChanges": true, "changeAnnotationSupport": map[string]any{"groupsOnLabel": true},
 	}}}
+	// The lines of names.star that read img.tag.
+	var tagLines []string
+	for i, line := range strings.Split(readExample(t, "cert-manager/lib/names.star"), "\n") {
+		if strings.Contains(line, "img.tag") {
+			tagLines = append(tagLines, fmt.Sprintf("cert-manager/lib/names.star:%d", i+1))
+		}
+	}
+	if len(tagLines) != 3 {
+		t.Fatalf("names.star reads img.tag on %d lines, want 3", len(tagLines))
+	}
 	for _, typed := range []bool{true, false} {
 		for _, annotations := range []bool{true, false} {
 			var c *client
@@ -288,7 +299,7 @@ func TestRenamePossibleReferences(t *testing.T) {
 			// Find references: exact only.
 			want := []string{"cert-manager/schema.star:43"}
 			if typed {
-				want = append(want, "cert-manager/lib/names.star:70", "cert-manager/lib/names.star:71", "cert-manager/lib/names.star:74")
+				want = append(want, tagLines...)
 			}
 			sameList(t, "image.tag", locs(t, c.references(schema, pos, true)), want)
 			edit, msg := c.rename(schema, pos, "version")

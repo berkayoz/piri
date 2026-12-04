@@ -126,6 +126,15 @@ def deployment(name: str) -> Deployment:
     d = Deployment(metadata = {"name": name})
     d.spec = {"replicas": 1, "template": {"spec": {}}}
     d.spec.template.spec.containers = [container(name), {"name": "side"}]
+    d.spec.template.spec.containers[0] = {"name": "main"}
+    d.metadata.labels = {}
+    for k in ["a", "b"]:
+        d.metadata.labels[k] = k
+    env = [{"name": k, "value": "1"} for k in ["A", "B"]]
+    d.spec.template.spec.containers[1].env = env
+    r: int | None = None
+    r = 2
+    d.spec.replicas = r + 1
     template(d.spec.template)
     n: int = d.spec.replicas
     s: str = d["metadata"]["name"]
@@ -148,6 +157,7 @@ x = deployment("web")
 		"def g(c: Container) -> str:\n    return c.name\n\ny = g({\"name\": \"a\"})\n": "parameter 'c' got value of type 'dict[str, str]', want 'Container'",
 		"def g(c: Container) -> None:\n    c.ports.append(80)\n":                       "parameter 'item' got value of type 'int', want 'ContainerPort | Mapping[str, Any]'",
 		"def g(c: Container) -> None:\n    c.resources = Service()\n":                  "cannot assign type 'Service' to 'c.resources' of type 'ResourceRequirements | Mapping[str, Any] | None'",
+		"def g(c: Container) -> None:\n    c.ports[0] = 80\n":                          "cannot assign type 'int' to 'c.ports[0]' of type 'ContainerPort | Mapping[str, Any]'",
 		"def g(c: Container) -> None:\n    c.name = 1\n":                               "cannot assign type 'int' to 'c.name' of type 'str | None'",
 		"def g(d: Deployment[\"spec.tmplate\"]) -> None:\n    pass\n":                  "error[types]: Deployment[\"spec.tmplate\"]: spec has no field \"tmplate\"\n --> m.star:4:10\n  |\n4 | def g(d: Deployment[\"spec.tmplate\"]) -> None:\n  |          ^^^^^^^^^^\n  = hint: did you mean \"template\"?",
 	} {

@@ -29,6 +29,7 @@ load("@k8s//core/v1", "Container")
 		{"nested dict keys", header + "def f(ctx):\n    return Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"na‸", []string{"name", "image"}, nil},
 		{"used dict keys", header + "def f(ctx):\n    return Deployment(metadata = {\"name\": \"x\", \"‸\"})", []string{"labels"}, []string{"name"}},
 		{"assigned dict keys", header + "def f(ctx):\n    c = Container()\n    c.resources = {\"‸\"}", []string{"limits", "requests"}, nil},
+		{"element dict keys", header + "def f(ctx):\n    c = Container()\n    c.ports[0] = {\"‸\"}", []string{"containerPort", "protocol"}, nil},
 		{"appended dict keys", header + "def f(ctx):\n    c = Container()\n    c.ports.append({\"‸\"})", []string{"containerPort", "protocol"}, nil},
 		{"path type", header + "def f(t: Deployment[\"spec.template\"]):\n    t.‸", []string{"metadata", "spec"}, nil},
 		{"values path type", header + "def f(i: Values[\"image\"]):\n    i.‸", []string{"repository", "tag"}, []string{"replicas"}},

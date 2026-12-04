@@ -426,7 +426,7 @@ func (t *ObjectType) kindConstructor() *ConstructorType {
 }
 
 // ListType is the static type of a list field. It is list[T], whose
-// append, extend and insert accept what converts to T. Assignment to a
+// elements, append, extend and insert accept what converts to T. Assignment to a
 // field accepts any sequence of what converts to T (its InputType),
 // since assignment copies (docs/04 "Assignment copies").
 type ListType struct {
@@ -443,6 +443,7 @@ var (
 	_ st.HasBinary         = (*ListType)(nil)
 	_ st.HasComparable     = (*ListType)(nil)
 	_ st.HasSetIndex       = (*ListType)(nil)
+	_ st.HasSetElemType    = (*ListType)(nil)
 	_ startype.Fielded     = (*ListType)(nil)
 )
 
@@ -469,6 +470,9 @@ func (t *ListType) Field(name string, ctx st.Context) st.Type {
 	return st.Field(t.list, name, ctx)
 }
 
+// SetElemType: l[i] = v converts v.
+func (t *ListType) SetElemType(st.Context) st.Type { return t.conv.inputType(t.elem) }
+
 func (t *ListType) Binary(op syntax.Token, that st.Type, thisLeft bool) st.Type {
 	return t.list.Binary(op, that, thisLeft)
 }
@@ -485,7 +489,7 @@ func (t *ListType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
 }
 
 // MapType is the static type of a map field: dict[str, T], whose
-// constant keys accept what converts to T. Assignment to a field accepts
+// keys accept what converts to T. Assignment to a field accepts
 // any mapping with string keys whose values convert to T (InputType).
 type MapType struct {
 	st.Base
@@ -501,6 +505,7 @@ var (
 	_ st.HasBinary         = (*MapType)(nil)
 	_ st.HasSetIndex       = (*MapType)(nil)
 	_ st.HasSetIndexType   = (*MapType)(nil)
+	_ st.HasSetElemType    = (*MapType)(nil)
 	_ startype.Fielded     = (*MapType)(nil)
 )
 
@@ -521,6 +526,9 @@ func (t *MapType) Binary(op syntax.Token, that st.Type, thisLeft bool) st.Type {
 func (t *MapType) SetIndexType(string, st.Context) (st.Type, bool) {
 	return t.conv.inputType(t.elem), true
 }
+
+// SetElemType: m[k] = v converts v, for a non-constant key k.
+func (t *MapType) SetElemType(st.Context) st.Type { return t.conv.inputType(t.elem) }
 
 // AssignableFrom accepts the map type of the same field from another
 // converter.
