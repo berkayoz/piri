@@ -168,34 +168,40 @@ func (s *Server) typeDefinitionValues(d *document, off int) []Location {
 
 // Stubs.
 
-var stubFieldRe = regexp.MustCompile(`^\s+([A-Za-z_][A-Za-z0-9_]*) = None,  # (.*)$`)
+var stubParamRe = regexp.MustCompile(`^    ([A-Za-z_][A-Za-z0-9_]*): `)
 
 // stubFieldType returns the type of the field declared on a stub line
 // when the cursor is on the field's name: ("networking.k8s.io/v1",
 // "IngressSpec").
-func stubFieldType(d *document, off int, module string) (string, string, bool) {
+func (a *analysis) stubFieldType(d *document, off int, module string) (string, string, bool) {
 	line := d.t.position(off).Line
 	l := d.t.line(line)
-	m := stubFieldRe.FindStringSubmatchIndex(l)
-	if m == nil {
+	m := stubParamRe.FindStringSubmatchIndex(l)
+	if col := off - d.t.lines[line]; m == nil || col < m[2] || col > m[3] {
 		return "", "", false
 	}
-	col := off - d.t.lines[line]
-	if col < m[2] || col > m[3] {
-		return "", "", false
-	}
-	typ := strings.TrimSuffix(l[m[4]:m[5]], ", required")
-	for {
-		switch {
-		case strings.HasPrefix(typ, "list[") && strings.HasSuffix(typ, "]"):
-			typ = typ[len("list[") : len(typ)-1]
-		case strings.HasPrefix(typ, "dict[string, ") && strings.HasSuffix(typ, "]"):
-			typ = typ[len("dict[string, ") : len(typ)-1]
-		default:
-			if i := strings.LastIndex(typ, "."); i >= 0 {
-				return typ[:i], typ[i+1:], true
-			}
-			return module, typ, true
+	// The def the parameter belongs to.
+	for i := line - 1; i >= 0; i-- {
+		dl := d.t.line(i)
+		if !strings.HasPrefix(dl, "def ") {
+			continue
 		}
+		name, _, _ := strings.Cut(strings.TrimPrefix(dl, "def "), "(")
+		td := a.m.bundle.Module(module)[name]
+		if td == nil {
+			return "", "", false
+		}
+		f := td.Fields[l[m[2]:m[3]]]
+		for f != nil && f.Kind != types.KindObject {
+			f = f.Items
+		}
+		if f == nil {
+			return "", "", false
+		}
+		if o := a.objDef(f); o != nil && o.Name != "" {
+			return o.Module, o.Name, true
+		}
+		return "", "", false
 	}
+	return "", "", false
 }

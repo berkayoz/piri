@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,6 +31,18 @@ func TestStubsParse(t *testing.T) {
 				t.Fatalf("%s: %v", st.path, err)
 			}
 			lines := strings.Split(string(data), "\n")
+			// The stub loads the types of other modules by name.
+			for _, td := range b.Module(mod) {
+				for _, f := range td.Fields {
+					for ; f != nil; f = f.Items {
+						if o := b.Type(f); o != nil && o.Module != mod {
+							if l, ok := b.Module(mod)[o.Name]; ok && l != o {
+								t.Fatalf("%s %s: %s.%s has the name of a local type", minor, mod, o.Module, o.Name)
+							}
+						}
+					}
+				}
+			}
 			for name, l := range st.types {
 				if !strings.HasPrefix(lines[l], "def "+name+"(") {
 					t.Fatalf("%s: line %d of %s is %q", mod, l, name, lines[l])
@@ -62,10 +75,10 @@ func TestK8sDefinition(t *testing.T) {
 	for _, tc := range []struct{ name, text, want string }{
 		{"constructor", head + "x = Ingr‸ess()", "def Ingress("},
 		{"load symbol", "load(\"@k8s//networking.k8s.io/v1\", \"Ingr‸ess\")", "def Ingress("},
-		{"kwarg", head + "x = Deployment(sp‸ec = {})", "    spec = None,  # DeploymentSpec"},
-		{"dict key", head + "x = Deployment(spec = {\"repl‸icas\": 1})", "    replicas = None,  # int32"},
-		{"nested dict key", head + "x = Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"ima‸ge\": \"x\"}]}}})", "    image = None,  # string"},
-		{"attribute", head + "x = Deployment()\ny = x.spec.temp‸late", "    template = None,  # core/v1.PodTemplateSpec, required"},
+		{"kwarg", head + "x = Deployment(sp‸ec = {})", "    spec: DeploymentSpec | Mapping[str, Any] | None = None,"},
+		{"dict key", head + "x = Deployment(spec = {\"repl‸icas\": 1})", "    replicas: int | None = None,  # int32"},
+		{"nested dict key", head + "x = Deployment(spec = {\"template\": {\"spec\": {\"containers\": [{\"ima‸ge\": \"x\"}]}}})", "    image: str | None = None,"},
+		{"attribute", head + "x = Deployment()\ny = x.spec.temp‸late", "    template: PodTemplateSpec | Mapping[str, Any] | None = None,  # required"},
 		{"s.k8s type", "load(\"@std//schema\", \"s\")\nx = s.k8s(\"core/v1\", \"Resource‸Requirements\")", "def ResourceRequirements("},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,7 +95,7 @@ func TestK8sDefinition(t *testing.T) {
 	})
 	t.Run("values file", func(t *testing.T) {
 		got := line(c.definition(example(t, "webapp/tests/values/new.yaml"), "resources:\n  lim‸its:\n    memory: 1Gi\n"))
-		if !strings.HasPrefix(got, "    limits = None,  # dict[string, quantity]") {
+		if got != "    limits: Mapping[str, float | int | str | Quantity] | None = None," {
 			t.Errorf("line = %q", got)
 		}
 	})
@@ -91,15 +104,19 @@ func TestK8sDefinition(t *testing.T) {
 		stubPath := uriToPath(locs[0].URI)
 		data, _ := os.ReadFile(stubPath)
 		src := string(data)
-		i := strings.Index(src, "# IngressSpec") + 4
-		got := line(c.definition(stubPath, src[:i]+"‸"+src[i:]))
-		if got != "def IngressSpec(" {
+		at := func(s string, k int) string {
+			i := strings.Index(src, s) + k
+			return src[:i] + "‸" + src[i:]
+		}
+		if got := line(c.definition(stubPath, at("spec: IngressSpec", 8))); got != "def IngressSpec(" {
 			t.Errorf("type in stub: %q", got)
 		}
-		i = strings.Index(src, "meta/v1.ObjectMeta") + 10
-		got = line(c.definition(stubPath, src[:i]+"‸"+src[i:]))
-		if got != "def ObjectMeta(" {
-			t.Errorf("qualified type in stub: %q", got)
+		if got := line(c.definition(stubPath, at(") -> Ingress:", 6))); got != "def Ingress(" {
+			t.Errorf("return type in stub: %q", got)
+		}
+		i := strings.Index(src, "metadata: ObjectMeta") + 12
+		if locs := c.definition(stubPath, src[:i]+"‸"+src[i:]); line(locs) != "def ObjectMeta(" || !strings.HasSuffix(locs[0].URI, "/meta/v1.star") {
+			t.Errorf("loaded type in stub: %+v", locs)
 		}
 		if h := c.hover(stubPath, src[:i]+"‸"+src[i:]); !strings.Contains(h, "ObjectMeta(**fields)") {
 			t.Errorf("hover in stub:\n%s", h)
@@ -152,13 +169,13 @@ func TestTypeDefinition(t *testing.T) {
 		stubPath := uriToPath(c.definition(web, head+"x = Ingr‸ess()")[0].URI)
 		data, _ := os.ReadFile(stubPath)
 		src := string(data)
-		i := strings.Index(src, "    spec = None,  # IngressSpec") + 6
+		i := strings.Index(src, "    spec: IngressSpec") + 6
 		for _, req := range []func(string, string) []Location{c.definition, c.typeDefinition} {
 			if got := line(req(stubPath, src[:i]+"‸"+src[i:])); got != "def IngressSpec(" {
 				t.Errorf("line = %q", got)
 			}
 		}
-		i = strings.Index(src, "    rules = None,  # list[IngressRule]") + 6
+		i = strings.Index(src, "    rules: Sequence[IngressRule") + 6
 		if got := line(c.definition(stubPath, src[:i]+"‸"+src[i:])); got != "def IngressRule(" {
 			t.Errorf("list field: %q", got)
 		}
@@ -169,4 +186,32 @@ func TestTypeDefinition(t *testing.T) {
 			t.Errorf("hover:\n%s", h)
 		}
 	})
+}
+
+// A stub opened in the editor has no diagnostics.
+func TestStubDiagnostics(t *testing.T) {
+	c := newClient(t, nil)
+	web := example(t, "webapp/lib/web.star")
+	for _, mod := range []string{"networking.k8s.io/v1", "core/v1"} {
+		stubPath := uriToPath(c.definition(web, "load(\"@k8s//"+mod+"‸\", \"Service\")")[0].URI)
+		data, err := os.ReadFile(stubPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.openRaw(stubPath, string(data))
+		if ds := c.diagnostics(stubPath); len(ds) > 0 {
+			t.Errorf("%s: %d diagnostics, first %+v", mod, len(ds), ds[0])
+		}
+	}
+}
+
+// A file outside a package may use the universal type names.
+func TestLooseFileTypeNames(t *testing.T) {
+	c := newClient(t, nil)
+	path := filepath.Join(t.TempDir(), "loose.star")
+	c.openRaw(path, "def f(m: Mapping[str, Any], xs: Sequence[int]) -> int:\n    return len(m) + len(xs)\n\ny = undefined_name\n")
+	ds := c.diagnostics(path)
+	if len(ds) != 1 || !strings.Contains(ds[0].Message, "undefined_name") {
+		t.Errorf("diagnostics: %+v", ds)
+	}
 }

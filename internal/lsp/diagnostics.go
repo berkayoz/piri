@@ -10,7 +10,9 @@ import (
 	"sync"
 
 	"go.starlark.net/resolve"
+	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
+	st "go.starlark.net/types"
 
 	"piri.dev/piri/internal/cli"
 	"piri.dev/piri/pkg/diag"
@@ -167,6 +169,9 @@ func (ds *diagStore) publish(uri string) {
 
 // checkLive runs the live checks of an open document.
 func (s *Server) checkLive(d *document) {
+	if _, _, ok := stubFile(d.path); ok {
+		return // generated for reading: its bodies are only docstrings
+	}
 	switch kindOf(d.path) {
 	case fileStar:
 		diags, typed := s.checkStar(d)
@@ -208,9 +213,10 @@ func (s *Server) checkStar(d *document) ([]diagnostic, bool) {
 	}
 	// Outside a package (or when a load fails): names only.
 	isPredeclared := func(name string) bool { return a.isPredeclared(nil, name) || name == "__piri_at" }
+	isUniversal := func(name string) bool { return starlark.Universe.Has(name) || st.Universe[name] != nil }
 	var out []diagnostic
 	var el resolve.ErrorList
-	if errors.As(resolve.File(f, isPredeclared, func(string) bool { return false }), &el) {
+	if errors.As(resolve.File(f, isPredeclared, isUniversal), &el) {
 		for _, e := range el {
 			out = append(out, s.starDiag(d, e.Pos, 0, e.Msg))
 		}
