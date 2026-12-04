@@ -46,11 +46,12 @@ func Format(path string, data []byte) ([]byte, bool, error) {
 		out, err := formatManifest(data)
 		return out, true, err
 	case filepath.Ext(path) == ".star":
-		f, err := build.ParseDefault(path, data)
+		hidden, strs := hideTypeStrings(path, data)
+		f, err := build.ParseDefault(path, hidden)
 		if err != nil {
 			return nil, true, err
 		}
-		return build.Format(f), true, nil
+		return restoreTypeStrings(build.Format(f), strs), true, nil
 	}
 	return nil, false, nil
 }

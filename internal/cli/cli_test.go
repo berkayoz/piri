@@ -233,3 +233,17 @@ func TestLintChecksTypes(t *testing.T) {
 		t.Fatalf("app lint should report the error once:\n%s", out)
 	}
 }
+
+// String literal type arguments, which buildtools doesn't parse, are
+// formatted like the rest of the file and kept.
+func TestFormatTypeStrings(t *testing.T) {
+	src := "def f(v:Values['image.tag'],d: Deployment[\"spec.template\"]|None=None)->Values[\"x\"]:\n    y: list[Values['a[]']] = cast(Values[\"b\"], v)\n    return isinstance(y, Values[\"c\"])\n\nz = \"__piri_type_arg_0_\"\n\ntype S = struct[{'a': Values['a'], \"b\": int}]\n"
+	want := "def f(v: Values[\"image.tag\"], d: Deployment[\"spec.template\"] | None = None) -> Values[\"x\"]:\n    y: list[Values[\"a[]\"]] = cast(Values[\"b\"], v)\n    return isinstance(y, Values[\"c\"])\n\nz = \"__piri_type_arg_0_\"\n\ntype S = struct[{\"a\": Values[\"a\"], \"b\": int}]\n"
+	out, ok, err := Format("m.star", []byte(src))
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if string(out) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+}
