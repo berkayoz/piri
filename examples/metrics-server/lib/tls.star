@@ -51,14 +51,13 @@ def cert_manager(ctx: Ctx) -> list[Any]:
             "group": _ISSUER_GROUP,
         }
     else:
-        self_signed = Issuer(
+        issuer = Issuer(
             metadata = metadata(ctx, name + "-issuer"),
             spec = {"selfSigned": {}},
         )
-        issuer = self_signed
         issuer_ref = {
-            "name": self_signed.metadata.name,
-            "kind": self_signed.kind,
+            "name": issuer.metadata.name,
+            "kind": issuer.kind,
             "group": _ISSUER_GROUP,
         }
 

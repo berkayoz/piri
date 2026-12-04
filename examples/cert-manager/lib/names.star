@@ -13,7 +13,13 @@ type Component = Values | Values["webhook"] | Values["cainjector"] | Values["sta
 type Deployed = Values | Values["webhook"] | Values["cainjector"]
 
 # The values of a component's image.
-type Image = Values["image"] | Values["acmesolver.image"] | Values["webhook.image"] | Values["cainjector.image"] | Values["startupapicheck.image"]
+type Image = (
+    Values["image"] |
+    Values["acmesolver.image"] |
+    Values["webhook.image"] |
+    Values["cainjector.image"] |
+    Values["startupapicheck.image"]
+)
 
 def global_values(ctx: Ctx) -> Values["global"]:
     """ctx.values.global (`global` is a reserved word in Starlark)."""

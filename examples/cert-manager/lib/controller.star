@@ -76,11 +76,7 @@ def _proxy_env(v: Values) -> list[dict[str, str]]:
         ("HTTPS_PROXY", v.https_proxy),
         ("NO_PROXY", v.no_proxy),
     ]
-    env = []
-    for name, value in proxies:
-        if value:
-            env.append({"name": name, "value": value})
-    return env
+    return [{"name": name, "value": value} for name, value in proxies if value]
 
 def _liveness_probe(probe: Values["livenessProbe"]) -> dict[str, Any]:
     # Based on the probe kubeadm uses for kube-controller-manager.
