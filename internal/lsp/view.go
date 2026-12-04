@@ -92,23 +92,35 @@ func (a *analysis) view(t st.Type, name string, depth int) typ {
 	}
 	switch t := t.(type) {
 	case *st.UnionType:
-		var some st.Type
+		var some []st.Type
 		for _, u := range st.Unfold(t) {
-			if u == st.None {
-				continue
+			if u != st.None {
+				some = append(some, u)
 			}
-			if some != nil {
+		}
+		if len(some) == 1 {
+			return a.view(some[0], name, depth)
+		}
+		// Values["image"] | Values["webhook.image"]
+		var alts []*valT
+		for _, u := range some {
+			v, ok := a.view(u, name, depth).(*valT)
+			if !ok {
 				return &basicT{name: t.String()}
 			}
-			some = u
+			alts = append(alts, v)
 		}
-		return a.view(some, name, depth)
+		return valsOf(alts)
 	case *typed.ObjectType:
 		return &k8sT{f: &types.Field{Kind: types.KindObject, Obj: t.Def()}, d: a.objectDocs(t)}
 	case *typed.ListType:
 		return &k8sT{f: &types.Field{Kind: types.KindArray, Items: a.fieldOf(t.Elem())}, d: a.elemDocs(t.Elem())}
 	case *typed.MapType:
 		return &k8sT{f: &types.Field{Kind: types.KindMap, Items: a.fieldOf(t.Elem())}, d: a.elemDocs(t.Elem())}
+	case *typed.InputType:
+		// What a field or argument accepts: described as the field's
+		// type, so that dict keys complete as its fields.
+		return a.view(t.Of(), name, depth)
 	case *typed.ConstructorType:
 		return a.ctorView(t)
 	case *schema.ValuesType:

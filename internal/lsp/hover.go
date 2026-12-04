@@ -180,8 +180,14 @@ func itemHover(it item, word string) string {
 		fmt.Fprintf(&b, "(%s) %s", word, it.name)
 	}
 	b.WriteString("\n```")
-	if v, ok := it.t.(*valT); ok && len(v.path) > 0 {
-		fmt.Fprintf(&b, "\nValue `%s`", displayPath(v.path))
+	var paths []string
+	for _, v := range valueAlts(it.t) {
+		if len(v.path) > 0 {
+			paths = append(paths, "`"+displayPath(v.path)+"`")
+		}
+	}
+	if len(paths) > 0 {
+		fmt.Fprintf(&b, "\nValue %s", strings.Join(paths, " or "))
 	}
 	if it.doc != "" {
 		b.WriteString("\n\n" + it.doc)
@@ -246,6 +252,9 @@ func (a *analysis) typeHover(name string, t typ, b *binding) string {
 			it.doc = "The package's validated, defaulted values."
 		}
 		return itemHover(it, "values")
+	case *valsT:
+		first := t.alts[0]
+		return itemHover(item{name: name, detail: schemaType(first.s), doc: valueDoc(first.s), t: t}, "values")
 	case *k8sT:
 		return join(code(fmt.Sprintf("(%s) %s: %s", bindWord(b), name, a.fieldType(t.f))), typeDoc(t))
 	case *basicT:

@@ -80,6 +80,8 @@ func (a *analysis) typeTargetOf(t typ) *target {
 			return a.k8sTypeTarget(&k8sT{f: s.K8sField})
 		}
 		return a.schemaTarget(t.scope, t.path)
+	case *valsT:
+		return a.typeTargetOf(t.alts[0])
 	case *funcT:
 		if t.def != nil {
 			return &target{f: t.file, id: t.def.Name}

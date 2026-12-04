@@ -422,8 +422,8 @@ func (a *analysis) typeOf(f *starFile, e syntax.Expr, depth int) typ {
 		}
 		// The fields of values keep their schema path (references, hover).
 		x := a.typeOf(f, e.X, depth+1)
-		if v, ok := x.(*valT); ok {
-			if t := a.attr(v, e.Name.Name); t != nil {
+		if valueAlts(x) != nil {
+			if t := a.attr(x, e.Name.Name); t != nil {
 				return t
 			}
 		}
@@ -449,8 +449,8 @@ func (a *analysis) typeOf(f *starFile, e syntax.Expr, depth int) typ {
 	case *syntax.IndexExpr:
 		key, _ := literalString(e.Y)
 		x := a.typeOf(f, e.X, depth+1)
-		if v, ok := x.(*valT); ok {
-			if t := a.index(v, key); t != nil {
+		if valueAlts(x) != nil {
+			if t := a.index(x, key); t != nil {
 				return t
 			}
 		}

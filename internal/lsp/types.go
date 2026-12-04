@@ -45,6 +45,49 @@ func (t *valT) child(seg string, s *schema.Schema) *valT {
 	return &valT{s: s, path: p, scope: t.scope}
 }
 
+// valsT is a value of one of several parts of the values, such as a
+// parameter typed Values["image"] | Values["webhook.image"]. Its fields
+// are those every alternative has.
+type valsT struct {
+	alts []*valT
+}
+
+// valsOf returns the values type of alternatives alts.
+func valsOf(alts []*valT) typ {
+	switch len(alts) {
+	case 0:
+		return nil
+	case 1:
+		return alts[0]
+	}
+	return &valsT{alts: alts}
+}
+
+// each applies f to every alternative of t: the values type of the
+// results, or nil unless every result is a value.
+func (t *valsT) each(f func(*valT) typ) typ {
+	out := make([]*valT, 0, len(t.alts))
+	for _, v := range t.alts {
+		r, ok := f(v).(*valT)
+		if !ok {
+			return nil
+		}
+		out = append(out, r)
+	}
+	return valsOf(out)
+}
+
+// valueAlts returns the alternatives of a values type.
+func valueAlts(t typ) []*valT {
+	switch t := t.(type) {
+	case *valT:
+		return []*valT{t}
+	case *valsT:
+		return t.alts
+	}
+	return nil
+}
+
 // structT is a struct with documented members (ctx, json, s, ...).
 type structT struct {
 	name, doc string
@@ -133,6 +176,16 @@ func (a *analysis) attrs(t typ) []item {
 		case schema.String:
 			out = methodItems("string")
 		}
+	case *valsT:
+		// The first alternative's fields that every alternative has.
+		for _, it := range a.attrs(t.alts[0]) {
+			if it.kind == kindField {
+				if it.t = a.attr(t, it.name); it.t == nil {
+					continue
+				}
+			}
+			out = append(out, it)
+		}
 	case *structT:
 		for _, m := range t.members {
 			it := item{name: m.name, doc: m.doc, kind: kindProperty, t: m.t}
@@ -187,6 +240,8 @@ func (a *analysis) attr(t typ, name string) typ {
 				return t.child(name, f)
 			}
 		}
+	case *valsT:
+		return t.each(func(v *valT) typ { return a.attr(v, name) })
 	case *structT:
 		if m := t.member(name); m != nil {
 			return m.t
@@ -229,6 +284,8 @@ func (a *analysis) index(t typ, key string) typ {
 				return c
 			}
 		}
+	case *valsT:
+		return t.each(func(v *valT) typ { return a.index(v, key) })
 	}
 	return nil
 }
@@ -245,6 +302,8 @@ func (a *analysis) elem(t typ) typ {
 		if t.s.Kind == schema.List {
 			return t.child("[]", t.s.Items)
 		}
+	case *valsT:
+		return t.each(func(v *valT) typ { return a.elem(v) })
 	}
 	return nil
 }

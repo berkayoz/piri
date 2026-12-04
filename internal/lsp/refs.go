@@ -133,8 +133,8 @@ func (a *analysis) symbolIn(f *starFile, off int) (*symbol, int, int) {
 		switch p := parent.(type) {
 		case *syntax.DotExpr:
 			if p.Name == n {
-				if v, ok := a.attr(a.typeOf(f, p.X, 0), n.Name).(*valT); ok {
-					return a.valueSymbol(v), start, end
+				if y := a.valueSymbol(a.attr(a.typeOf(f, p.X, 0), n.Name)); y != nil {
+					return y, start, end
 				}
 				return nil, 0, 0
 			}
@@ -172,20 +172,19 @@ func (a *analysis) symbolIn(f *starFile, off int) (*symbol, int, int) {
 				return y, start, end
 			}
 		}
-		var v *valT
+		var v typ
 		switch p := parent.(type) {
 		case *syntax.IndexExpr:
 			if p.Y == n {
-				v, _ = a.index(a.typeOf(f, p.X, 0), key).(*valT)
+				v = a.index(a.typeOf(f, p.X, 0), key)
 			}
 		case *syntax.DictEntry:
 			if p.Key == n && len(chain) >= 3 {
-				t, _ := a.keyType(a.expected(f, chain, len(chain)-3), key)
-				v, _ = t.(*valT)
+				v, _ = a.keyType(a.expected(f, chain, len(chain)-3), key)
 			}
 		}
-		if v != nil && len(v.path) > 0 && v.path[len(v.path)-1] == key {
-			return a.valueSymbol(v), start, end
+		if y := a.valueSymbol(v); y != nil && y.name == key {
+			return y, start, end
 		}
 	}
 	return nil, 0, 0
@@ -262,30 +261,44 @@ func (a *analysis) exportSymbol(f *starFile, label, name string, depth int) *sym
 
 // valueSymbol is the symbol of a values field, with every path its schema
 // definitions have.
-func (a *analysis) valueSymbol(v *valT) *symbol {
-	if v == nil || v.scope == nil || len(v.path) == 0 {
+// valueSymbol is the symbol of a values field of type t (a valT, or a
+// valsT whose alternatives are fields of the same name and package).
+func (a *analysis) valueSymbol(t typ) *symbol {
+	alts := valueAlts(t)
+	if len(alts) == 0 {
 		return nil
 	}
-	last := v.path[len(v.path)-1]
-	if last == "[]" || last == "*" {
-		return nil
-	}
-	y := &symbol{name: last, scope: v.scope}
-	all := a.schemaFields(v.scope)
+	var y *symbol
 	defs := map[syntax.Node]bool{}
-	for _, fd := range all {
-		if equalPath(fd.path, v.path) {
-			defs[fd.node] = true
+	for _, v := range alts {
+		if v.scope == nil || len(v.path) == 0 {
+			return nil
+		}
+		last := v.path[len(v.path)-1]
+		if last == "[]" || last == "*" {
+			return nil
+		}
+		if y == nil {
+			y = &symbol{name: last, scope: v.scope}
+		} else if y.name != last || y.scope != v.scope {
+			return nil
+		}
+		found := false
+		for _, fd := range a.schemaFields(v.scope) {
+			if equalPath(fd.path, v.path) {
+				defs[fd.node] = true
+				found = true
+			}
+		}
+		if !found {
+			y.paths = append(y.paths, v.path)
 		}
 	}
-	for _, fd := range all {
+	for _, fd := range a.schemaFields(y.scope) {
 		if defs[fd.node] {
 			y.fields = append(y.fields, fd)
 			y.paths = append(y.paths, fd.path)
 		}
-	}
-	if len(y.paths) == 0 {
-		y.paths = [][]string{v.path}
 	}
 	return y
 }
@@ -762,8 +775,12 @@ func (s *Server) valueRefs(a *analysis, y *symbol, only string) []ref {
 func (a *analysis) valueRefsIn(f *starFile, y *symbol) []ref {
 	var out []ref
 	match := func(t typ) bool {
-		v, ok := t.(*valT)
-		return ok && v.scope != nil && v.scope.dir == y.scope.dir && y.hasPath(v.path)
+		for _, v := range valueAlts(t) {
+			if v.scope != nil && v.scope.dir == y.scope.dir && y.hasPath(v.path) {
+				return true
+			}
+		}
+		return false
 	}
 	add := func(start, end int, pos syntax.Position) {
 		out = append(out, ref{path: f.path, src: f.t.src, start: start, end: end, a: a, f: f, pos: pos})

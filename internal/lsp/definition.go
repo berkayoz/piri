@@ -142,6 +142,8 @@ func (a *analysis) memberTarget(t typ) *target {
 	switch t := t.(type) {
 	case *valT:
 		return a.schemaTarget(t.scope, t.path)
+	case *valsT:
+		return a.memberTarget(t.alts[0])
 	case *funcT:
 		if t.def != nil {
 			return &target{f: t.file, id: t.def.Name}
