@@ -14,7 +14,7 @@ def standard_labels(ctx: Ctx, component: str | None = None) -> dict[str, str]:
         "app.kubernetes.io/instance": ctx.release.name,
         "app.kubernetes.io/version": _label_value(ctx.package.app_version or ctx.package.version),
     }
-    if component != None and component:
+    if component:
         labels["app.kubernetes.io/component"] = component
     return labels
 
@@ -24,6 +24,6 @@ def selector_labels(ctx: Ctx, component: str | None = None) -> dict[str, str]:
         "app.kubernetes.io/name": ctx.package.name,
         "app.kubernetes.io/instance": ctx.release.name,
     }
-    if component != None and component:
+    if component:
         labels["app.kubernetes.io/component"] = component
     return labels

@@ -51,7 +51,7 @@ def ca_secret_name(ctx: Ctx) -> str:
     """The Secret the webhook stores its serving CA in (and cainjector reads)."""
     return webhook_name(ctx) + "-ca"
 
-def _secure_port(comp: Any) -> int:
+def _secure_port(comp: Values["webhook"]) -> int:
     return comp.config.get("securePort") or comp.securePort
 
 def _args(ctx: Ctx) -> list[str]:
@@ -84,16 +84,17 @@ def _args(ctx: Ctx) -> list[str]:
             "--dynamic-serving-dns-names=%s.$(POD_NAMESPACE).svc" % name,
         ]
         args.extend(dynamic_serving)
-        host = comp.url.host
-        if host != None and host:
-            args.append("--dynamic-serving-dns-names=" + host)
+        if comp.url.host:
+            args.append("--dynamic-serving-dns-names=" + comp.url.host)
 
     args.extend(comp.extraArgs)
     if not v.prometheus.enabled:
         args.append("--metrics-listen-address=0")
     return args
 
-def _probe(path: str, probe: Any) -> dict[str, Any]:
+def _probe(
+        path: str,
+        probe: Values["webhook.livenessProbe"] | Values["webhook.readinessProbe"]) -> dict[str, Any]:
     return {
         "httpGet": {"path": path, "port": HEALTHZ_PORT_NAME, "scheme": "HTTP"},
         "initialDelaySeconds": probe.initialDelaySeconds,
@@ -195,7 +196,7 @@ def _client_config(ctx: Ctx, path: str) -> dict[str, Any]:
         },
     }
 
-def _metadata(ctx: Ctx, extra_annotations: Any) -> dict[str, Any]:
+def _metadata(ctx: Ctx, extra_annotations: Mapping[str, str]) -> dict[str, Any]:
     ca_secret = "%s/%s" % (ctx.release.namespace, ca_secret_name(ctx))
     inject = {"cert-manager.io/inject-ca-from-secret": ca_secret}
     annotations = inject | extra_annotations
@@ -208,7 +209,7 @@ def _metadata(ctx: Ctx, extra_annotations: Any) -> dict[str, Any]:
 def _webhook(
         ctx: Ctx,
         path: str,
-        namespace_selector: Any,
+        namespace_selector: Mapping[str, Any],
         rules: list[Any]) -> dict[str, Any]:
     return {
         "name": "webhook.cert-manager.io",

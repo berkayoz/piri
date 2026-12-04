@@ -31,10 +31,6 @@ def metrics_service_monitor(ctx: Ctx, port: str) -> ServiceMonitor:
     metric_relabelings = _relabel(service_monitor_values.metricRelabelings)
     relabelings = _relabel(service_monitor_values.relabelings)
     endpoint = monitor.spec.endpoints[0]
-
-    # Field types don't include None, so empty lists are skipped instead.
-    if metric_relabelings:
-        endpoint["metricRelabelings"] = metric_relabelings
-    if relabelings:
-        endpoint["relabelings"] = relabelings
+    endpoint["metricRelabelings"] = metric_relabelings or None
+    endpoint["relabelings"] = relabelings or None
     return monitor

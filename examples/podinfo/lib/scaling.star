@@ -6,7 +6,7 @@ load("@k8s//policy/v1", "PodDisruptionBudget")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 
-def _metrics(hpa_values: Any) -> list[Any]:
+def _metrics(hpa_values: Values["hpa"]) -> list[Any]:
     metrics: list[Any] = []
     if hpa_values.cpu:
         cpu = {

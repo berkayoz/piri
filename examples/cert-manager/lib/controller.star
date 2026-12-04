@@ -45,14 +45,12 @@ def _args(ctx: Ctx) -> list[str]:
     args.extend(leader_election_args(ctx))
     args.append("--acme-http01-solver-image=" + image(ctx, v.acmesolver.image))
     args.extend(v.extraArgs)
-    issuer_flags = [
-        ("--default-issuer-name=", ingress_shim.defaultIssuerName),
-        ("--default-issuer-kind=", ingress_shim.defaultIssuerKind),
-        ("--default-issuer-group=", ingress_shim.defaultIssuerGroup),
-    ]
-    for flag, value in issuer_flags:
-        if value != None and value:
-            args.append(flag + value)
+    if ingress_shim.defaultIssuerName:
+        args.append("--default-issuer-name=" + ingress_shim.defaultIssuerName)
+    if ingress_shim.defaultIssuerKind:
+        args.append("--default-issuer-kind=" + ingress_shim.defaultIssuerKind)
+    if ingress_shim.defaultIssuerGroup:
+        args.append("--default-issuer-group=" + ingress_shim.defaultIssuerGroup)
     if v.featureGates:
         args.append("--feature-gates=" + v.featureGates)
     for key, value in sorted(global_.commonLabels.items()):
@@ -78,13 +76,13 @@ def _proxy_env(v: Values) -> list[dict[str, str]]:
         ("HTTPS_PROXY", v.https_proxy),
         ("NO_PROXY", v.no_proxy),
     ]
-    env: list[dict[str, str]] = []
+    env = []
     for name, value in proxies:
-        if value != None and value:
+        if value:
             env.append({"name": name, "value": value})
     return env
 
-def _liveness_probe(probe: Any) -> dict[str, Any]:
+def _liveness_probe(probe: Values["livenessProbe"]) -> dict[str, Any]:
     # Based on the probe kubeadm uses for kube-controller-manager.
     return {
         "httpGet": {"port": HEALTHZ_PORT_NAME, "path": "/livez", "scheme": "HTTP"},

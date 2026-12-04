@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -262,32 +263,44 @@ func TestRename(t *testing.T) {
 	}
 }
 
-// Values passed through function parameters have no known type; rename
-// changes their attributes only with the user's confirmation.
+// Values passed through unannotated parameters have no known type;
+// rename changes their attributes only with the user's confirmation.
+// Through annotated ones (img: Image, a union of Values["...image"]
+// types), they are references.
 func TestRenamePossibleReferences(t *testing.T) {
 	caps := map[string]any{"workspace": map[string]any{"workspaceEdit": map[string]any{
 		"documentChanges": true, "changeAnnotationSupport": map[string]any{"groupsOnLabel": true},
 	}}}
-	for _, annotations := range []bool{true, false} {
-		var c *client
-		if annotations {
-			c = newClientCaps(t, nil, caps)
-		} else {
-			c = newClient(t, nil)
-		}
-		schema, src := c.openExample("cert-manager/schema.star")
-		pos := posOf(t, src, "tag = s.string", 0, 0)
-		// Find references: exact only.
-		sameList(t, "image.tag", locs(t, c.references(schema, pos, true)), []string{"cert-manager/schema.star:43"})
-		edit, msg := c.rename(schema, pos, "version")
-		if msg != "" {
-			t.Fatal(msg)
-		}
-		maybe := map[string]int{}
-		sure := map[string]int{}
-		if annotations {
-			if len(edit.Changes) != 0 || !edit.ChangeAnnotations[maybeAnnotation].NeedsConfirmation {
-				t.Fatalf("edit: %+v", edit)
+	for _, typed := range []bool{true, false} {
+		for _, annotations := range []bool{true, false} {
+			var c *client
+			if annotations {
+				c = newClientCaps(t, nil, caps)
+			} else {
+				c = newClient(t, nil)
+			}
+			if !typed {
+				names := readExample(t, "cert-manager/lib/names.star")
+				c.openRaw(example(t, "cert-manager/lib/names.star"), strings.Replace(names, "img: Image", "img", 1))
+			}
+			schema, src := c.openExample("cert-manager/schema.star")
+			pos := posOf(t, src, "tag = s.string", 0, 0)
+			// Find references: exact only.
+			want := []string{"cert-manager/schema.star:43"}
+			if typed {
+				want = append(want, "cert-manager/lib/names.star:70", "cert-manager/lib/names.star:71", "cert-manager/lib/names.star:74")
+			}
+			sameList(t, "image.tag", locs(t, c.references(schema, pos, true)), want)
+			edit, msg := c.rename(schema, pos, "version")
+			if msg != "" {
+				t.Fatal(msg)
+			}
+			maybe := map[string]int{}
+			sure := map[string]int{}
+			if annotations && !typed {
+				if len(edit.Changes) != 0 || !edit.ChangeAnnotations[maybeAnnotation].NeedsConfirmation {
+					t.Fatalf("edit: %+v", edit)
+				}
 			}
 			for _, dc := range edit.DocumentChanges {
 				rel, _ := filepath.Rel(example(t, ""), uriToPath(dc.TextDocument.URI))
@@ -299,20 +312,21 @@ func TestRenamePossibleReferences(t *testing.T) {
 					}
 				}
 			}
-		} else {
 			for uri, es := range edit.Changes {
 				rel, _ := filepath.Rel(example(t, ""), uriToPath(uri))
 				sure[rel] += len(es)
 			}
-		}
-		if sure["cert-manager/schema.star"] != 1 || len(sure) != 1 {
-			t.Errorf("annotations %v: edits %v", annotations, sure)
-		}
-		if annotations && maybe["cert-manager/lib/names.star"] != 3 {
-			t.Errorf("possible references: %v", maybe)
-		}
-		if !annotations && len(maybe) != 0 {
-			t.Errorf("possible references without annotations: %v", maybe)
+			wantSure := map[string]int{"cert-manager/schema.star": 1}
+			wantMaybe := map[string]int{}
+			switch {
+			case typed:
+				wantSure["cert-manager/lib/names.star"] = 3
+			case annotations:
+				wantMaybe["cert-manager/lib/names.star"] = 3
+			}
+			if !maps.Equal(sure, wantSure) || !maps.Equal(maybe, wantMaybe) {
+				t.Errorf("typed %v, annotations %v: edits %v, possible %v; want %v, %v", typed, annotations, sure, maybe, wantSure, wantMaybe)
+			}
 		}
 	}
 }

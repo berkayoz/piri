@@ -19,14 +19,10 @@ def migration_job(ctx: Ctx) -> Job:
     container.command = v.migrations.command
 
     # A one-off command: it serves nothing and doesn't read the web config.
-    # merge, since a field's type doesn't include None: merging None unsets it.
-    unset = {
-        "ports": None,
-        "readinessProbe": None,
-        "livenessProbe": None,
-        "volumeMounts": None,
-    }
-    container.merge(unset)
+    container.ports = None
+    container.readinessProbe = None
+    container.livenessProbe = None
+    container.volumeMounts = None
 
     pod_security_context = restricted_pod_security_context(run_as_user = RUN_AS_USER)
 

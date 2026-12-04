@@ -710,20 +710,28 @@ Annotating a function turns on full checking inside it.
   constructor is also a type: `-> Container`, `-> list[Deployment | Service]`.
   `@std//lifecycle` exports `Phase`, `@std//images` exports `ImageRef`.
 - **Prefer the precise type to `Any`**: `-> Deployment`, not `-> Any`, and
-  `dict[str, str]` for labels. Schema helpers return `Schema`, which
-  `@std//schema` exports. Use `Any` for what has no name: a values
-  subsection passed as a parameter (`hpa` in `_hpa(hpa)`), and lists that
-  mix objects of different kinds (`main`'s result).
-- **Annotate collections that you fill later**: `env: list[Any] = []`,
-  `labels: dict[str, str] = {}`. A variable's type comes from its first
-  value: an unannotated `[]` is a list of nothing, and `objs = [sa, deploy]`
+  `Mapping[str, str]` for labels. Schema helpers return `Schema`, which
+  `@std//schema` exports. Name a part of a type by its path: a values
+  subsection is `Values["hpa"]` (`Values["probes.liveness"]`, `[]` for list
+  items and map values), and a nested type of a kind
+  `ServiceMonitor["spec.endpoints[]"]`. When a helper takes several
+  subsections, give their union a name in the module that defines the
+  helper: `type Image = Values["image"] | Values["webhook.image"]`. Use
+  `Any` for lists that mix objects of different kinds (`main`'s result).
+- **Annotate collections that mix types**: `objs: list[Any] = []`. A
+  variable's type comes from its first value, or for `[]` and `{}` from what
+  the function first puts in them: `env = []` then
+  `env.append({"name": ...})` is a list of dicts, and `objs = [sa, deploy]`
   is a list of ServiceAccounts and Deployments, which a Service can't join.
 - **Optional values are `T | None`.** A value with `optional = True` and no
-  default may be `None`, and a typed function must handle that. The checker
-  learns that a name isn't `None` only from a comparison with `None`, so
-  write `if tag != None and tag:` rather than `if tag:` when the body needs
-  a `str`, and `x if x != None else default` rather than `x or default` when
-  the result must not be `None`.
+  default may be `None`, and a typed function must handle that: `if tag:`,
+  `if v.image.tag != None:` and `tag or default` tell the checker that the
+  value isn't `None`. Narrowing a field (`v.image.tag`) lasts until the next
+  call or assignment to a field.
+- **A parameter typed with a kind takes objects of that kind**, not dicts:
+  `def _port(c: Container)` needs a `Container`. Fields, constructor
+  arguments and `append` take dicts as well, and `None` to unset a field
+  (`container.ports = None`).
 - **Reading a field of an object gives the field's type**, even though an
   unset field reads as `None`. Set a field before you read through it
   (`deploy.spec.template.spec.containers`).

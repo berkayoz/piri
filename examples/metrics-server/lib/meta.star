@@ -38,26 +38,20 @@ def app_selector(ctx: Ctx) -> dict[str, str]:
     """Stable selector labels (app.kubernetes.io/name and instance)."""
     return selector_labels(ctx) | {"app.kubernetes.io/name": app_name(ctx)}
 
-# Label and annotation maps have Any keys: an empty values map has the run-time
-# type dict[Never, Never], whose key type matches only Any.
-def object_labels(ctx: Ctx, extra: Mapping[Any, str] | None = None) -> dict[str, str]:
+def object_labels(ctx: Ctx, extra: Mapping[str, str] | None = None) -> dict[str, str]:
     """Object metadata labels: the standard set, commonLabels, then extra."""
-    labels = (
+    return (
         standard_labels(ctx) |
         {"app.kubernetes.io/name": app_name(ctx)} |
-        ctx.values.commonLabels
+        ctx.values.commonLabels |
+        (extra or {})
     )
-    if extra != None:
-        labels = labels | extra
-    return labels
 
-# Label and annotation maps have Any keys: an empty values map has the run-time
-# type dict[Never, Never], whose key type matches only Any.
 def metadata(
         ctx: Ctx,
         obj_name: str,
-        extra_labels: Mapping[Any, str] | None = None,
-        annotations: Mapping[Any, str] | None = None,
+        extra_labels: Mapping[str, str] | None = None,
+        annotations: Mapping[str, str] | None = None,
         namespace: str | None = None) -> dict[str, Any]:
     """Object metadata: the name, object_labels(ctx, extra_labels), and annotations
     and namespace when they are set."""

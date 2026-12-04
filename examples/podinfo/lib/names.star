@@ -20,10 +20,7 @@ def service_account_name(ctx: Ctx) -> str | None:
 
 def tls_secret_name(ctx: Ctx) -> str:
     """The Secret holding the TLS key pair (also the Certificate's secretName)."""
-    secret_name = ctx.values.tls.secretName
-    if secret_name != None and secret_name:
-        return secret_name
-    return fullname(ctx, suffix = "tls")
+    return ctx.values.tls.secretName or fullname(ctx, suffix = "tls")
 
 def http_path(ctx: Ctx, path: str) -> str:
     """path below the configured HTTP prefix, e.g. /healthz or /api/metrics."""

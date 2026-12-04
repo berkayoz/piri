@@ -27,6 +27,6 @@ def fullname(ctx: Ctx, suffix: str | None = None) -> str:
     rel = ctx.release.name
     pkg = ctx.package.name
     base = rel if pkg in rel else "%s-%s" % (rel, pkg)
-    if suffix != None and suffix:
+    if suffix:
         return truncate(base, _MAX - len(suffix) - 1) + "-" + suffix
     return truncate(base)

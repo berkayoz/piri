@@ -39,9 +39,8 @@ def podinfo_args(ctx: Ctx, cache_server: str | None = None) -> list[str]:
         "--port=%d" % service.httpPort,
         "--prefix=%s" % v.prefix,
     ]
-    host = v.host
-    if host != None and host:
-        args.append("--host=" + host)
+    if v.host:
+        args.append("--host=" + v.host)
     if v.tls.enabled:
         args.append("--secure-port=%d" % v.tls.port)
 
@@ -63,7 +62,7 @@ def podinfo_args(ctx: Ctx, cache_server: str | None = None) -> list[str]:
     args.extend(["--backend-url=" + backend for backend in v.backends])
 
     cache = cache_server or v.cache
-    if cache != None and cache:
+    if cache:
         args.append("--cache-server=" + cache)
 
     args.append("--level=" + v.logLevel)
@@ -118,7 +117,10 @@ def _ports(v: Values) -> list[dict[str, Any]]:
         ports.append(_container_port(GRPC_PORT_NAME, v.service.grpcPort))
     return ports
 
-def _probe(ctx: Ctx, path: str, probe: Any) -> dict[str, Any]:
+def _probe(
+        ctx: Ctx,
+        path: str,
+        probe: Values["probes.liveness"] | Values["probes.readiness"] | Values["probes.startup"]) -> dict[str, Any]:
     address = "localhost:%d%s" % (ctx.values.service.httpPort, http_path(ctx, path))
     return exec_probe(
         ["podcli", "check", "http", address],
@@ -129,7 +131,7 @@ def _probe(ctx: Ctx, path: str, probe: Any) -> dict[str, Any]:
         period = probe.periodSeconds,
     )
 
-def _security_context(v: Values) -> Any:
+def _security_context(v: Values) -> Mapping[str, Any] | None:
     if v.securityContext:
         return v.securityContext
     if v.service.hostPort or v.tls.hostPort:

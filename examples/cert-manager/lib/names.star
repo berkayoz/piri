@@ -6,16 +6,22 @@ load("@std//names", "fullname", "truncate")
 # The component that carries the chart's own name (see component_name, app_name).
 CONTROLLER = "controller"
 
-def global_values(ctx: Ctx) -> Any:
+# The values of a component: the controller's are at the top level.
+type Component = Values | Values["webhook"] | Values["cainjector"] | Values["startupapicheck"]
+
+# The values of a component that runs as a Deployment (not startupapicheck's Job).
+type Deployed = Values | Values["webhook"] | Values["cainjector"]
+
+# The values of a component's image.
+type Image = Values["image"] | Values["acmesolver.image"] | Values["webhook.image"] | Values["cainjector.image"] | Values["startupapicheck.image"]
+
+def global_values(ctx: Ctx) -> Values["global"]:
     """ctx.values.global (`global` is a reserved word in Starlark)."""
     return getattr(ctx.values, "global")
 
 def base_name(ctx: Ctx) -> str:
     """The chart's cert-manager.fullname: fullnameOverride or <release>-cert-manager."""
-    override = ctx.values.fullnameOverride
-    if override != None and override:
-        return override
-    return fullname(ctx)
+    return ctx.values.fullnameOverride or fullname(ctx)
 
 def component_name(ctx: Ctx, component: str) -> str:
     """The full name of a component. The controller uses the base name."""
@@ -42,7 +48,7 @@ def selector_labels(ctx: Ctx, component: str) -> dict[str, str]:
 def labels(
         ctx: Ctx,
         component: str,
-        extra: Any = None) -> dict[str, str]:
+        extra: Mapping[str, str] | None = None) -> dict[str, str]:
     """Labels of every object of a component.
 
     The chart's set, minus helm.sh/chart; piri adds app.kubernetes.io/managed-by.
@@ -53,7 +59,7 @@ def labels(
     selector = selector_labels(ctx, component)
     return app | selector | version | common_labels | (extra or {})
 
-def image(ctx: Ctx, img: Any) -> str:
+def image(ctx: Ctx, img: Image) -> str:
     """The chart's cert-manager.image helper."""
     v = ctx.values
     if img.repository:
@@ -69,7 +75,7 @@ def image(ctx: Ctx, img: Any) -> str:
         digest = img.digest,
     )
 
-def service_account_name(ctx: Ctx, comp: Any, component: str) -> str:
+def service_account_name(ctx: Ctx, comp: Component, component: str) -> str:
     service_account = comp.serviceAccount
     if service_account.name:
         return service_account.name
