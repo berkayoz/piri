@@ -8,15 +8,21 @@ package typed
 // fields of lists and maps have list and dict types whose elements are
 // converted on assignment.
 //
-// Objects are converted on assignment, so an object type also accepts
-// dicts, other mappings and structs, whose fields are checked when they
-// are converted, at run time. It doesn't accept other object types. A
-// field read gives the field's type, not None, although an unset field
-// reads as None: the type system has one type per field for reading and
-// assigning, and None-checking every step of obj.spec.template would make
+// A field accepts more on assignment than it gives on reading (the
+// fork's HasSetFieldType): values are converted on assignment, so a
+// Container field also accepts a dict, another mapping or a struct, whose
+// fields are checked when they are converted, at run time, and None,
+// which unsets it. These are the field's InputType; constructor arguments
+// and the elements added to list and map fields have input types too. An
+// object type itself accepts only objects of its schema, so a function
+// taking a Container gets one.
+//
+// A field read gives the field's type, not None, although an unset field
+// reads as None: None-checking every step of obj.spec.template would make
 // typed code unusable.
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -37,6 +43,7 @@ type typeCache struct {
 	objects map[*types.TypeDef]*ObjectType
 	lists   map[st.Type]*ListType
 	maps    map[st.Type]*MapType
+	inputs  map[st.Type]*InputType
 }
 
 func (c *Converter) cache() *typeCache {
@@ -45,6 +52,7 @@ func (c *Converter) cache() *typeCache {
 			objects: map[*types.TypeDef]*ObjectType{},
 			lists:   map[st.Type]*ListType{},
 			maps:    map[st.Type]*MapType{},
+			inputs:  map[st.Type]*InputType{},
 		}
 	})
 	return c.types
@@ -118,7 +126,7 @@ func (c *Converter) listType(elem st.Type) *ListType {
 	if t, ok := tc.lists[elem]; ok {
 		return t
 	}
-	t := &ListType{elem: elem, list: st.List(elem)}
+	t := &ListType{conv: c, elem: elem, list: st.List(elem)}
 	tc.lists[elem] = t
 	return t
 }
@@ -130,7 +138,7 @@ func (c *Converter) mapType(elem st.Type) *MapType {
 	if t, ok := tc.maps[elem]; ok {
 		return t
 	}
-	t := &MapType{elem: elem, dict: st.Dict(st.Str, elem)}
+	t := &MapType{conv: c, elem: elem, dict: st.Dict(st.Str, elem)}
 	tc.maps[elem] = t
 	return t
 }
@@ -201,8 +209,11 @@ type ObjectType struct {
 var (
 	_ st.HasFields         = (*ObjectType)(nil)
 	_ st.HasSetField       = (*ObjectType)(nil)
+	_ st.HasSetFieldType   = (*ObjectType)(nil)
 	_ st.HasSetIndex       = (*ObjectType)(nil)
+	_ st.HasSetIndexType   = (*ObjectType)(nil)
 	_ st.HasConstIndex     = (*ObjectType)(nil)
+	_ st.HasFieldNames     = (*ObjectType)(nil)
 	_ st.HasSupertypes     = (*ObjectType)(nil)
 	_ st.HasAssignableFrom = (*ObjectType)(nil)
 	_ startype.Fielded     = (*ObjectType)(nil)
@@ -252,6 +263,23 @@ func (t *ObjectType) FieldNames() []string {
 func (t *ObjectType) SetFieldable() bool { return true }
 func (t *ObjectType) SetIndexable() bool { return true }
 
+// SetFieldType is the type of the values a field accepts: its input
+// type, or None, which unsets it.
+func (t *ObjectType) SetFieldType(name string, _ st.Context) st.Type {
+	if f, ok := t.def.Fields[name]; ok {
+		return st.Union(t.conv.inputType(t.conv.fieldType(f, t.name+"."+name, t, name)), st.None)
+	}
+	return nil
+}
+
+// SetIndexType is SetFieldType for obj["field"] = v.
+func (t *ObjectType) SetIndexType(key string, ctx st.Context) (st.Type, bool) {
+	if s := t.SetFieldType(key, ctx); s != nil {
+		return s, true
+	}
+	return nil, false
+}
+
 // IndexType gives obj["field"] the field's type. Unknown keys are errors,
 // unless the schema accepts unknown fields.
 func (t *ObjectType) IndexType(key string, _ st.Context) (st.Type, bool) {
@@ -263,26 +291,17 @@ func (t *ObjectType) IndexType(key string, _ st.Context) (st.Type, bool) {
 
 // objectMapping is the collection view of objects: "f" in obj, for loops,
 // dict(obj). The values are of no one type: object, not Any, so that an
-// object type doesn't accept another object type through it (see
-// AssignableFrom).
+// object's input type doesn't accept another kind of object through it
+// (see InputType.AssignableFrom).
 var objectMapping = st.Mapping(st.Str, st.Object)
 
 func (t *ObjectType) Supertypes(st.Context) []st.Type { return []st.Type{objectMapping} }
 
 // AssignableFrom accepts the same schema's type from other converters
-// (objectKey), and what Convert converts into an object: mappings with
-// string keys (but not other kinds of objects) and structs.
-func (t *ObjectType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
-	switch t2 := t2.(type) {
-	case *st.StructType:
-		return true
-	case *ObjectType:
-		return t2.key == t.key
-	}
-	if k, v, ok := st.MappingTypes(t2); ok {
-		return v != st.Object && st.AssignableFrom(st.Str, k, ctx)
-	}
-	return false
+// (objectKey). What converts into an object is its InputType.
+func (t *ObjectType) AssignableFrom(t2 st.Type, _ st.Context) bool {
+	o, ok := t2.(*ObjectType)
+	return ok && o.key == t.key
 }
 
 // Constructor returns the type of the object's constructor.
@@ -291,7 +310,9 @@ func (t *ObjectType) Constructor() *ConstructorType {
 	return t.ctor
 }
 
-// TypeConstructor makes the type usable in annotations (-> Container).
+// TypeConstructor makes the type usable in annotations (-> Container),
+// and the types of its nested objects by path:
+// ServiceMonitor["spec.endpoints[]"] (like ServiceMonitor.type(path)).
 func (t *ObjectType) TypeConstructor() st.Constructor {
 	t.init()
 	return t.tctor
@@ -299,10 +320,38 @@ func (t *ObjectType) TypeConstructor() st.Constructor {
 
 func (t *ObjectType) init() {
 	t.once.Do(func() {
-		t.tctor = st.WrapType(t.name, t)
+		t.tctor = objectConstructor{t}
 		t.ctor = &ConstructorType{obj: t}
 		t.kctor = &ConstructorType{obj: t, kind: true}
 	})
+}
+
+// objectConstructor is the type constructor of an object type.
+type objectConstructor struct{ t *ObjectType }
+
+func (c objectConstructor) String() string { return c.t.name }
+
+func (c objectConstructor) Apply(args []st.Term) (st.Type, error) {
+	switch len(args) {
+	case 0:
+		return c.t, nil
+	case 1:
+		if p, ok := args[0].(st.StringTerm); ok {
+			return c.t.At(p.Value)
+		}
+	}
+	return nil, fmt.Errorf("%s takes no type arguments but a field path, as in %s[\"spec.template\"]", c.t.name, c.t.name)
+}
+
+// At returns the type of the nested objects at a field path
+// ("spec.endpoints[]": "[]" selects list items and map values).
+func (t *ObjectType) At(path string) (*ObjectType, error) {
+	def, err := t.conv.typeAt(t.def, path)
+	if err != nil {
+		return nil, fmt.Errorf("%s[%q]: %v", t.name, path, err)
+	}
+	root := t.Root()
+	return t.conv.objectType(def, root.name+"."+joinPath(t.path, path), t, path), nil
 }
 
 // signature is the constructor's callable type: every field is an
@@ -315,7 +364,7 @@ func (t *ObjectType) signature() *st.GeneralCallable {
 	sort.Strings(names)
 	ptypes := make([]st.Type, len(names))
 	for i, k := range names {
-		ptypes[i] = st.Union(t.Field(k, nil), st.None)
+		ptypes[i] = t.SetFieldType(k, nil)
 	}
 	var kwargs st.Type
 	if t.def.Open {
@@ -376,11 +425,13 @@ func (t *ObjectType) kindConstructor() *ConstructorType {
 	return t.kctor
 }
 
-// ListType is the static type of a list field. It is list[T], but it
-// accepts any sequence whose elements convert to T, since assignment
-// copies (docs/04 "Assignment copies").
+// ListType is the static type of a list field. It is list[T], whose
+// append, extend and insert accept what converts to T. Assignment to a
+// field accepts any sequence of what converts to T (its InputType),
+// since assignment copies (docs/04 "Assignment copies").
 type ListType struct {
 	st.Base
+	conv *Converter
 	elem st.Type
 	list *st.ListType
 }
@@ -398,11 +449,25 @@ var (
 // Elem returns the element type.
 func (t *ListType) Elem() st.Type { return t.elem }
 
-func (t *ListType) String() string                            { return t.list.String() }
-func (t *ListType) Supertypes(st.Context) []st.Type           { return []st.Type{t.list} }
-func (t *ListType) Field(name string, ctx st.Context) st.Type { return st.Field(t.list, name, ctx) }
-func (t *ListType) FieldNames() []string                      { return slices.Clone(listMethods) }
-func (t *ListType) SetIndexable() bool                        { return true }
+func (t *ListType) String() string                  { return t.list.String() }
+func (t *ListType) Supertypes(st.Context) []st.Type { return []st.Type{t.list} }
+func (t *ListType) FieldNames() []string            { return slices.Clone(listMethods) }
+func (t *ListType) SetIndexable() bool              { return true }
+
+// Field gives the methods that add elements (collections.go) the input
+// type of the elements, which they convert.
+func (t *ListType) Field(name string, ctx st.Context) st.Type {
+	in := t.conv.inputType(t.elem)
+	switch name {
+	case "append":
+		return st.NewCallable([]string{"item"}, []st.Type{in}, 1, 1, []bool{true}, nil, nil, st.None)
+	case "extend":
+		return st.NewCallable([]string{"items"}, []st.Type{st.Collection(in)}, 1, 1, []bool{true}, nil, nil, st.None)
+	case "insert":
+		return st.NewCallable([]string{"index", "item"}, []st.Type{st.Int, in}, 2, 2, []bool{true, true}, nil, nil, st.None)
+	}
+	return st.Field(t.list, name, ctx)
+}
 
 func (t *ListType) Binary(op syntax.Token, that st.Type, thisLeft bool) st.Type {
 	return t.list.Binary(op, that, thisLeft)
@@ -412,15 +477,19 @@ func (t *ListType) ComparableWith(that st.Type, ctx st.Context) bool {
 	return t.list.ComparableWith(that, ctx)
 }
 
+// AssignableFrom accepts the list type of the same field from another
+// converter.
 func (t *ListType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
-	e, ok := st.SequenceElemType(t2)
-	return ok && st.AssignableFrom(t.elem, e, ctx)
+	l, ok := t2.(*ListType)
+	return ok && st.AssignableFrom(t.elem, l.elem, ctx) && st.AssignableFrom(l.elem, t.elem, ctx)
 }
 
-// MapType is the static type of a map field: dict[str, T], accepting any
-// mapping with string keys whose values convert to T.
+// MapType is the static type of a map field: dict[str, T], whose
+// constant keys accept what converts to T. Assignment to a field accepts
+// any mapping with string keys whose values convert to T (InputType).
 type MapType struct {
 	st.Base
+	conv *Converter
 	elem st.Type
 	dict *st.DictType
 }
@@ -431,6 +500,7 @@ var (
 	_ st.HasAssignableFrom = (*MapType)(nil)
 	_ st.HasBinary         = (*MapType)(nil)
 	_ st.HasSetIndex       = (*MapType)(nil)
+	_ st.HasSetIndexType   = (*MapType)(nil)
 	_ startype.Fielded     = (*MapType)(nil)
 )
 
@@ -447,9 +517,107 @@ func (t *MapType) Binary(op syntax.Token, that st.Type, thisLeft bool) st.Type {
 	return t.dict.Binary(op, that, thisLeft)
 }
 
+// SetIndexType: m["k"] = v converts v.
+func (t *MapType) SetIndexType(string, st.Context) (st.Type, bool) {
+	return t.conv.inputType(t.elem), true
+}
+
+// AssignableFrom accepts the map type of the same field from another
+// converter.
 func (t *MapType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
-	k, v, ok := st.MappingTypes(t2)
-	return ok && st.AssignableFrom(st.Str, k, ctx) && st.AssignableFrom(t.elem, v, ctx)
+	m, ok := t2.(*MapType)
+	return ok && st.AssignableFrom(t.elem, m.elem, ctx) && st.AssignableFrom(m.elem, t.elem, ctx)
+}
+
+// InputType is the type of the values that convert into a value of a
+// field type (Convert): the type of what a field, a constructor argument
+// or a list or map element accepts. For an object type, it is the object
+// type, mappings with string keys (but not other kinds of objects) and
+// structs; for a list type, sequences of the element's input type; for a
+// map type, mappings with string keys whose values are of the element's
+// input type or None (left out). It is written as such a union.
+type InputType struct {
+	st.Base
+	of   st.Type // *ObjectType, *ListType or *MapType
+	elem st.Type // the input type of the elements of a list or map
+	name string
+}
+
+var _ st.HasAssignableFrom = (*InputType)(nil)
+
+// inputType returns the input type of the field type t: an InputType, or
+// t for scalars.
+func (c *Converter) inputType(t st.Type) st.Type {
+	var elem st.Type
+	var name string
+	switch t := t.(type) {
+	case *ObjectType:
+		name = t.name + " | Mapping[str, Any]"
+	case *ListType:
+		elem = c.inputType(t.elem)
+		name = "Sequence[" + elem.String() + "]"
+	case *MapType:
+		elem = c.inputType(t.elem)
+		name = "Mapping[str, " + elem.String() + "]"
+	default:
+		return t
+	}
+	tc := c.cache()
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	if in, ok := tc.inputs[t]; ok {
+		return in
+	}
+	in := &InputType{of: t, elem: elem, name: name}
+	tc.inputs[t] = in
+	return in
+}
+
+// Of returns the field type whose input type this is.
+func (t *InputType) Of() st.Type { return t.of }
+
+func (t *InputType) String() string { return t.name }
+
+func (t *InputType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
+	if in, ok := t2.(*InputType); ok {
+		t2 = in.of
+	}
+	switch of := t.of.(type) {
+	case *ObjectType:
+		switch t2 := t2.(type) {
+		case *st.StructType:
+			return true
+		case *ObjectType:
+			return of.AssignableFrom(t2, ctx)
+		}
+		k, v, ok := st.MappingTypes(t2)
+		return ok && v != st.Object && st.AssignableFrom(st.Str, k, ctx)
+	case *ListType:
+		var e st.Type
+		switch t2 := t2.(type) {
+		case *ListType:
+			e = t2.elem
+		default:
+			var ok bool
+			if e, ok = st.SequenceElemType(t2); !ok {
+				return false
+			}
+		}
+		return st.AssignableFrom(t.elem, e, ctx)
+	case *MapType:
+		var k, v st.Type
+		switch t2 := t2.(type) {
+		case *MapType:
+			k, v = st.Str, t2.elem
+		default:
+			var ok bool
+			if k, v, ok = st.MappingTypes(t2); !ok {
+				return false
+			}
+		}
+		return st.AssignableFrom(st.Str, k, ctx) && st.AssignableFrom(st.Union(t.elem, st.None), v, ctx)
+	}
+	return false
 }
 
 // Static types of the values.

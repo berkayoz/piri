@@ -4,6 +4,7 @@ package schema
 // schema describes (ctx.values) have types derived from the schema.
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"go.starlark.net/starlark"
 	st "go.starlark.net/types"
 
+	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
 	"piri.dev/piri/pkg/startype"
 )
@@ -235,6 +237,7 @@ func (t *ValuesType) Path() []string { return t.path }
 
 var (
 	_ st.HasFields         = (*ValuesType)(nil)
+	_ st.HasFieldNames     = (*ValuesType)(nil)
 	_ st.HasConstIndex     = (*ValuesType)(nil)
 	_ st.HasSupertypes     = (*ValuesType)(nil)
 	_ startype.Fielded     = (*ValuesType)(nil)
@@ -376,6 +379,77 @@ func (t *InputType) AssignableFrom(t2 st.Type, ctx st.Context) bool {
 	}
 	k, _, ok := st.MappingTypes(t2)
 	return ok && st.AssignableFrom(st.Str, k, ctx)
+}
+
+// ValuesConstructor is the type constructor named Values: Values is
+// values, the type of ctx.values, and Values["image.tag"] the type of a
+// value in it (not None: an optional value's annotation adds | None).
+// "[]" selects list items and map values ("hosts[]"). Where the values
+// type isn't known (Any: libraries, a schema file while it runs), every
+// path is Any.
+func ValuesConstructor(values st.Type) st.Constructor { return valuesConstructor{values} }
+
+type valuesConstructor struct{ t st.Type }
+
+func (c valuesConstructor) String() string { return "Values" }
+
+func (c valuesConstructor) Apply(args []st.Term) (st.Type, error) {
+	switch len(args) {
+	case 0:
+		return c.t, nil
+	case 1:
+		if p, ok := args[0].(st.StringTerm); ok {
+			vt, ok := c.t.(*ValuesType)
+			if !ok {
+				return st.Any, nil
+			}
+			return vt.At(p.Value)
+		}
+	}
+	return nil, fmt.Errorf(`Values takes no type arguments but a values path, as in Values["image.tag"]`)
+}
+
+// At returns the type of the values at path within these values.
+func (t *ValuesType) At(path string) (st.Type, error) {
+	if path == "" {
+		return nil, fmt.Errorf(`Values[""]: empty path; want a values path such as "image.tag"`)
+	}
+	s, name, vpath := t.s, t.name, t.path
+	for _, seg := range strings.Split(path, ".") {
+		field := strings.TrimRight(seg, "[]")
+		items := (len(seg) - len(field)) / 2
+		if field == "" || strings.Repeat("[]", items) != seg[len(field):] {
+			return nil, fmt.Errorf("%s[%q]: invalid path segment %q", t.name, path, seg)
+		}
+		if s.Kind != Object {
+			return nil, fmt.Errorf("%s[%q]: %s is not an object, so it has no field %q", t.name, path, name, field)
+		}
+		f, ok := s.Fields[field]
+		if !ok {
+			if s.Additional {
+				return st.Any, nil
+			}
+			names := make([]string, 0, len(s.Fields))
+			for n := range s.Fields {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			return nil, fmt.Errorf("%s[%q]: %s has no field %q%s", t.name, path, name, field, typed.Hint(field, names))
+		}
+		s, name, vpath = f, name+"."+field, childPath(vpath, field)
+		for range items {
+			switch s.Kind {
+			case List:
+				vpath = childPath(vpath, "[]")
+			case Map:
+				vpath = childPath(vpath, "*")
+			default:
+				return nil, fmt.Errorf("%s[%q]: %s is not a list or map, so \"[]\" can't select its items", t.name, path, name)
+			}
+			s, name = s.Items, name+"[]"
+		}
+	}
+	return valueType(s, name, t.root, vpath), nil
 }
 
 // ObjectOptions are the keyword arguments of s.object() that are options,

@@ -66,7 +66,9 @@ func (e *Evaluator) check(f *syntax.File, predecl starlark.StringDict, loader ty
 	return nil
 }
 
-// typeErrors converts static type errors into diagnostics, in source order.
+// typeErrors converts static type errors into diagnostics, in source
+// order, once each: the checker reports an error in a parameter's
+// annotation twice (for the function's type and for the parameter).
 func (e *Evaluator) typeErrors(errs types.ErrorList) diag.List {
 	sorted := append(types.ErrorList(nil), errs...)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -77,7 +79,10 @@ func (e *Evaluator) typeErrors(errs types.ErrorList) diag.List {
 		return a.Col < b.Col
 	})
 	out := make(diag.List, 0, len(sorted))
-	for _, te := range sorted {
+	for i, te := range sorted {
+		if i > 0 && sorted[i-1].Pos == te.Pos && sorted[i-1].Msg == te.Msg {
+			continue
+		}
 		d := diag.New("types", te.Msg)
 		d.Location, d.Excerpt = e.Locate(te.Pos, "")
 		// "x.f does not have field" errors are at the dot: point at f.

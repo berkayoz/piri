@@ -246,7 +246,7 @@ func withTypes(predecl starlark.StringDict, ctx, values types.Type) starlark.Str
 	out["Quantity"] = quantityTypeValue
 	out["RenderResult"] = renderResultTypeValue
 	if values != nil {
-		out["Values"] = starlark.NewTypeValue(types.WrapType("Values", values))
+		out["Values"] = starlark.NewTypeValue(schema.ValuesConstructor(values))
 	}
 	return out
 }
