@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"go.starlark.net/syntax"
+	st "go.starlark.net/types"
 
+	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
 	"piri.dev/piri/pkg/schema"
 )
@@ -131,10 +133,13 @@ type basicT struct{ name string }
 // item is a completion candidate or a hover subject.
 type item struct {
 	name, detail, doc string
-	kind              int
-	sort              string
-	t                 typ
-	deprecated        bool
+	// read and accepts are the checker's types of a Kubernetes field:
+	// read gives read, assignment accepts accepts (fieldTypes).
+	read, accepts string
+	kind          int
+	sort          string
+	t             typ
+	deprecated    bool
 }
 
 // attrs lists the attributes of a value of type t.
@@ -144,7 +149,7 @@ func (a *analysis) attrs(t typ) []item {
 	case *k8sT:
 		switch t.f.Kind {
 		case types.KindObject:
-			out = a.k8sFields(t, false)
+			out = a.k8sFields(t, false, false)
 			for _, m := range []string{"to_dict", "copy", "merge"} {
 				out = append(out, item{name: m, kind: kindMethod, sort: "2", doc: objectMethodDocs[m]})
 			}
@@ -346,7 +351,7 @@ func (a *analysis) subCtor(ct *ctorT, c *syntax.CallExpr) typ {
 func (a *analysis) kwargs(t typ) []item {
 	switch t := t.(type) {
 	case *ctorT:
-		return a.k8sFields(&k8sT{f: t.f, d: t.d}, true)
+		return a.k8sFields(&k8sT{f: t.f, d: t.d}, true, true)
 	case *funcT:
 		var out []item
 		for _, p := range t.params {
@@ -372,7 +377,7 @@ func (a *analysis) keys(t typ) []item {
 	switch t := t.(type) {
 	case *k8sT:
 		if t.f.Kind == types.KindObject {
-			return a.k8sFields(t, false)
+			return a.k8sFields(t, false, true)
 		}
 	case *valT:
 		switch t.s.Kind {
@@ -449,8 +454,10 @@ func (a *analysis) k8sChild(t *k8sT, name string) (*k8sT, *types.Docs) {
 }
 
 // k8sFields lists the fields of object t. For constructors, apiVersion
-// and kind are left out (they are set automatically).
-func (a *analysis) k8sFields(t *k8sT, ctor bool) []item {
+// and kind are left out (they are set automatically). The detail is the
+// type a field accepts where values are given (write: keyword arguments,
+// dict keys), and its type otherwise.
+func (a *analysis) k8sFields(t *k8sT, ctor, write bool) []item {
 	td := a.objDef(t.f)
 	if td == nil {
 		return nil
@@ -468,6 +475,11 @@ func (a *analysis) k8sFields(t *k8sT, ctor bool) []item {
 		fd := t.d.Field(name)
 		c := &k8sT{f: f, d: a.k8sDocs(f, fd)}
 		it := item{name: name, detail: a.fieldType(f), doc: a.fieldDoc(f, fd, required[name]), kind: kindField, t: c, sort: "0"}
+		if it.read, it.accepts = a.fieldTypes(td, name); write && it.accepts != "" {
+			it.detail = it.accepts
+		} else if it.read != "" {
+			it.detail = it.read
+		}
 		if required[name] {
 			it.detail += " (required)"
 		}
@@ -486,6 +498,80 @@ func isDeprecated(d *types.Docs) bool {
 	}
 	l := strings.ToLower(d.Doc)
 	return strings.HasPrefix(l, "deprecated") || strings.Contains(l, "deprecated:")
+}
+
+// fieldTypes names the checker's types of field name of object schema
+// parent: the type it reads as (Probe) and what assignment accepts
+// (Probe | Mapping[str, Any] | None). It returns "" if the checker's
+// object type isn't known (an anonymous schema not reached from a kind).
+func (a *analysis) fieldTypes(parent *types.TypeDef, name string) (read, accepts string) {
+	conv := a.k8sConv()
+	if conv == nil {
+		return "", ""
+	}
+	var obj *typed.ObjectType
+	switch {
+	case parent.Name != "":
+		obj = conv.ObjectType(parent, parent.Name)
+	case parent.GVK != nil:
+		obj = conv.ObjectType(parent, parent.GVK.Kind)
+	default:
+		obj = conv.KnownObjectType(parent)
+	}
+	if obj == nil {
+		return "", ""
+	}
+	r, w := obj.Field(name, nil), obj.SetFieldType(name, nil)
+	if r == nil || w == nil {
+		return "", ""
+	}
+	return r.String(), w.String()
+}
+
+// k8sConv returns the model's converter, which names the checker's
+// types of Kubernetes fields. The fields of CRD kinds are typed first, so
+// that their anonymous schemas are named by path, as the checker names
+// them (ServiceMonitor["spec.endpoints[]"]).
+func (a *analysis) k8sConv() *typed.Converter {
+	if a.m == nil || a.m.bundle == nil {
+		return nil
+	}
+	a.m.convOnce.Do(func() {
+		conv := typed.NewConverter(a.m.bundle)
+		seen := map[st.Type]bool{}
+		var walk func(t st.Type)
+		walk = func(t st.Type) {
+			if seen[t] {
+				return
+			}
+			seen[t] = true
+			switch t := t.(type) {
+			case *typed.ObjectType:
+				for _, n := range sortedKeys(t.Def().Fields) {
+					walk(t.Field(n, nil))
+				}
+			case *typed.ListType:
+				walk(t.Elem())
+			case *typed.MapType:
+				walk(t.Elem())
+			}
+		}
+		for _, sc := range a.allScopes() {
+			if sc.crdTypes == nil {
+				continue
+			}
+			for _, mod := range sc.crdTypes.Modules() {
+				defs := sc.crdTypes.Module(mod)
+				for _, kind := range sortedKeys(defs) {
+					if td := defs[kind]; td.GVK != nil {
+						walk(conv.ObjectType(td, td.GVK.Kind))
+					}
+				}
+			}
+		}
+		a.m.conv = conv
+	})
+	return a.m.conv
 }
 
 // fieldType names the type of a field: "Container", "list[Container]",

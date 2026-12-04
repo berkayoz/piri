@@ -3,8 +3,8 @@ package typed
 // The static types of typed objects, for go.starlark.net/types.
 //
 // Each object schema has an ObjectType, named like its constructor
-// (Deployment, Container, or a path for the anonymous schemas of CRDs:
-// ServiceMonitor.spec.endpoints[]). Reading a field gives its type; the
+// (Deployment, Container), or for the anonymous schemas of CRDs as
+// written in annotations (ServiceMonitor["spec.endpoints[]"]). Reading a field gives its type; the
 // fields of lists and maps have list and dict types whose elements are
 // converted on assignment.
 //
@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -77,12 +78,15 @@ func (c *Converter) objectType(def *types.TypeDef, name string, parent *ObjectTy
 	if name == "" {
 		name = "object"
 	}
-	t := &ObjectType{conv: c, def: def, name: name, key: objectKey(def, name)}
+	t := &ObjectType{conv: c, def: def}
 	if def.Name == "" && def.GVK == nil && parent != nil {
+		// Named as written in annotations: ServiceMonitor["spec.endpoints[]"].
 		t.root, t.path = parent.Root(), joinPath(parent.path, path)
+		name = t.root.name + "[" + strconv.Quote(t.path) + "]"
 	} else {
 		t.root = t
 	}
+	t.name, t.key = name, objectKey(def, name)
 	tc.objects[def] = t
 	return t
 }
@@ -555,6 +559,21 @@ var _ st.HasAssignableFrom = (*InputType)(nil)
 
 // inputType returns the input type of the field type t: an InputType, or
 // t for scalars.
+// KnownObjectType returns the type of objects of schema def if the
+// converter has made it, or nil. The anonymous schemas of CRDs are named
+// by path from their kind, so they are known once their kind's fields
+// have been typed.
+func (c *Converter) KnownObjectType(def *types.TypeDef) *ObjectType {
+	tc := c.cache()
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	return tc.objects[def]
+}
+
+// InputType returns the input type of a field type (FieldType): what a
+// field of that type accepts on assignment, besides None.
+func (c *Converter) InputType(t st.Type) st.Type { return c.inputType(t) }
+
 func (c *Converter) inputType(t st.Type) st.Type {
 	var elem st.Type
 	var name string

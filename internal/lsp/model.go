@@ -18,6 +18,7 @@ import (
 	"piri.dev/piri/pkg/k8s/kubedata"
 	"piri.dev/piri/pkg/k8s/kubedocs"
 	"piri.dev/piri/pkg/k8s/profile"
+	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -38,6 +39,9 @@ type model struct {
 	apis   []string // the profile's API versions and kinds
 	// defName maps bundle types to their OpenAPI definition names.
 	defName map[*types.TypeDef]string
+	// conv names the checker's types of fields (fieldTypes).
+	convOnce sync.Once
+	conv     *typed.Converter
 	// err is the first problem building the model (the model may still be
 	// partly usable).
 	err   error

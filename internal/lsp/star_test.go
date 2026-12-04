@@ -283,3 +283,79 @@ func TestStdDocs(t *testing.T) {
 		}
 	}
 }
+
+// A Kubernetes field shows what it accepts where a value is given, and
+// its type where it is read.
+func TestFieldTypeHover(t *testing.T) {
+	c := newClient(t, nil)
+	path := example(t, "cert-manager/lib/controller.star")
+	src := readExample(t, "cert-manager/lib/controller.star") + `
+def _probe(c: Container) -> None:
+    p = c.livenessProbe
+    c.livenessProbe = None
+    c["livenessProbe"] = p
+`
+	at := func(needle string, delta int) string {
+		i := strings.Index(src, needle)
+		if i < 0 {
+			t.Fatalf("%q not in controller.star", needle)
+		}
+		return src[:i+delta] + "‸" + src[i+delta:]
+	}
+	accepts := "(field) livenessProbe: Probe | Mapping[str, Any] | None\n```"
+	for _, tc := range []struct {
+		name, text string
+		want, not  []string
+	}{
+		{"kwarg", at("livenessProbe = (", 3), []string{accepts}, []string{"on assignment"}},
+		{"dict key", at(`"containerPort": METRICS_PORT`, 3), []string{"(field) containerPort: int | None\n```"}, nil},
+		{"read", at("p = c.livenessProbe", 8), []string{"(field) livenessProbe: Probe\n```", "Accepts `Probe | Mapping[str, Any] | None` on assignment."}, nil},
+		{"assigned", at("c.livenessProbe = None", 4), []string{accepts}, []string{"on assignment"}},
+		{"assigned by key", at(`c["livenessProbe"]`, 5), []string{accepts}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := c.hover(path, tc.text)
+			for _, w := range tc.want {
+				if !strings.Contains(h, w) {
+					t.Errorf("hover lacks %q:\n%s", w, h)
+				}
+			}
+			for _, w := range tc.not {
+				if strings.Contains(h, w) {
+					t.Errorf("hover has %q:\n%s", w, h)
+				}
+			}
+		})
+	}
+	// Completion details: keyword arguments accept, attributes read.
+	detail := func(text, label string) string {
+		for _, it := range c.complete(path, text) {
+			if it.Label == label {
+				return it.Detail
+			}
+		}
+		t.Fatalf("no %s", label)
+		return ""
+	}
+	if d := detail(at("        livenessProbe = (", 8), "livenessProbe"); d != "Probe | Mapping[str, Any] | None" {
+		t.Errorf("kwarg detail %q", d)
+	}
+	if d := detail(at("p = c.livenessProbe", 6), "livenessProbe"); d != "Probe" {
+		t.Errorf("attribute detail %q", d)
+	}
+	if d := detail(at("p = c.livenessProbe", 6), "name"); d != "str (required)" {
+		t.Errorf("required attribute detail %q", d)
+	}
+}
+
+// CRD fields name their anonymous schemas as annotations do.
+func TestCRDFieldTypeHover(t *testing.T) {
+	c := newClient(t, nil)
+	path := example(t, "monitoring/lib.star")
+	src := readExample(t, "monitoring/lib.star")
+	i := strings.Index(src, `"endpoints": [endpoint]`) + 3
+	want := "(field) endpoints: Sequence[ServiceMonitor[\"spec.endpoints[]\"] | Mapping[str, Any]] | None"
+	if h := c.hover(path, src[:i]+"‸"+src[i:]); !strings.Contains(h, want) {
+		t.Errorf("hover lacks %q:\n%s", want, h)
+	}
+}

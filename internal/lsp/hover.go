@@ -73,13 +73,13 @@ func (x *at) hover() string {
 		switch p := x.parent().(type) {
 		case *syntax.DotExpr:
 			if p.Name == n {
-				return a.attrHover(a.typeOf(x.f, p.X, 0), n.Name)
+				return a.attrHover(a.typeOf(x.f, p.X, 0), n.Name, x.assigned(p))
 			}
 		case *syntax.BinaryExpr:
 			if call, ok := x.grandparent().(*syntax.CallExpr); ok && p.Op == syntax.EQ && p.X == n {
 				_, it := a.kwargType(a.typeOf(x.f, call.Fn, 0), n.Name)
 				if it.name != "" {
-					return itemHover(it, "field")
+					return itemHover(fieldItem(it, true), "field")
 				}
 				return ""
 			}
@@ -112,7 +112,7 @@ func (x *at) hover() string {
 				key, _ := n.Value.(string)
 				_, it := a.keyType(a.expected(x.f, x.chain, len(x.chain)-3), key)
 				if it.name != "" {
-					return itemHover(it, "field")
+					return itemHover(fieldItem(it, true), "field")
 				}
 			}
 		case *syntax.IndexExpr:
@@ -120,7 +120,7 @@ func (x *at) hover() string {
 				key, _ := n.Value.(string)
 				_, it := a.keyType(a.indexable(a.typeOf(x.f, p.X, 0)), key)
 				if it.name != "" {
-					return itemHover(it, "field")
+					return itemHover(fieldItem(it, x.assigned(p)), "field")
 				}
 			}
 		case *syntax.CallExpr:
@@ -140,17 +140,52 @@ func (x *at) hover() string {
 	return ""
 }
 
-// attrHover describes attribute name of a value of type t.
-func (a *analysis) attrHover(t typ, name string) string {
+// assigned reports whether e is the target of the assignment that
+// encloses the hovered node (x.f = v, x["f"] = v, x.f += v).
+func (x *at) assigned(e syntax.Expr) bool {
+	for i := len(x.chain) - 1; i > 0; i-- {
+		if x.chain[i] == e {
+			as, ok := x.chain[i-1].(*syntax.AssignStmt)
+			return ok && as.LHS == e
+		}
+	}
+	return false
+}
+
+// attrHover describes attribute name of a value of type t; write if it
+// is assigned.
+func (a *analysis) attrHover(t typ, name string, write bool) string {
 	for _, it := range a.attrs(t) {
 		if it.name == name {
 			if ct, ok := it.t.(*k8sT); ok && it.doc == "" {
 				it.doc = typeDoc(ct)
 			}
-			return itemHover(it, kindWord(it.kind))
+			return itemHover(fieldItem(it, write), kindWord(it.kind))
 		}
 	}
 	return ""
+}
+
+// fieldItem prepares a Kubernetes field's item for hover: where a value
+// is given (write), its type is what the field accepts; where it is read,
+// the type it reads as, and what assignment accepts after the code.
+func fieldItem(it item, write bool) item {
+	if it.read == "" {
+		return it
+	}
+	if write {
+		it.detail = it.accepts
+		return it
+	}
+	it.detail = it.read
+	if it.accepts != it.read {
+		note := "Accepts `" + it.accepts + "` on assignment."
+		if it.doc != "" {
+			note += "\n\n" + it.doc
+		}
+		it.doc = note
+	}
+	return it
 }
 
 func kindWord(kind int) string {
