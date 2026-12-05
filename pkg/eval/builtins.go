@@ -83,7 +83,7 @@ var VersionType = func() *types.Record {
 }()
 
 var (
-	sigEnv     = startype.Env(VersionType)
+	sigEnv   = startype.Env(VersionType)
 	warnType = startype.NewFunction("warn", "(msg: str, /) -> None", nil,
 		"Adds a render warning. It is shown, but doesn't fail the render.")
 )

@@ -50,7 +50,6 @@ import (
 	"piri.dev/piri/pkg/render"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
-	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/stdlib"
 )
 
@@ -182,9 +181,7 @@ func (g *generator) typesDir() string { return filepath.Join(g.out, "types") }
 func (g *generator) run(command []string) error {
 	g.cached = map[string][]byte{}
 	g.shared = map[string][]byte{}
-	// Quantity is not a record; files refer to its stand-in.
 	g.own(quantity.Type, repoPiri, "quantity.stari", "Quantity")
-	g.own(quantityStandIn, repoPiri, "quantity.stari", "Quantity")
 	if err := g.k8s(); err != nil {
 		return err
 	}
@@ -497,21 +494,6 @@ func (g *generator) crds() error {
 	return nil
 }
 
-// quantityStandIn declares Quantity in interface files, which can't yet
-// declare its operators (q + q, q < q).
-var quantityStandIn = func() *types.Record {
-	r := startype.NewRecord("Quantity", types.DocOf(quantity.Type)+"\n\n(Its operators are not declared here.)")
-	for _, f := range []string{"value", "milli_value", "format"} {
-		t := types.Field(quantity.Type, f, nil)
-		doc := ""
-		if d, ok := quantity.Type.(types.HasFieldDocs); ok {
-			doc = d.FieldDoc(f)
-		}
-		startype.Field(r, f, t, doc)
-	}
-	return r
-}()
-
 // piriTypes writes piri.stari: the types shared by every package.
 func (g *generator) piriTypes() error {
 	const file = "piri.stari"
@@ -543,7 +525,7 @@ func (g *generator) piriTypes() error {
 	}
 	err := g.write(repoPiri, "quantity.stari", &stubgen.Module{
 		Doc:     "Kubernetes resource quantities.",
-		Entries: []stubgen.Entry{stubgen.TypeEntry("Quantity", quantityStandIn)},
+		Entries: []stubgen.Entry{stubgen.TypeEntry("Quantity", quantity.Type)},
 	})
 	if err != nil {
 		return err
@@ -645,9 +627,6 @@ func (g *generator) envEntry(name string, v starlark.Value) (stubgen.Entry, bool
 		t, err := tv.TypeConstructor().Apply(nil)
 		if err != nil {
 			return stubgen.Entry{}, false
-		}
-		if t == quantity.Type {
-			t = quantityStandIn
 		}
 		return stubgen.TypeEntry(name, t), true
 	}

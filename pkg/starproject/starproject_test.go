@@ -81,8 +81,7 @@ func TestExamplesCheck(t *testing.T) {
 }
 
 // Like mypy's stubtest: the generated interface files declare the types
-// piri's evaluator checks with, apart from the stand-ins for what
-// interface files can't declare yet (Quantity's operators, struct).
+// piri's evaluator checks with.
 func TestInterfacesMatchTypes(t *testing.T) {
 	ex := copyExamples(t)
 	dir := filepath.Join(ex, "podinfo")
@@ -129,9 +128,6 @@ func TestInterfacesMatchTypes(t *testing.T) {
 			continue
 		}
 		for _, d := range stubgen.CompareModule(m, mod) {
-			if standIn(d) {
-				continue
-			}
 			t.Errorf("%s: %s", file, d)
 		}
 		n++
@@ -139,9 +135,4 @@ func TestInterfacesMatchTypes(t *testing.T) {
 	if n < 10 {
 		t.Errorf("compared %d modules", n)
 	}
-}
-
-// standIn reports whether a difference is that of a stand-in.
-func standIn(d stubgen.Difference) bool {
-	return strings.Contains(d.String(), "Quantity")
 }

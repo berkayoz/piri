@@ -230,6 +230,9 @@ def suffix(ctx: Ctx) -> str | None:
 		"x = semver.parse(\"1.2.3\").majr\n":                                                                                                  "does not have field 'majr'",
 		"x = struct(a = 1)\n\ny: struct[{\"a\": str}] = x\n":                                                                                  "cannot assign type 'struct[{\"a\": int}]' to 'y' of type 'struct[{\"a\": str}]'",
 		"x = struct(a = 1)\n\ny: struct[{\"a\": int}] = x\n":                                                                                  "",
+		"q = quantity.parse(\"1Gi\")\n\nx: Quantity = -(2 * q + q / 2 - q * 1.5)\n\ny: bool = q < q\n":                                        "",
+		"def f(q: Quantity) -> Quantity:\n    return q + 1\n":                                                                                 "operator '+' cannot be applied to types 'Quantity' and 'int'",
+		"def f(q: Quantity) -> Quantity:\n    return 2 / q\n":                                                                                 "operator '/' cannot be applied to types 'int' and 'Quantity'",
 	} {
 		files["m.star"] = src
 		e, _ := newEval(t, files)

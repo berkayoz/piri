@@ -165,53 +165,26 @@ var ModuleType = startype.ModuleType("QuantityModule", "Kubernetes resource quan
 var Module = startype.NewModule(ModuleType, "quantity", moduleMembers)
 
 // Type is the static type of quantity values, Quantity: q + q and q - q
-// are quantities, q * n and q / n (n an int or float) too, and quantities
-// are ordered among themselves.
-var Type types.Type = quantityType{}
-
-type quantityType struct{ types.Base }
-
-var (
-	_ types.HasFields     = quantityType{}
-	_ types.HasBinary     = quantityType{}
-	_ types.HasComparable = quantityType{}
-	_ types.HasFieldNames = quantityType{}
-)
-
-func (quantityType) String() string { return "Quantity" }
-func (quantityType) Doc() string {
-	return "A Kubernetes resource quantity (quantity.parse): q + q, q - q, q * n, q / n, comparisons. Assigned to a field, it is stored in canonical form."
-}
-
-var quantityFields = map[string]struct {
-	t   types.Type
-	doc string
-}{
-	"value":       {types.Int, "The value rounded up to an integer."},
-	"milli_value": {types.Int, "The value in thousandths, rounded up."},
-	"format":      {types.Str, `The suffix format: "DecimalSI", "BinarySI" or "DecimalExponent".`},
-}
-
-func (quantityType) Field(name string, _ types.Context) types.Type { return quantityFields[name].t }
-func (quantityType) FieldDoc(name string) string                   { return quantityFields[name].doc }
-func (quantityType) FieldNames() []string                          { return []string{"format", "milli_value", "value"} }
-
-func (quantityType) Binary(op syntax.Token, that types.Type, thisLeft bool) types.Type {
-	if that == Type {
-		if op == syntax.PLUS || op == syntax.MINUS {
-			return Type
-		}
-		return nil
+// are quantities, q * n, n * q and q / n (n an int or float) too, -q and
+// +q, and quantities are ordered among themselves.
+var Type = func() *types.Record {
+	r := startype.NewRecord("Quantity", "A Kubernetes resource quantity (quantity.parse): q + q, q - q, q * n, q / n, comparisons. Assigned to a field, it is stored in canonical form.")
+	startype.Field(r, "format", types.Str, `The suffix format: "DecimalSI", "BinarySI" or "DecimalExponent".`)
+	startype.Field(r, "milli_value", types.Int, "The value in thousandths, rounded up.")
+	startype.Field(r, "value", types.Int, "The value rounded up to an integer.")
+	num := types.Union(types.Int, types.Float)
+	r.AddOperator(syntax.PLUS, r, r, false)
+	r.AddOperator(syntax.MINUS, r, r, false)
+	r.AddOperator(syntax.STAR, num, r, false)
+	r.AddOperator(syntax.STAR, num, r, true)
+	r.AddOperator(syntax.SLASH, num, r, false)
+	for _, op := range []syntax.Token{syntax.LT, syntax.LE, syntax.GT, syntax.GE} {
+		r.AddOperator(op, r, types.Bool, false)
 	}
-	if that == types.Int || that == types.Float {
-		if op == syntax.STAR || op == syntax.SLASH && thisLeft {
-			return Type
-		}
-	}
-	return nil
-}
-
-func (quantityType) ComparableWith(that types.Type, _ types.Context) bool { return that == Type }
+	r.AddUnaryOperator(syntax.MINUS, r)
+	r.AddUnaryOperator(syntax.PLUS, r)
+	return r
+}()
 
 // StarlarkType reports Quantity.
 func (v Value) StarlarkType() types.Type { return Type }
