@@ -1,7 +1,7 @@
 """The cert-manager controller: Deployment, metrics Service, RBAC."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "EnvVar", "ProbeDict", "Service")
+load("@k8s//core/v1", "Container", "EnvVarDict", "ProbeDict", "Service")
 load(
     "//lib/component.star",
     "CONFIG_DIR",
@@ -70,13 +70,13 @@ def _args(ctx: Ctx) -> list[str]:
         args.append("--acme-http01-solver-runtime-class-name=" + runtime_class)
     return args
 
-def _proxy_env(v: Values) -> list[EnvVar]:
+def _proxy_env(v: Values) -> list[EnvVarDict]:
     proxies = [
         ("HTTP_PROXY", v.http_proxy),
         ("HTTPS_PROXY", v.https_proxy),
         ("NO_PROXY", v.no_proxy),
     ]
-    return [EnvVar(name = name, value = value) for name, value in proxies if value]
+    return [{"name": name, "value": value} for name, value in proxies if value]
 
 def _liveness_probe(probe: Values["livenessProbe"]) -> ProbeDict:
     # Based on the probe kubeadm uses for kube-controller-manager.

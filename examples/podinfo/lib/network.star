@@ -1,20 +1,20 @@
 """Service and Ingress."""
 
-load("@k8s//core/v1", "Service", "ServicePort")
+load("@k8s//core/v1", "Service", "ServicePortDict")
 load("@k8s//networking.k8s.io/v1", "Ingress", "IngressBackendDict", "IngressRuleDict", "IngressTLSDict")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 load("//lib/names.star", "GRPC_PORT_NAME", "HTTPS_PORT_NAME", "HTTP_PORT_NAME")
 
-def _service_port(name: str, port: int, node_port: int | None = None) -> ServicePort:
+def _service_port(name: str, port: int, node_port: int | None = None) -> ServicePortDict:
     """A Service port that targets the container port of the same name."""
-    return ServicePort(
-        name = name,
-        port = port,
-        targetPort = name,
-        nodePort = node_port,
-        protocol = "TCP",
-    )
+    return {
+        "name": name,
+        "port": port,
+        "targetPort": name,
+        "nodePort": node_port,
+        "protocol": "TCP",
+    }
 
 def service(ctx: Ctx) -> Service:
     v = ctx.values

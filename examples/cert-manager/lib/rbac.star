@@ -7,7 +7,6 @@ load(
     "ClusterRoleBinding",
     "Role",
     "RoleBinding",
-    "Subject",
     "SubjectDict",
 )
 
@@ -38,13 +37,13 @@ def rule(
         "resourceNames": names or None,
     }
 
-def _subjects(ctx: Ctx, sa_name: str) -> list[Subject]:
+def _subjects(ctx: Ctx, sa_name: str) -> list[SubjectDict]:
     return [
-        Subject(
-            kind = "ServiceAccount",
-            name = sa_name,
-            namespace = ctx.release.namespace,
-        ),
+        {
+            "kind": "ServiceAccount",
+            "name": sa_name,
+            "namespace": ctx.release.namespace,
+        },
     ]
 
 def cluster_role(name: str, labels: dict[str, str], rules: list[Any]) -> ClusterRole:

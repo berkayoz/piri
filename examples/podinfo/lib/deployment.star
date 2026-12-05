@@ -1,7 +1,7 @@
 """The podinfo Deployment."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "ContainerPort", "ProbeDict", "SecurityContextDict", "Volume", "VolumeMount")
+load("@k8s//core/v1", "Container", "ContainerPortDict", "ProbeDict", "SecurityContextDict", "VolumeDict", "VolumeMountDict")
 load("@std//images", image_ref = "format")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
@@ -99,15 +99,15 @@ def _env(v: Values) -> list[Any]:
 def _container_port(
         name: str,
         port: int,
-        host_port: int | None = None) -> ContainerPort:
-    return ContainerPort(
-        name = name,
-        containerPort = port,
-        hostPort = host_port,
-        protocol = "TCP",
-    )
+        host_port: int | None = None) -> ContainerPortDict:
+    return {
+        "name": name,
+        "containerPort": port,
+        "hostPort": host_port,
+        "protocol": "TCP",
+    }
 
-def _ports(v: Values) -> list[ContainerPort]:
+def _ports(v: Values) -> list[ContainerPortDict]:
     ports = [_container_port(HTTP_PORT_NAME, v.service.httpPort, v.service.hostPort)]
     if v.tls.enabled:
         ports.append(_container_port(HTTPS_PORT_NAME, v.tls.port, v.tls.hostPort))
@@ -142,35 +142,39 @@ def _security_context(v: Values) -> SecurityContextDict | None:
         }
     return None
 
-def _volume_mounts(v: Values) -> list[VolumeMount]:
-    mounts = [VolumeMount(name = _DATA_VOLUME, mountPath = "/data")]
+def _volume_mounts(v: Values) -> list[VolumeMountDict]:
+    mounts: list[VolumeMountDict] = [{"name": _DATA_VOLUME, "mountPath": "/data"}]
     if v.spiffe.enabled:
-        mounts.append(VolumeMount(
-            name = _SPIFFE_VOLUME,
-            mountPath = _spiffe_socket_dir(v),
-            readOnly = True,
-        ))
+        mount: VolumeMountDict = {
+            "name": _SPIFFE_VOLUME,
+            "mountPath": _spiffe_socket_dir(v),
+            "readOnly": True,
+        }
+        mounts.append(mount)
     elif v.tls.enabled:
-        mounts.append(VolumeMount(
-            name = _TLS_VOLUME,
-            mountPath = v.tls.certPath,
-            readOnly = True,
-        ))
+        mount = {
+            "name": _TLS_VOLUME,
+            "mountPath": v.tls.certPath,
+            "readOnly": True,
+        }
+        mounts.append(mount)
     return mounts
 
-def _volumes(ctx: Ctx) -> list[Volume]:
+def _volumes(ctx: Ctx) -> list[VolumeDict]:
     v = ctx.values
-    volumes = [Volume(name = _DATA_VOLUME, emptyDir = {})]
+    volumes: list[VolumeDict] = [{"name": _DATA_VOLUME, "emptyDir": {}}]
     if v.spiffe.enabled:
-        volumes.append(Volume(
-            name = _SPIFFE_VOLUME,
-            csi = {"driver": v.spiffe.csiDriver, "readOnly": True},
-        ))
+        volume: VolumeDict = {
+            "name": _SPIFFE_VOLUME,
+            "csi": {"driver": v.spiffe.csiDriver, "readOnly": True},
+        }
+        volumes.append(volume)
     elif v.tls.enabled:
-        volumes.append(Volume(
-            name = _TLS_VOLUME,
-            secret = {"secretName": tls_secret_name(ctx)},
-        ))
+        volume = {
+            "name": _TLS_VOLUME,
+            "secret": {"secretName": tls_secret_name(ctx)},
+        }
+        volumes.append(volume)
     return volumes
 
 def podinfo_container(ctx: Ctx, cache_server: str | None = None) -> Container:

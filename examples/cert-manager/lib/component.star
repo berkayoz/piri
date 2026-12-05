@@ -6,7 +6,7 @@ component's own values; whether the component is rendered is decided in main.
 """
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "ConfigMap", "PodSpec", "ServiceAccount")
+load("@k8s//core/v1", "ConfigMap", "PodSpecDict", "ServiceAccount")
 load("@k8s//meta/v1", "LabelSelectorDict")
 load("@k8s//networking.k8s.io/v1", "NetworkPolicy")
 load("@k8s//policy/v1", "PodDisruptionBudget")
@@ -75,7 +75,7 @@ def pod_spec(
         comp: Component,
         component: str,
         containers: list[Any],
-        volumes: list[Any] | None = None) -> PodSpec:
+        volumes: list[Any] | None = None) -> PodSpecDict:
     """Pod-level fields every component shares."""
     global_ = global_values(ctx)
     spread = comp.get("topologySpreadConstraints")
@@ -88,22 +88,22 @@ def pod_spec(
         None if comp.serviceAccount.create else global_.imagePullSecrets or None
     )
 
-    return PodSpec(
-        serviceAccountName = service_account_name(ctx, comp, component),
-        automountServiceAccountToken = comp.automountServiceAccountToken,
-        imagePullSecrets = pull_secrets,
-        enableServiceLinks = comp.enableServiceLinks,
-        hostUsers = global_.hostUsers,
-        securityContext = comp.securityContext or None,
-        containers = containers,
-        nodeSelector = node_selector or None,
-        affinity = comp.affinity or None,
-        tolerations = comp.tolerations or None,
-        topologySpreadConstraints = spread or None,
-        runtimeClassName = comp.runtimeClassName or global_.runtimeClassName or None,
-        priorityClassName = global_.priorityClassName or None,
-        volumes = ((volumes or []) + list(comp.volumes)) or None,
-    )
+    return {
+        "serviceAccountName": service_account_name(ctx, comp, component),
+        "automountServiceAccountToken": comp.automountServiceAccountToken,
+        "imagePullSecrets": pull_secrets,
+        "enableServiceLinks": comp.enableServiceLinks,
+        "hostUsers": global_.hostUsers,
+        "securityContext": comp.securityContext or None,
+        "containers": containers,
+        "nodeSelector": node_selector or None,
+        "affinity": comp.affinity or None,
+        "tolerations": comp.tolerations or None,
+        "topologySpreadConstraints": spread or None,
+        "runtimeClassName": comp.runtimeClassName or global_.runtimeClassName or None,
+        "priorityClassName": global_.priorityClassName or None,
+        "volumes": ((volumes or []) + list(comp.volumes)) or None,
+    }
 
 def config_volume(ctx: Ctx, comp: Deployed, component: str) -> tuple[list[Any], list[Any]]:
     """The config volume and mount when comp.config is set: ([volume], [mount])."""
@@ -132,7 +132,7 @@ def leader_election_args(ctx: Ctx) -> list[str]:
     args.extend([flag + value for flag, value in optional if value])
     return args
 
-def deployment(ctx: Ctx, comp: Deployed, component: str, pod: PodSpec) -> Deployment:
+def deployment(ctx: Ctx, comp: Deployed, component: str, pod: PodSpecDict) -> Deployment:
     """A component Deployment around a pod spec."""
     component_labels = labels(ctx, component)
 

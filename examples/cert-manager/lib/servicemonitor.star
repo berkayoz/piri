@@ -5,6 +5,7 @@ load(
     "ServiceMonitor",
     "ServiceMonitorSpecEndpointsDict",
     "ServiceMonitorSpecNamespaceSelectorDict",
+    "ServiceMonitorSpecSelectorDict",
 )
 load("//lib/cainjector.star", CAINJECTOR = "COMPONENT")
 load("//lib/names.star", "CONTROLLER", "app_name", "base_name", "labels")
@@ -13,13 +14,8 @@ load("//lib/webhook.star", WEBHOOK = "COMPONENT")
 # The components that serve metrics through a Service.
 _COMPONENTS = [CAINJECTOR, CONTROLLER, WEBHOOK]
 
-def _selector(ctx: Ctx) -> Any:
-    """Matches the metrics Services of every component of this release.
-
-    A ServiceMonitorSpecSelectorDict. (Declaring it fails piri's run-time
-    check of its nested list of dicts, until the starlark-go fork checks
-    them element by element.)
-    """
+def _selector(ctx: Ctx) -> ServiceMonitorSpecSelectorDict:
+    """Matches the metrics Services of every component of this release."""
     return {
         "matchExpressions": [
             {

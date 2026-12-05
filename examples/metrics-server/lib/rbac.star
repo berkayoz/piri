@@ -10,7 +10,6 @@ load(
     "ClusterRoleBinding",
     "RoleBinding",
     "RoleRefDict",
-    "Subject",
     "SubjectDict",
 )
 load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
@@ -32,14 +31,14 @@ def role_ref(kind: str, name: str) -> RoleRefDict:
     """A roleRef to the Role or ClusterRole name."""
     return {"apiGroup": "rbac.authorization.k8s.io", "kind": kind, "name": name}
 
-def subjects(ctx: Ctx) -> list[Subject]:
+def subjects(ctx: Ctx) -> list[SubjectDict]:
     """The metrics-server ServiceAccount, as the subject of a binding."""
     return [
-        Subject(
-            kind = "ServiceAccount",
-            name = service_account_name(ctx),
-            namespace = ctx.release.namespace,
-        ),
+        {
+            "kind": "ServiceAccount",
+            "name": service_account_name(ctx),
+            "namespace": ctx.release.namespace,
+        },
     ]
 
 def service_account(ctx: Ctx) -> ServiceAccount:

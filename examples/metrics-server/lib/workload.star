@@ -1,7 +1,7 @@
 """The metrics-server Deployment, its Service and PodDisruptionBudget."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "PodSpec", "Service")
+load("@k8s//core/v1", "Container", "PodSpecDict", "Service")
 load("@k8s//policy/v1", "PodDisruptionBudget")
 load("@std//images", image_ref = "format")
 load(
@@ -85,30 +85,30 @@ def _topology_spread(ctx: Ctx) -> list[Any]:
     """topologySpreadConstraints, with the pod's selector where a constraint has no
     labelSelector."""
     default: dict[str, Any] = {"labelSelector": {"matchLabels": app_selector(ctx)}}
-    return [default | dict(constraint) for constraint in ctx.values.topologySpreadConstraints]
+    return [default | constraint for constraint in ctx.values.topologySpreadConstraints]
 
-def _pod_spec(ctx: Ctx) -> PodSpec:
+def _pod_spec(ctx: Ctx) -> PodSpecDict:
     v = ctx.values
     containers = [_container(ctx)]
     if v.addonResizer.enabled:
         containers.append(nanny_container(ctx))
 
-    return PodSpec(
-        serviceAccountName = service_account_name(ctx),
-        schedulerName = v.schedulerName or None,
-        imagePullSecrets = v.imagePullSecrets or None,
-        securityContext = v.podSecurityContext or None,
-        priorityClassName = v.priorityClassName or None,
-        hostUsers = v.hostUsers,
-        hostNetwork = True if v.hostNetwork.enabled else None,
-        dnsConfig = v.dnsConfig or None,
-        nodeSelector = v.nodeSelector or None,
-        affinity = v.affinity or None,
-        tolerations = v.tolerations or None,
-        topologySpreadConstraints = _topology_spread(ctx) or None,
-        containers = containers,
-        volumes = _volumes(ctx),
-    )
+    return {
+        "serviceAccountName": service_account_name(ctx),
+        "schedulerName": v.schedulerName or None,
+        "imagePullSecrets": v.imagePullSecrets or None,
+        "securityContext": v.podSecurityContext or None,
+        "priorityClassName": v.priorityClassName or None,
+        "hostUsers": v.hostUsers,
+        "hostNetwork": True if v.hostNetwork.enabled else None,
+        "dnsConfig": v.dnsConfig or None,
+        "nodeSelector": v.nodeSelector or None,
+        "affinity": v.affinity or None,
+        "tolerations": v.tolerations or None,
+        "topologySpreadConstraints": _topology_spread(ctx) or None,
+        "containers": containers,
+        "volumes": _volumes(ctx),
+    }
 
 def deployment(ctx: Ctx) -> Deployment:
     v = ctx.values
