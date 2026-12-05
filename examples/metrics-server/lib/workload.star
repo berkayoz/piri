@@ -72,7 +72,7 @@ def _container(ctx: Ctx) -> Container:
 
 def _volumes(ctx: Ctx) -> list[Any]:
     v = ctx.values
-    volumes: list[Any] = [dict(v.tmpVolume) | {"name": _TMP_VOLUME}]
+    volumes: list[Any] = [v.tmpVolume | {"name": _TMP_VOLUME}]
     if v.addonResizer.enabled:
         volumes.append(nanny_volume(ctx))
     if uses_secret(ctx):
