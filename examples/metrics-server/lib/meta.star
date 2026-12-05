@@ -1,5 +1,6 @@
 """Names and labels, following the chart's _helpers.tpl."""
 
+load("@k8s//meta/v1", "ObjectMetaDict")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "truncate")
 
@@ -52,7 +53,7 @@ def metadata(
         obj_name: str,
         extra_labels: Mapping[str, str] | None = None,
         annotations: Mapping[str, str] | None = None,
-        namespace: str | None = None) -> dict[str, Any]:
+        namespace: str | None = None) -> ObjectMetaDict:
     """Object metadata: the name, object_labels(ctx, extra_labels), and annotations
     and namespace when they are set."""
     return {

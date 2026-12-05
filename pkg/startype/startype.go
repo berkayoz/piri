@@ -1,12 +1,12 @@
 // Package startype holds the pieces of piri's static Starlark types that
-// several packages share: signatures, named record types (ctx, release,
-// ...), struct-like values of those types, and the interfaces through
-// which tools (the language server) list and document the fields of a
-// type.
+// several packages share: signatures, documented built-ins, record types
+// (ctx, release, ...) and their values, and modules whose members are
+// typed built-ins.
 //
-// The type system itself is go.starlark.net/types (the fork's
-// experimental Bazel-style types). Types are compared by identity, so
-// every type here must be canonical: built once and shared.
+// The type system itself is go.starlark.net/types (the starlark-go
+// fork). Types are compared by identity, so every type here must be
+// canonical: built once and shared. Records (types.Record) are built
+// completely before their first use: NewRecord, then fields.
 package startype
 
 import (
@@ -14,7 +14,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync"
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/types"
@@ -35,11 +34,16 @@ func Sig(sig string, env map[string]types.Constructor) *types.GeneralCallable {
 	return t
 }
 
-// Env maps type names to types, for signatures.
+// Env maps type names to types, for signatures. A record is named by its
+// name; other types by their String.
 func Env(named ...types.Type) map[string]types.Constructor {
 	env := map[string]types.Constructor{}
 	for _, t := range named {
-		env[t.String()] = types.WrapType(t.String(), t)
+		name := t.String()
+		if r, ok := t.(*types.Record); ok {
+			name = r.Name()
+		}
+		env[name] = types.WrapType(name, t)
 	}
 	return env
 }
@@ -50,121 +54,78 @@ func Func(name, sig string, env map[string]types.Constructor, fn func(*starlark.
 }
 
 // Typed returns a built-in function with the same behavior as b and the
-// declared static type of sig. It wraps built-ins of other packages,
-// such as go.starlark.net/lib/json.
-func Typed(b *starlark.Builtin, sig string, env map[string]types.Constructor) *starlark.Builtin {
+// declared static type t. It wraps built-ins of other packages, such as
+// go.starlark.net/lib/json.
+func Typed(b *starlark.Builtin, t types.CallableType) *starlark.Builtin {
 	return starlark.NewTypedBuiltin(b.Name(), func(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		return b.CallInternal(thread, args, kwargs)
-	}, Sig(sig, env))
+	}, t)
 }
 
-// Fielded is implemented by types whose fields tools can list, such as
-// completion in the language server.
-type Fielded interface {
-	types.Type
-	// FieldNames returns the names of the fields and methods, sorted.
-	FieldNames() []string
-}
-
-// Documented is implemented by types that document themselves and their
-// fields, for hover in the language server.
-type Documented interface {
-	types.Type
-	Doc() string
-	FieldDoc(name string) string
-}
-
-// FieldNames lists the fields of a type that has a known set of them: a
-// Fielded type, a struct type, or a built-in type through ctx.
-func FieldNames(t types.Type) []string {
-	switch t := t.(type) {
-	case Fielded:
-		return t.FieldNames()
-	case *types.StructType:
-		return t.FieldNames()
-	}
-	return nil
-}
-
-// A Record is a named type whose values have a fixed set of fields, such
-// as Ctx. Its fields are set by Define, which may come after the record
-// is used in other types, so that records can refer to each other.
-type Record struct {
-	types.Base
-	name, doc string
-	once      sync.Once
-	init      func(*Record)
-	fields    map[string]types.Type
-	docs      map[string]string
-	names     []string
-	// accept is the assignability of other types to this one (beyond
-	// the record itself), or nil.
-	accept func(t types.Type, ctx types.Context) bool
-	// Tag marks a family of records, for accept functions (for example,
-	// every package's Ctx).
-	Tag any
-}
-
-var (
-	_ types.HasFields         = (*Record)(nil)
-	_ types.HasAssignableFrom = (*Record)(nil)
-	_ Fielded                 = (*Record)(nil)
-	_ Documented              = (*Record)(nil)
-)
-
-// NewRecord returns a record type. init, if not nil, defines its fields
-// when they are first needed (see Define).
-func NewRecord(name, doc string, init func(*Record)) *Record {
-	return &Record{name: name, doc: doc, init: init}
-}
-
-// Define adds a field (or method) of type t.
-func (r *Record) Define(name string, t types.Type, doc string) *Record {
-	if r.fields == nil {
-		r.fields, r.docs = map[string]types.Type{}, map[string]string{}
-	}
-	if _, dup := r.fields[name]; !dup {
-		r.names = append(r.names, name)
-		slices.Sort(r.names)
-	}
-	r.fields[name], r.docs[name] = t, doc
-	return r
-}
-
-// Accept sets the rule by which other types are assignable to r.
-func (r *Record) Accept(f func(t types.Type, ctx types.Context) bool) *Record {
-	r.accept = f
-	return r
-}
-
-func (r *Record) load() {
-	r.once.Do(func() {
-		if r.init != nil {
-			r.init(r)
+// NewFunction returns the documented type of the built-in function name,
+// with signature sig, doc, and the docs of its parameters, given as name,
+// doc pairs.
+func NewFunction(name, sig string, env map[string]types.Constructor, doc string, params ...string) *types.DocumentedCallable {
+	var pdocs map[string]string
+	if len(params) > 0 {
+		pdocs = map[string]string{}
+		for i := 0; i+1 < len(params); i += 2 {
+			pdocs[params[i]] = params[i+1]
 		}
-	})
+	}
+	return types.Document(Sig(sig, env), types.CallableDoc{Name: name, Doc: doc, ParamDocs: pdocs})
 }
 
-func (r *Record) String() string { return r.name }
-func (r *Record) Doc() string    { return r.doc }
-
-func (r *Record) Field(name string, _ types.Context) types.Type {
-	r.load()
-	return r.fields[name]
+// Builtin is a built-in function of documented type t, named as t is
+// (without any "module." prefix).
+func Builtin(t *types.DocumentedCallable, fn func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlark.Builtin {
+	return starlark.NewTypedBuiltin(t.Name(), fn, t)
 }
 
-func (r *Record) FieldDoc(name string) string {
-	r.load()
-	return r.docs[name]
+// NewRecord returns a record type with a doc, and the supertypes given.
+// Add its fields with Field and Method before its first use.
+func NewRecord(name, doc string, supers ...types.Type) *types.Record {
+	r := types.NewRecord(name).SetDoc(doc)
+	if len(supers) > 0 {
+		r.SetSupertypes(supers...)
+	}
+	return r
 }
 
-func (r *Record) FieldNames() []string {
-	r.load()
-	return r.names
+// Field adds a read-only field (values piri gives Starlark code are
+// frozen).
+func Field(r *types.Record, name string, t types.Type, doc string) *types.Record {
+	return r.AddField(types.RecordField{Name: name, Type: t, Doc: doc, ReadOnly: true})
 }
 
-func (r *Record) AssignableFrom(t types.Type, ctx types.Context) bool {
-	return r.accept != nil && r.accept(t, ctx)
+// Method adds a method of type t, documented by doc (or, if empty, by
+// the doc of t).
+func Method(r *types.Record, name string, t types.CallableType, doc string) *types.Record {
+	if doc == "" {
+		doc = types.DocOf(t)
+	}
+	return r.AddField(types.RecordField{Name: name, Type: t, Doc: doc, Method: true})
+}
+
+// ModuleType returns the record type of a module of built-ins (json,
+// yaml, s, ...): a method per member, of the member's static type. name
+// names the record (JsonModule).
+func ModuleType(name, doc string, members starlark.StringDict) *types.Record {
+	r := NewRecord(name, doc)
+	for _, k := range slices.Sorted(maps.Keys(members)) {
+		t, ok := starlark.StarlarkType(members[k]).(types.CallableType)
+		if !ok {
+			panic(fmt.Sprintf("startype: %s.%s is not callable", name, k))
+		}
+		Method(r, k, t, "")
+	}
+	return r
+}
+
+// NewModule returns a module of built-ins, a frozen record value of type
+// r (see ModuleType): attribute k is members[k].
+func NewModule(r *types.Record, name string, members starlark.StringDict) *RecordValue {
+	return NewRecordValue(r, name, members, nil)
 }
 
 // RecordValue is a frozen struct-like value of a record type: ctx,
@@ -189,6 +150,14 @@ func NewRecordValue(typ types.Type, name string, fields starlark.StringDict, mis
 	v := &RecordValue{typ: typ, name: name, fields: fields, missing: missing}
 	v.Freeze()
 	return v
+}
+
+// NewResultValue returns a value of type typ with the given fields, like
+// NewRecordValue, but doesn't freeze the fields' values: its fields can't
+// be assigned, but values such as lists of copies of objects can be
+// changed.
+func NewResultValue(typ types.Type, name string, fields starlark.StringDict) *RecordValue {
+	return &RecordValue{typ: typ, name: name, fields: fields}
 }
 
 func (v *RecordValue) StarlarkType() types.Type { return v.typ }
@@ -225,37 +194,4 @@ func (v *RecordValue) String() string {
 	}
 	sb.WriteByte(')')
 	return sb.String()
-}
-
-// A Function is the type of a documented built-in function: a callable
-// type with the function's name, docs, and docs of its parameters. Tools
-// show them; the checker sees the callable type.
-type Function struct {
-	*types.GeneralCallable
-	Name      string
-	Text      string
-	ParamDocs map[string]string
-}
-
-var _ types.CallableType = (*Function)(nil)
-
-// Doc is the function's documentation.
-func (f *Function) Doc() string { return f.Text }
-
-// NewFunction returns the type of built-in name with signature sig, doc,
-// and param docs given as name, doc pairs.
-func NewFunction(name, sig string, env map[string]types.Constructor, doc string, params ...string) *Function {
-	f := &Function{GeneralCallable: Sig(sig, env), Name: name, Text: doc}
-	if len(params) > 0 {
-		f.ParamDocs = map[string]string{}
-		for i := 0; i+1 < len(params); i += 2 {
-			f.ParamDocs[params[i]] = params[i+1]
-		}
-	}
-	return f
-}
-
-// Builtin is a built-in function of type t.
-func Builtin(t *Function, fn func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlark.Builtin {
-	return starlark.NewTypedBuiltin(t.Name, fn, t)
 }

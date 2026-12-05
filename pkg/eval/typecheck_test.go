@@ -100,7 +100,7 @@ func TestFailedLoadReportsTheLoad(t *testing.T) {
 // not other kinds of objects; an object type accepts only its objects.
 func TestKubernetesTypes(t *testing.T) {
 	ok := `load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "Service")
+load("@k8s//core/v1", "Container", "EnvVar", "EnvVarDict", "Service")
 
 def container(name: str) -> Container:
     c = Container(name = name, image = "nginx")
@@ -108,9 +108,9 @@ def container(name: str) -> Container:
     c.resources = {"limits": {"cpu": quantity.parse("100m")}}
     c.resources.requests = {"memory": "64Mi"}
     c.env = []
-    c.env.append({"name": "A", "value": "1"})
-    c.env.insert(0, struct(name = "B", value = "2"))
-    c.env.extend([{"name": "C"}])
+    c.env.append(EnvVar(name = "A", value = "1"))
+    c.env.insert(0, EnvVar(name = "B", value = "2"))
+    c.env.extend([EnvVar(name = "C")])
     c.resources.limits["memory"] = "1Gi"
     c.command = ("a", "b")
     c.command = None
@@ -126,11 +126,11 @@ def deployment(name: str) -> Deployment:
     d = Deployment(metadata = {"name": name})
     d.spec = {"replicas": 1, "template": {"spec": {}}}
     d.spec.template.spec.containers = [container(name), {"name": "side"}]
-    d.spec.template.spec.containers[0] = {"name": "main"}
+    d.spec.template.spec.containers[0] = Container(name = "main")
     d.metadata.labels = {}
     for k in ["a", "b"]:
         d.metadata.labels[k] = k
-    env = [{"name": k, "value": "1"} for k in ["A", "B"]]
+    env: list[EnvVarDict] = [{"name": k, "value": "1"} for k in ["A", "B"]]
     d.spec.template.spec.containers[1].env = env
     r: int | None = None
     r = 2
@@ -155,11 +155,12 @@ x = deployment("web")
 		"def g(c: Container) -> int:\n    return c.name\n":                             "g() declares return type 'int' but may return 'str'",
 		"def h(d: Deployment) -> None:\n    d[\"specc\"] = {}\n":                       `'d' of type 'Deployment' has no key "specc"`,
 		"def g(c: Container) -> str:\n    return c.name\n\ny = g({\"name\": \"a\"})\n": "parameter 'c' got value of type 'dict[str, str]', want 'Container'",
-		"def g(c: Container) -> None:\n    c.ports.append(80)\n":                       "parameter 'item' got value of type 'int', want 'ContainerPort | Mapping[str, Any]'",
-		"def g(c: Container) -> None:\n    c.resources = Service()\n":                  "cannot assign type 'Service' to 'c.resources' of type 'ResourceRequirements | Mapping[str, Any] | None'",
-		"def g(c: Container) -> None:\n    c.ports[0] = 80\n":                          "cannot assign type 'int' to 'c.ports[0]' of type 'ContainerPort | Mapping[str, Any]'",
+		"def g(c: Container) -> None:\n    c.ports.append(80)\n":                       "parameter 'item' got value of type 'int', want 'ContainerPort'",
+		"def g(c: Container) -> None:\n    c.ports.append({\"containerPort\": 80})\n":  "parameter 'item' got value of type 'dict[str, int]', want 'ContainerPort'",
+		"def g(c: Container) -> None:\n    c.resources = Service()\n":                  "cannot assign type 'Service' to 'c.resources' of type 'ResourceRequirements | ResourceRequirementsDict | None'",
+		"def g(c: Container) -> None:\n    c.ports[0] = 80\n":                          "cannot assign type 'int' to 'c.ports[0]' of type 'ContainerPort'",
 		"def g(c: Container) -> None:\n    c.name = 1\n":                               "cannot assign type 'int' to 'c.name' of type 'str | None'",
-		"def g(d: Deployment[\"spec.tmplate\"]) -> None:\n    pass\n":                  "error[types]: Deployment[\"spec.tmplate\"]: spec has no field \"tmplate\"\n --> m.star:4:10\n  |\n4 | def g(d: Deployment[\"spec.tmplate\"]) -> None:\n  |          ^^^^^^^^^^\n  = hint: did you mean \"template\"?",
+		"def g(d: Deployment[\"spec.tmplate\"]) -> None:\n    pass\n":                  "error[types]: type 'DeploymentSpec' has no field \"tmplate\" in path \"spec.tmplate\"\n --> m.star:4:10\n  |\n4 | def g(d: Deployment[\"spec.tmplate\"]) -> None:\n  |          ^^^^^^^^^^\n  = hint: did you mean \"template\"?",
 	} {
 		e, _ := newEval(t, map[string]string{"m.star": "load(\"@k8s//apps/v1\", \"Deployment\")\nload(\"@k8s//core/v1\", \"Container\", \"Service\")\n\n" + src})
 		got := loadErr(t, e, "m.star")
@@ -221,10 +222,10 @@ def suffix(ctx: Ctx) -> str | None:
 		"def f(ctx: Ctx) -> str:\n    return ctx.values.suffix\n":                                                                             "f() declares return type 'str' but may return 'str | None'",
 		"def f(ctx: Ctx) -> int:\n    return ctx.values.replcas\n":                                                                            "'ctx.values' of type 'Values' does not have field 'replcas'",
 		"def f(ctx: Ctx) -> str:\n    return ctx.relase.name\n":                                                                               "'ctx' of type 'Ctx' does not have field 'relase'",
-		"def f(v: Values) -> str:\n    return v.image.tag\n":                                                                                  "'v.image' of type 'Values.image' does not have field 'tag'",
-		"def f(i: Values[\"image\"]) -> str:\n    return i.repo\n\ndef g(ctx: Ctx) -> str:\n    return f(ctx.values.image) + f(ctx.values)\n": "parameter 'i' got value of type 'Values', want 'Values.image'",
+		"def f(v: Values) -> str:\n    return v.image.tag\n":                                                                                  "'v.image' of type 'ValuesImage' does not have field 'tag'",
+		"def f(i: Values[\"image\"]) -> str:\n    return i.repo\n\ndef g(ctx: Ctx) -> str:\n    return f(ctx.values.image) + f(ctx.values)\n": "parameter 'i' got value of type 'Values', want 'ValuesImage'",
 		"def f(r: Values[\"image.repo\"]) -> int:\n    return r\n":                                                                            "f() declares return type 'int' but may return 'str'",
-		"def f(i: Values[\"imag\"]) -> None:\n    pass\n":                                                                                     "Values[\"imag\"]: Values has no field \"imag\"\n --> m.star:1:10\n  |\n1 | def f(i: Values[\"imag\"]) -> None:\n  |          ^^^^^^\n  = hint: did you mean \"image\"?",
+		"def f(i: Values[\"imag\"]) -> None:\n    pass\n":                                                                                     "type 'Values' has no field \"imag\" in path \"imag\"\n --> m.star:1:10\n  |\n1 | def f(i: Values[\"imag\"]) -> None:\n  |          ^^^^^^\n  = hint: did you mean \"image\"?",
 		"def f(ctx: Ctx) -> bool:\n    return ctx.kube.has(1)\n":                                                                              "parameter 'api' got value of type 'int', want 'str'",
 		"x = semver.parse(\"1.2.3\").majr\n":                                                                                                  "does not have field 'majr'",
 		"x = struct(a = 1)\n\ny: struct[{\"a\": str}] = x\n":                                                                                  "",

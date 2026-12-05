@@ -7,8 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash/fnv"
-	"piri.dev/piri/pkg/diag"
-	"piri.dev/piri/pkg/k8s/quantity"
+	"strings"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -17,6 +16,8 @@ import (
 	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/types"
 
+	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/k8s/quantity"
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/render/canon"
 	"piri.dev/piri/pkg/startype"
@@ -62,7 +63,7 @@ var signatures = map[string][]string{
 }
 
 // funcType is the documented type of universe module member name.
-func funcType(name string) *startype.Function {
+func funcType(name string) *types.DocumentedCallable {
 	d, ok := signatures[name]
 	if !ok {
 		panic("no signature for " + name)
@@ -71,13 +72,15 @@ func funcType(name string) *startype.Function {
 }
 
 // VersionType is the type of semver.parse results.
-var VersionType = startype.NewRecord("Version", "A semantic version (semver.parse).", func(r *startype.Record) {
-	r.Define("major", types.Int, "The major version.")
-	r.Define("minor", types.Int, "The minor version.")
-	r.Define("patch", types.Int, "The patch version.")
-	r.Define("prerelease", types.Str, `The pre-release suffix ("" if none).`)
-	r.Define("string", types.Str, "The version as a string.")
-})
+var VersionType = func() *types.Record {
+	r := startype.NewRecord("Version", "A semantic version (semver.parse).")
+	startype.Field(r, "major", types.Int, "The major version.")
+	startype.Field(r, "minor", types.Int, "The minor version.")
+	startype.Field(r, "patch", types.Int, "The patch version.")
+	startype.Field(r, "prerelease", types.Str, `The pre-release suffix ("" if none).`)
+	startype.Field(r, "string", types.Str, "The version as a string.")
+	return r
+}()
 
 var (
 	sigEnv     = startype.Env(VersionType)
@@ -87,24 +90,45 @@ var (
 		"Adds a render warning. It is shown, but doesn't fail the render.")
 )
 
+// moduleDocs are the docs of the universe modules.
+var moduleDocs = map[string]string{
+	"json":     "JSON encoding and decoding (go.starlark.net/lib/json).",
+	"yaml":     "YAML encoding and decoding.",
+	"base64":   "Base64 encoding and decoding.",
+	"hash":     "Hash functions.",
+	"semver":   "Semantic versions.",
+	"duration": "Go-style durations.",
+}
+
+// ModuleTypes are the record types of the universe modules, by name.
+var ModuleTypes = map[string]*types.Record{}
+
+// newModule returns the universe module name with the given members, and
+// records its type (JsonModule for json).
+func newModule(name string, members starlark.StringDict) *startype.RecordValue {
+	r := startype.ModuleType(strings.ToUpper(name[:1])+name[1:]+"Module", moduleDocs[name], members)
+	ModuleTypes[name] = r
+	return startype.NewModule(r, name, members)
+}
+
 // jsonModule is go.starlark.net/lib/json with static types.
-var jsonModule = func() *starlarkstruct.Module {
-	m := &starlarkstruct.Module{Name: "json", Members: starlark.StringDict{}}
+var jsonModule = func() *startype.RecordValue {
+	members := starlark.StringDict{}
 	for k, v := range json.Module.Members {
 		b := v.(*starlark.Builtin)
-		m.Members[k] = startype.Builtin(funcType("json."+k), func(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		members[k] = startype.Builtin(funcType("json."+k), func(thread *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			return b.CallInternal(thread, args, kwargs)
 		})
 	}
-	return m
+	return newModule("json", members)
 }()
 
-func module(name string, fns map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlarkstruct.Module {
-	m := &starlarkstruct.Module{Name: name, Members: starlark.StringDict{}}
+func module(name string, fns map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *startype.RecordValue {
+	members := starlark.StringDict{}
 	for k, fn := range fns {
-		m.Members[k] = startype.Builtin(funcType(name+"."+k), fn)
+		members[k] = startype.Builtin(funcType(name+"."+k), fn)
 	}
-	return m
+	return newModule(name, members)
 }
 
 var yamlModule = module("yaml", map[string]func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error){

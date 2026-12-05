@@ -2,7 +2,7 @@
 StatefulSet and Service."""
 
 load("@k8s//apps/v1", "StatefulSet")
-load("@k8s//core/v1", "ConfigMap", "Secret", "Service")
+load("@k8s//core/v1", "ConfigMap", "Container", "Secret", "Service")
 load("@std//checksum", "config_hash")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
@@ -50,7 +50,7 @@ def _redis_conf(v: Values) -> str:
     ]
     return "\n".join(lines) + "\n"
 
-def _container(ctx: Ctx, auth: Secret) -> dict[str, Any]:
+def _container(ctx: Ctx, auth: Secret) -> Container:
     v = ctx.values
     server = "exec redis-server %s/%s --requirepass \"$%s\"" % (
         _CONFIG_DIR,
@@ -58,11 +58,11 @@ def _container(ctx: Ctx, auth: Secret) -> dict[str, Any]:
         _PASSWORD_ENV,
     )
     ping = "redis-cli -a \"$%s\" ping | grep PONG" % _PASSWORD_ENV
-    return {
-        "name": "redis",
-        "image": v.redis.image,
-        "command": ["sh", "-c", server],
-        "env": [
+    return Container(
+        name = "redis",
+        image = v.redis.image,
+        command = ["sh", "-c", server],
+        env = [
             {
                 "name": _PASSWORD_ENV,
                 "valueFrom": {
@@ -70,18 +70,18 @@ def _container(ctx: Ctx, auth: Secret) -> dict[str, Any]:
                 },
             },
         ],
-        "ports": [{"name": PORT_NAME, "containerPort": REDIS_PORT}],
-        "readinessProbe": exec_probe(["sh", "-c", ping], period = 5),
-        "resources": {
+        ports = [{"name": PORT_NAME, "containerPort": REDIS_PORT}],
+        readinessProbe = exec_probe(["sh", "-c", ping], period = 5),
+        resources = {
             "requests": {"cpu": "50m", "memory": "64Mi"},
             "limits": {"memory": "256Mi"},
         },
-        "securityContext": restricted_container_security_context(),
-        "volumeMounts": [
+        securityContext = restricted_container_security_context(),
+        volumeMounts = [
             {"name": _DATA_VOLUME, "mountPath": _DATA_DIR},
             {"name": _CONFIG_VOLUME, "mountPath": _CONFIG_DIR, "readOnly": True},
         ],
-    }
+    )
 
 def redis(ctx: Ctx) -> list[Secret | ConfigMap | StatefulSet | Service]:
     v = ctx.values

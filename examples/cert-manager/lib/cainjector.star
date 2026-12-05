@@ -1,7 +1,7 @@
 """The cert-manager CA injector: Deployment, metrics Service, RBAC."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "Service")
+load("@k8s//core/v1", "Container", "ContainerPortDict", "Service")
 load(
     "//lib/component.star",
     "CONFIG_DIR",
@@ -55,7 +55,7 @@ def _args(ctx: Ctx) -> list[str]:
 def _container(ctx: Ctx, mounts: list[Any]) -> Container:
     v = ctx.values
     comp = v.cainjector
-    metrics_port = {
+    metrics_port: ContainerPortDict = {
         "containerPort": METRICS_PORT,
         "name": METRICS_PORT_NAME,
         "protocol": "TCP",

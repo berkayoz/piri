@@ -1,20 +1,20 @@
 """Service and Ingress."""
 
-load("@k8s//core/v1", "Service")
-load("@k8s//networking.k8s.io/v1", "Ingress")
+load("@k8s//core/v1", "Service", "ServicePort")
+load("@k8s//networking.k8s.io/v1", "Ingress", "IngressBackendDict", "IngressRuleDict", "IngressTLSDict")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
 load("//lib/names.star", "GRPC_PORT_NAME", "HTTPS_PORT_NAME", "HTTP_PORT_NAME")
 
-def _service_port(name: str, port: int, node_port: int | None = None) -> dict[str, Any]:
+def _service_port(name: str, port: int, node_port: int | None = None) -> ServicePort:
     """A Service port that targets the container port of the same name."""
-    return {
-        "name": name,
-        "port": port,
-        "targetPort": name,
-        "nodePort": node_port,
-        "protocol": "TCP",
-    }
+    return ServicePort(
+        name = name,
+        port = port,
+        targetPort = name,
+        nodePort = node_port,
+        protocol = "TCP",
+    )
 
 def service(ctx: Ctx) -> Service:
     v = ctx.values
@@ -54,13 +54,13 @@ def ingress(ctx: Ctx, svc: Service) -> Ingress:
     """The Ingress that routes every configured host and path to svc's HTTP port."""
     v = ctx.values
     http_port = [p for p in svc.spec.ports if p.name == HTTP_PORT_NAME][0]
-    backend = {
+    backend: IngressBackendDict = {
         "service": {
             "name": svc.metadata.name,
             "port": {"number": http_port.port},
         },
     }
-    rules = [
+    rules: list[IngressRuleDict] = [
         {
             "host": host.host,
             "http": {
@@ -72,7 +72,7 @@ def ingress(ctx: Ctx, svc: Service) -> Ingress:
         }
         for host in v.ingress.hosts
     ]
-    tls = [
+    tls: list[IngressTLSDict] = [
         {"hosts": list(entry.hosts), "secretName": entry.secretName}
         for entry in v.ingress.tls
     ]

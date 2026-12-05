@@ -10,6 +10,7 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
+	st "go.starlark.net/types"
 
 	"piri.dev/piri/pkg/k8s/quantity"
 	"piri.dev/piri/pkg/k8s/types"
@@ -27,13 +28,13 @@ type Converter struct {
 	ctors   map[*types.TypeDef]*Constructor
 	kinds   map[*types.TypeDef]*KindConstructor
 
-	typesOnce sync.Once
-	types     *typeCache
+	recMu sync.Mutex
+	recs  map[*types.TypeDef]*st.Record
 }
 
 // NewConverter returns a Converter for the bundle.
 func NewConverter(b *types.Bundle) *Converter {
-	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*Constructor{}, kinds: map[*types.TypeDef]*KindConstructor{}}
+	return &Converter{Bundle: b, modules: map[string]starlark.StringDict{}, ctors: map[*types.TypeDef]*Constructor{}, kinds: map[*types.TypeDef]*KindConstructor{}, recs: map[*types.TypeDef]*st.Record{}}
 }
 
 // Constructors returns the kind constructors for a set of CRD kinds keyed
@@ -50,7 +51,76 @@ func (c *Converter) Constructors(defs map[string]*types.TypeDef) starlark.String
 		}
 		m[name] = k
 	}
+	c.addShapes(m, defs)
 	return m
+}
+
+// addShapes adds the dict-shape companion of each type, XDict for X, as
+// a type name (for annotations: def labels() -> ObjectMetaDict), unless
+// the module has a type of that name. For CRD kinds, it also adds the
+// records of their inline schemas and their shapes
+// (ServiceMonitorSpecEndpoints, ServiceMonitorSpecEndpointsDict), the
+// types of ServiceMonitor["spec.endpoints[]"] and of its dicts.
+func (c *Converter) addShapes(m starlark.StringDict, defs map[string]*types.TypeDef) {
+	add := func(t interface {
+		st.Constructor
+		Name() string
+	}) {
+		if _, taken := m[t.Name()]; !taken {
+			m[t.Name()] = starlark.NewTypeValue(t)
+		}
+	}
+	for _, name := range sortedNames(defs) {
+		def := defs[name]
+		if len(def.Fields) == 0 && def.Open {
+			continue
+		}
+		r := c.Record(def)
+		if s := r.DictShape(); s != nil {
+			add(s)
+		}
+		if def.GVK == nil || typeSetOf(c.Bundle).defName[def] != "" {
+			continue
+		}
+		c.recMu.Lock()
+		var nested []*st.Record
+		walkInline(def, func(d *types.TypeDef) {
+			if n := c.recs[d]; n != nil && n != r {
+				nested = append(nested, n)
+			}
+		})
+		c.recMu.Unlock()
+		for _, n := range nested {
+			add(n)
+			if s := n.DictShape(); s != nil {
+				add(s)
+			}
+		}
+	}
+}
+
+func sortedNames(defs map[string]*types.TypeDef) []string {
+	names := make([]string, 0, len(defs))
+	for k := range defs {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// walkInline calls fn for the inline object schemas within def, depth
+// first in field order.
+func walkInline(def *types.TypeDef, fn func(*types.TypeDef)) {
+	for _, name := range sortedFields(def) {
+		f := def.Fields[name]
+		for (f.Kind == types.KindArray || f.Kind == types.KindMap) && f.Items != nil {
+			f = f.Items
+		}
+		if f.Kind == types.KindObject && f.Obj != nil {
+			fn(f.Obj)
+			walkInline(f.Obj, fn)
+		}
+	}
 }
 
 // FromPlain builds a typed object of type def from a plain object tree
@@ -80,10 +150,11 @@ func (c *Converter) Module(path string) (starlark.StringDict, error) {
 		return nil, fmt.Errorf("unknown module @k8s//%s for Kubernetes %s%s", path, c.Bundle.KubeVersion,
 			ModuleHint(path, c.Bundle.Modules()))
 	}
-	m := make(starlark.StringDict, len(defs))
+	m := make(starlark.StringDict, 2*len(defs))
 	for name, def := range defs {
 		m[name] = c.constructor(name, def)
 	}
+	c.addShapes(m, defs)
 	c.modules[path] = m
 	return m, nil
 }
@@ -124,7 +195,7 @@ func (c *Converter) constructor(name string, def *types.TypeDef) *Constructor {
 		}
 		return o, nil
 	})
-	return &Constructor{Builtin: b, typ: c.ObjectType(def, name)}
+	return &Constructor{Builtin: b, typ: c.Record(def)}
 }
 
 func (c *Converter) newObject(def *types.TypeDef, typeName string) *Object {

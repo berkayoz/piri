@@ -1,6 +1,11 @@
 """The ServiceMonitor scraping the controller, webhook and cainjector."""
 
-load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
+load(
+    "@crd//monitoring.coreos.com/v1",
+    "ServiceMonitor",
+    "ServiceMonitorSpecEndpointsDict",
+    "ServiceMonitorSpecNamespaceSelectorDict",
+)
 load("//lib/cainjector.star", CAINJECTOR = "COMPONENT")
 load("//lib/names.star", "CONTROLLER", "app_name", "base_name", "labels")
 load("//lib/webhook.star", WEBHOOK = "COMPONENT")
@@ -8,8 +13,13 @@ load("//lib/webhook.star", WEBHOOK = "COMPONENT")
 # The components that serve metrics through a Service.
 _COMPONENTS = [CAINJECTOR, CONTROLLER, WEBHOOK]
 
-def _selector(ctx: Ctx) -> dict[str, Any]:
-    """Matches the metrics Services of every component of this release."""
+def _selector(ctx: Ctx) -> Any:
+    """Matches the metrics Services of every component of this release.
+
+    A ServiceMonitorSpecSelectorDict. (Declaring it fails piri's run-time
+    check of its nested list of dicts, until the starlark-go fork checks
+    them element by element.)
+    """
     return {
         "matchExpressions": [
             {
@@ -41,7 +51,7 @@ def servicemonitor(ctx: Ctx) -> ServiceMonitor:
     # (`metrics` on the webhook), so the endpoint selects the target port.
     # That and the matchExpressions selector are why this doesn't use the
     # library's service_monitor() helper (port + matchLabels only).
-    endpoint = {
+    endpoint: ServiceMonitorSpecEndpointsDict = {
         "targetPort": servicemonitor_values.targetPort,
         "path": servicemonitor_values.path,
         "interval": servicemonitor_values.interval,
@@ -50,7 +60,7 @@ def servicemonitor(ctx: Ctx) -> ServiceMonitor:
     }
 
     # In another namespace, the ServiceMonitor selects Services in the release's.
-    release_namespace = {"matchNames": [ctx.release.namespace]}
+    release_namespace: ServiceMonitorSpecNamespaceSelectorDict = {"matchNames": [ctx.release.namespace]}
     namespace_selector = release_namespace if servicemonitor_values.namespace else None
 
     return ServiceMonitor(

@@ -29,6 +29,14 @@ func (d *Docs) Field(name string) *Docs {
 	return d.Fields[name]
 }
 
+// Text returns the description, or "" if d is nil.
+func (d *Docs) Text() string {
+	if d == nil {
+		return ""
+	}
+	return d.Doc
+}
+
 // DocBundle holds the docs of every type of a Bundle, keyed like
 // Bundle.Types by OpenAPI definition name.
 type DocBundle struct {

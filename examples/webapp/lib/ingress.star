@@ -1,19 +1,20 @@
 """The Ingress in front of the web Service."""
 
 load("@k8s//core/v1", "Service")
-load("@k8s//networking.k8s.io/v1", "Ingress")
+load("@k8s//networking.k8s.io/v1", "Ingress", "IngressBackendDict", "IngressTLSDict")
 
 def ingress(ctx: Ctx, svc: Service) -> Ingress:
     """An Ingress that routes ingress.host to the first port of the Service svc."""
     v = ctx.values
     name = svc.metadata.name
-    backend = {
+    host = cast(str, v.ingress.host)  # validate() requires it with ingress.enabled
+    backend: IngressBackendDict = {
         "service": {
             "name": name,
             "port": {"name": svc.spec.ports[0].name},
         },
     }
-    tls = [{"hosts": [v.ingress.host], "secretName": name + "-tls"}]
+    tls: list[IngressTLSDict] = [{"hosts": [host], "secretName": name + "-tls"}]
 
     return Ingress(
         metadata = {"name": name, "labels": svc.metadata.labels},
@@ -21,7 +22,7 @@ def ingress(ctx: Ctx, svc: Service) -> Ingress:
             "ingressClassName": v.ingress.className,
             "rules": [
                 {
-                    "host": v.ingress.host,
+                    "host": host,
                     "http": {
                         "paths": [
                             {"path": "/", "pathType": "Prefix", "backend": backend},

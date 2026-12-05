@@ -6,7 +6,12 @@ installing the CRD. Render ServiceMonitors only when the cluster serves the
 API: ctx.kube.has(API).
 """
 
-load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
+load(
+    "@crd//monitoring.coreos.com/v1",
+    "ServiceMonitor",
+    "ServiceMonitorSpecEndpointsTlsConfigDict",
+    "ServiceMonitorSpecNamespaceSelectorDict",
+)
 
 API = "monitoring.coreos.com/v1/ServiceMonitor"
 
@@ -35,8 +40,8 @@ def service_monitor(
         interval: str | None = None,
         scrape_timeout: str | None = None,
         scheme: str | None = None,
-        tls_config: Mapping[str, Any] | None = None,
-        namespace_selector: Mapping[str, Any] | None = None,
+        tls_config: ServiceMonitorSpecEndpointsTlsConfigDict | None = None,
+        namespace_selector: ServiceMonitorSpecNamespaceSelectorDict | None = None,
         extra_labels: Mapping[str, str] | None = None) -> ServiceMonitor:
     """A ServiceMonitor that scrapes the named port of the Services matching
     selector."""

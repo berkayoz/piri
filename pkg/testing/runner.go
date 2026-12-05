@@ -371,7 +371,7 @@ func (r *Runner) runFile(rel string) error {
 			th := ev.Thread()
 			th.Uncancel()
 			th.SetMaxExecutionSteps(th.ExecutionSteps() + r.stepBudget())
-			if _, err := ev.Call(fn, newT(run, r.m)); err != nil {
+			if _, err := ev.Call(fn, newT(run, r.m, ev.TestType())); err != nil {
 				results[n].failures = append(results[n].failures, fmt.Sprintf("%s: %s", label(v), ev.Diagnose("test", err)))
 			}
 		}

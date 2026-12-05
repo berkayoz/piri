@@ -1,7 +1,7 @@
 """An in-memory Redis cache: ConfigMap, Deployment and Service."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "ConfigMap", "Service")
+load("@k8s//core/v1", "ConfigMap", "Container", "PodSpec", "Service")
 load("@std//checksum", "config_hash")
 load("@std//images", image_ref = "format")
 load("@std//labels", "selector_labels", "standard_labels")
@@ -35,43 +35,43 @@ def redis_conf(v: Any) -> str:
     lines.extend(v.extraConfig)
     return "\n".join(lines) + "\n"
 
-def _container(ctx: Ctx) -> dict[str, Any]:
+def _container(ctx: Ctx) -> Container:
     v = ctx.values
     tag = v.image.tag or ctx.package.app_version
-    return {
-        "name": "redis",
-        "image": image_ref(v.image.repository, tag = tag),
-        "imagePullPolicy": v.image.pullPolicy,
-        "command": ["redis-server", CONFIG_DIR + "/" + CONFIG_FILE],
-        "ports": [
+    return Container(
+        name = "redis",
+        image = image_ref(v.image.repository, tag = tag),
+        imagePullPolicy = v.image.pullPolicy,
+        command = ["redis-server", CONFIG_DIR + "/" + CONFIG_FILE],
+        ports = [
             {"name": PORT_NAME, "containerPort": CONTAINER_PORT, "protocol": "TCP"},
         ],
-        "livenessProbe": tcp_probe(PORT_NAME, initial_delay = 5, timeout = 5),
-        "readinessProbe": exec_probe(
+        livenessProbe = tcp_probe(PORT_NAME, initial_delay = 5, timeout = 5),
+        readinessProbe = exec_probe(
             ["redis-cli", "ping"],
             initial_delay = 5,
             timeout = 5,
         ),
-        "resources": v.resources,
-        "securityContext": v.securityContext,
-        "volumeMounts": [
+        resources = v.resources,
+        securityContext = v.securityContext,
+        volumeMounts = [
             {"name": DATA_VOLUME, "mountPath": DATA_DIR},
             {"name": CONFIG_VOLUME, "mountPath": CONFIG_DIR, "readOnly": True},
         ],
-    }
+    )
 
-def _pod_spec(ctx: Ctx, config: ConfigMap) -> dict[str, Any]:
+def _pod_spec(ctx: Ctx, config: ConfigMap) -> PodSpec:
     v = ctx.values
-    return {
-        "automountServiceAccountToken": False,
-        "serviceAccountName": v.serviceAccountName,
-        "imagePullSecrets": v.image.pullSecrets or None,
-        "securityContext": v.podSecurityContext,
-        "nodeSelector": v.nodeSelector or None,
-        "tolerations": v.tolerations or None,
-        "affinity": v.affinity,
-        "containers": [_container(ctx)],
-        "volumes": [
+    return PodSpec(
+        automountServiceAccountToken = False,
+        serviceAccountName = v.serviceAccountName,
+        imagePullSecrets = v.image.pullSecrets or None,
+        securityContext = v.podSecurityContext,
+        nodeSelector = v.nodeSelector or None,
+        tolerations = v.tolerations or None,
+        affinity = v.affinity,
+        containers = [_container(ctx)],
+        volumes = [
             {"name": DATA_VOLUME, "emptyDir": {}},
             {
                 "name": CONFIG_VOLUME,
@@ -81,7 +81,7 @@ def _pod_spec(ctx: Ctx, config: ConfigMap) -> dict[str, Any]:
                 },
             },
         ],
-    }
+    )
 
 def redis(ctx: Ctx) -> list[ConfigMap | Deployment | Service]:
     v = ctx.values

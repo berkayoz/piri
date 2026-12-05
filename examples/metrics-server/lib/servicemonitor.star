@@ -4,8 +4,9 @@ load("@crd//monitoring.coreos.com/v1", "ServiceMonitor")
 load("@monitoring", "service_monitor")
 load("//lib/meta.star", "app_selector", "fullname", "object_labels")
 
-def _relabel(configs: list[Any]) -> list[dict[str, Any]]:
-    # Values objects list every field; unset optional ones are None.
+def _relabel(configs: list[Any]) -> list[Any]:
+    # Values objects list every field; unset optional ones are None. The
+    # keys vary, so the dicts are checked when they are converted.
     return [
         {key: value for key, value in config.to_dict().items() if value != None}
         for config in configs

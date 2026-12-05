@@ -24,7 +24,6 @@ import (
 	"piri.dev/piri/pkg/pkgsrc"
 	"piri.dev/piri/pkg/resolve"
 	"piri.dev/piri/pkg/schema"
-	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/stdlib"
 )
 
@@ -103,7 +102,7 @@ type Evaluator struct {
 	genericDecl starlark.StringDict
 	schemaDecl  starlark.StringDict
 	extCtxOnce  sync.Once
-	extCtx      *startype.Record
+	extCtx      *types.Record
 	root        *Scope
 	scopes      map[string]*Scope // by node path
 	asts        map[string]*syntax.File

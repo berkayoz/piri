@@ -187,6 +187,10 @@ func (s *Struct) Attr(name string) (starlark.Value, error) {
 		return starlark.NewBuiltin("get", s.get), nil
 	case "to_dict":
 		return starlark.NewBuiltin("to_dict", s.toDict), nil
+	case "keys", "values", "items":
+		// The read-only methods of a dict (the static type of values
+		// objects is a Mapping[str, Any]), over the values that are set.
+		return starlark.NewBuiltin(name, s.list), nil
 	}
 	if s.open {
 		return starlark.None, nil
@@ -202,7 +206,27 @@ func displayRoot(p string) string {
 }
 
 func (s *Struct) AttrNames() []string {
-	return append(append([]string{}, s.names...), "get", "to_dict")
+	return append(append([]string{}, s.names...), "get", "items", "keys", "to_dict", "values")
+}
+
+// list implements keys, values and items.
+func (s *Struct) list(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 0); err != nil {
+		return nil, err
+	}
+	items := s.Items()
+	out := make([]starlark.Value, len(items))
+	for i, kv := range items {
+		switch b.Name() {
+		case "keys":
+			out[i] = kv[0]
+		case "values":
+			out[i] = kv[1]
+		default:
+			out[i] = kv
+		}
+	}
+	return starlark.NewList(out), nil
 }
 
 func (s *Struct) get(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

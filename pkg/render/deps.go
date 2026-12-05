@@ -5,13 +5,13 @@ import (
 	"path"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/eval"
 	"piri.dev/piri/pkg/k8s/crd"
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/render/canon"
+	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/values"
 )
 
@@ -234,7 +234,7 @@ func (d *DepResult) phasesFn(_ *starlark.Thread, b *starlark.Builtin, args starl
 		for i, w := range p.When {
 			when[i] = starlark.String(w)
 		}
-		out = append(out, starlarkstruct.FromStringDict(starlark.String("phase"), starlark.StringDict{
+		out = append(out, startype.NewResultValue(eval.PhaseInfoType, "phase", starlark.StringDict{
 			"name":       starlark.String(p.Name),
 			"order":      starlark.MakeInt(p.Order),
 			"when":       starlark.NewList(when),

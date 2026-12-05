@@ -117,6 +117,17 @@ var objectMethods = map[string]func(o *Object) *starlark.Builtin{
 			return dflt, nil
 		})
 	},
+	// keys, values and items are the read-only methods of a dict (an
+	// object's static type is a Mapping[str, Any]), over the set fields.
+	"keys": func(o *Object) *starlark.Builtin {
+		return o.listMethod("keys", func(k string) starlark.Value { return starlark.String(k) })
+	},
+	"values": func(o *Object) *starlark.Builtin {
+		return o.listMethod("values", func(k string) starlark.Value { return o.fields[k] })
+	},
+	"items": func(o *Object) *starlark.Builtin {
+		return o.listMethod("items", func(k string) starlark.Value { return starlark.Tuple{starlark.String(k), o.fields[k]} })
+	},
 	"merge": func(o *Object) *starlark.Builtin {
 		return starlark.NewBuiltin("merge", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 			var patch starlark.Value
@@ -129,6 +140,22 @@ var objectMethods = map[string]func(o *Object) *starlark.Builtin{
 			return starlark.None, nil
 		})
 	},
+}
+
+// listMethod returns a method that lists elem(k) for each set field k, in
+// key order.
+func (o *Object) listMethod(name string, elem func(k string) starlark.Value) *starlark.Builtin {
+	return starlark.NewBuiltin(name, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 0); err != nil {
+			return nil, err
+		}
+		ks := o.keys()
+		out := make([]starlark.Value, len(ks))
+		for i, k := range ks {
+			out[i] = elem(k)
+		}
+		return starlark.NewList(out), nil
+	})
 }
 
 func (o *Object) Attr(name string) (starlark.Value, error) {

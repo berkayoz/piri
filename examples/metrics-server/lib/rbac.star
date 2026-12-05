@@ -9,6 +9,9 @@ load(
     "ClusterRole",
     "ClusterRoleBinding",
     "RoleBinding",
+    "RoleRefDict",
+    "Subject",
+    "SubjectDict",
 )
 load("//lib/meta.star", "fullname", "metadata", "rbac_name", "service_account_name")
 
@@ -25,18 +28,18 @@ _AGGREGATE = {
 
 _READ = ["get", "list", "watch"]
 
-def role_ref(kind: str, name: str) -> dict[str, str]:
+def role_ref(kind: str, name: str) -> RoleRefDict:
     """A roleRef to the Role or ClusterRole name."""
     return {"apiGroup": "rbac.authorization.k8s.io", "kind": kind, "name": name}
 
-def subjects(ctx: Ctx) -> list[dict[str, str]]:
+def subjects(ctx: Ctx) -> list[Subject]:
     """The metrics-server ServiceAccount, as the subject of a binding."""
     return [
-        {
-            "kind": "ServiceAccount",
-            "name": service_account_name(ctx),
-            "namespace": ctx.release.namespace,
-        },
+        Subject(
+            kind = "ServiceAccount",
+            name = service_account_name(ctx),
+            namespace = ctx.release.namespace,
+        ),
     ]
 
 def service_account(ctx: Ctx) -> ServiceAccount:

@@ -6,10 +6,10 @@ import (
 	"strings"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 
 	"piri.dev/piri/pkg/k8s/typed"
 	"piri.dev/piri/pkg/k8s/types"
+	"piri.dev/piri/pkg/startype"
 	"piri.dev/piri/pkg/values"
 )
 
@@ -34,9 +34,6 @@ func FromStarlark(v starlark.Value) (*Schema, error) {
 	return sv.S, nil
 }
 
-// ErrorStruct is the constructor tag for s.error() results.
-var errorCtor = starlark.String("schema_error")
-
 // Hooks give the DSL access to the package being evaluated. The thread
 // identifies the calling package.
 type Hooks struct {
@@ -50,24 +47,25 @@ type Hooks struct {
 // name Schema.
 func Module(b *types.Bundle, hooks Hooks) starlark.StringDict {
 	d := &dsl{bundle: b, hooks: hooks}
+	t := DSLTypesOf(b)
 	members := starlark.StringDict{
-		"string": dslFunc("string", d.scalar(String)),
-		"int":    dslFunc("int", d.scalar(Int)),
-		"number": dslFunc("number", d.scalar(Number)),
-		"bool":   dslFunc("bool", d.scalar(Bool)),
-		"any":    dslFunc("any", d.scalar(Any)),
-		"enum":   dslFunc("enum", d.enum),
-		"list":   dslFunc("list", d.list),
-		"map":    dslFunc("map", d.mapOf),
-		"object": dslFunc("object", d.object),
-		"one_of": dslFunc("one_of", d.oneOf),
-		"k8s":    dslFunc("k8s", d.k8s),
-		"dep":    dslFunc("dep", d.dep),
-		"crd":    dslFunc("crd", d.crd),
-		"error":  dslFunc("error", schemaError),
+		"string": dslFunc(t, "string", d.scalar(String)),
+		"int":    dslFunc(t, "int", d.scalar(Int)),
+		"number": dslFunc(t, "number", d.scalar(Number)),
+		"bool":   dslFunc(t, "bool", d.scalar(Bool)),
+		"any":    dslFunc(t, "any", d.scalar(Any)),
+		"enum":   dslFunc(t, "enum", d.enum),
+		"list":   dslFunc(t, "list", d.list),
+		"map":    dslFunc(t, "map", d.mapOf),
+		"object": dslFunc(t, "object", d.object),
+		"one_of": dslFunc(t, "one_of", d.oneOf),
+		"k8s":    dslFunc(t, "k8s", d.k8s),
+		"dep":    dslFunc(t, "dep", d.dep),
+		"crd":    dslFunc(t, "crd", d.crd),
+		"error":  dslFunc(t, "error", schemaError),
 	}
 	return starlark.StringDict{
-		"s":      &starlarkstruct.Module{Name: "s", Members: members},
+		"s":      startype.NewModule(t.Module, "s", members),
 		"Schema": schemaTypeValue,
 	}
 }
@@ -433,6 +431,7 @@ func (d *dsl) dep(thread *starlark.Thread, b *starlark.Builtin, args starlark.Tu
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", fn, err)
 	}
+	cell(depSchema) // the copy shares the dependency's types
 	s := *depSchema
 	s.Default, s.HasDefault, s.DefaultOrder, s.Optional = nil, false, nil, false
 	s.DepAlias = alias
@@ -476,10 +475,10 @@ func schemaError(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, k
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "path", &path, "message", &msg); err != nil {
 		return nil, err
 	}
-	return starlarkstruct.FromStringDict(errorCtor, starlark.StringDict{
+	return startype.NewRecordValue(ErrorType, "schema_error", starlark.StringDict{
 		"path":    starlark.String(path),
 		"message": starlark.String(msg),
-	}), nil
+	}, nil), nil
 }
 
 // ParseValidateResult converts the return value of validate(values).
@@ -499,9 +498,9 @@ func ParseValidateResult(v starlark.Value) ([]Problem, error) {
 		switch e := x.(type) {
 		case starlark.String:
 			out = append(out, Problem{Message: string(e)})
-		case *starlarkstruct.Struct:
-			if e.Constructor() != errorCtor {
-				return nil, fmt.Errorf("validate(): list items must be strings or s.error(...), got struct")
+		case *startype.RecordValue:
+			if e.StarlarkType() != ErrorType {
+				return nil, fmt.Errorf("validate(): list items must be strings or s.error(...), got %s", x.Type())
 			}
 			p, _ := e.Attr("path")
 			m, _ := e.Attr("message")

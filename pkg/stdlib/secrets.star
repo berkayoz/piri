@@ -4,6 +4,7 @@ The rendered Secret has no data, so rendering stays deterministic.
 """
 
 load("@k8s//core/v1", "Secret")
+load("@k8s//meta/v1", "ObjectMetaDict")
 
 _CHARSETS = ["alnum", "hex", "base64url", "printable"]
 
@@ -29,7 +30,7 @@ def generated(name: str, keys: Mapping[str, dict[str, Any]], keep: bool = False,
     annotations: dict[str, str] = {"piri.dev/generate": json.encode(spec)}
     if keep:
         annotations["piri.dev/prune"] = "false"
-    metadata: dict[str, Any] = {"name": name, "annotations": annotations}
+    metadata: ObjectMetaDict = {"name": name, "annotations": annotations}
     if labels:
         metadata["labels"] = labels
     return Secret(metadata = metadata, type = "Opaque")

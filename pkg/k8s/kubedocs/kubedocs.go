@@ -1,7 +1,7 @@
 // Package kubedocs embeds the field descriptions of the Kubernetes types in
-// pkg/k8s/kubedata. They are about 7× the size of the type bundles and only
-// tooling shows them, so they live in their own package: the piri binary
-// doesn't import it, the language server (cmd/piri-lsp) does.
+// pkg/k8s/kubedata. They are the docs of the record types of Kubernetes
+// objects (pkg/k8s/typed), which the interface files piri writes for
+// editors carry as docstrings.
 // Regenerate with `make gen-types`.
 package kubedocs
 

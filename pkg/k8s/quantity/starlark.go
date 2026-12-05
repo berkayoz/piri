@@ -5,7 +5,6 @@ import (
 	"math/big"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
 	"go.starlark.net/types"
 
@@ -143,24 +142,27 @@ func FromStarlark(x starlark.Value) (Quantity, error) {
 	return Quantity{}, fmt.Errorf("want quantity string or number, got %s", x.Type())
 }
 
-// Module is the `quantity` universe module (docs/04 "Built-in modules").
-var Module = &starlarkstruct.Module{
-	Name: "quantity",
-	Members: starlark.StringDict{
-		"parse": startype.Builtin(startype.NewFunction("quantity.parse", "(x: str | int | float | Quantity, /) -> Quantity", startype.Env(Type),
-			"Parses a Kubernetes quantity (`\"500m\"`, `\"1Gi\"`) or a number. The result supports arithmetic and comparison."), func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-			var x starlark.Value
-			if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &x); err != nil {
-				return nil, err
-			}
-			q, err := FromStarlark(x)
-			if err != nil {
-				return nil, err
-			}
-			return Value{q}, nil
-		}),
-	},
+// moduleMembers are the members of the quantity module.
+var moduleMembers = starlark.StringDict{
+	"parse": startype.Builtin(startype.NewFunction("quantity.parse", "(x: str | int | float | Quantity, /) -> Quantity", startype.Env(Type),
+		"Parses a Kubernetes quantity (`\"500m\"`, `\"1Gi\"`) or a number. The result supports arithmetic and comparison."), func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		var x starlark.Value
+		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &x); err != nil {
+			return nil, err
+		}
+		q, err := FromStarlark(x)
+		if err != nil {
+			return nil, err
+		}
+		return Value{q}, nil
+	}),
 }
+
+// ModuleType is the record type of the quantity module.
+var ModuleType = startype.ModuleType("QuantityModule", "Kubernetes resource quantities: quantity.parse.", moduleMembers)
+
+// Module is the `quantity` universe module (docs/04 "Built-in modules").
+var Module = startype.NewModule(ModuleType, "quantity", moduleMembers)
 
 // Type is the static type of quantity values, Quantity: q + q and q - q
 // are quantities, q * n and q / n (n an int or float) too, and quantities
@@ -173,8 +175,7 @@ var (
 	_ types.HasFields     = quantityType{}
 	_ types.HasBinary     = quantityType{}
 	_ types.HasComparable = quantityType{}
-	_ startype.Fielded    = quantityType{}
-	_ startype.Documented = quantityType{}
+	_ types.HasFieldNames = quantityType{}
 )
 
 func (quantityType) String() string { return "Quantity" }

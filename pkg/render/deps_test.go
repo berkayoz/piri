@@ -364,7 +364,7 @@ func TestCRDTypes(t *testing.T) {
 	}
 	// Unknown fields fail at the call site, typed like @k8s.
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("load(\"//bad.star\", \"x\")\ndef main(ctx):\n    return []\n"), 0o644)
-	wantErr(t, renderErr(t, Request{Package: dir}), `unknown field "endpoint"`, `did you mean "endpoints"?`, "--> bad.star:2:")
+	wantErr(t, renderErr(t, Request{Package: dir}), `has unknown key "endpoint"`, `did you mean "endpoints"?`, "--> bad.star:2:")
 	// Required fields and untyped dicts are checked in Normalize.
 	os.WriteFile(filepath.Join(dir, "main.star"), []byte("def main(ctx):\n    return [{\"apiVersion\": \"monitoring.coreos.com/v1\", \"kind\": \"ServiceMonitor\", \"metadata\": {\"name\": \"y\"}, \"spec\": {\"jobLabel\": 1}}]\n"), 0o644)
 	wantErr(t, renderErr(t, Request{Package: dir}), `missing required field "selector"`, "spec.jobLabel: want string")

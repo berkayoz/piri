@@ -58,6 +58,12 @@ type TypeDef struct {
 	Open bool `json:"open,omitempty"`
 	// MapType is x-kubernetes-map-type ("atomic" or "granular").
 	MapType string `json:"mt,omitempty"`
+
+	// Docs and Source document the kind of a CRD (pkg/k8s/crd): the
+	// descriptions of its schema, and Markdown that says where the CRD
+	// is defined. They are not part of bundles.
+	Docs   *Docs  `json:"-"`
+	Source string `json:"-"`
 }
 
 // Field is the schema of a single value.

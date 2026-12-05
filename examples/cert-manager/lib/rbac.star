@@ -1,11 +1,14 @@
 """RBAC object constructors."""
 
+load("@k8s//meta/v1", "ObjectMetaDict")
 load(
     "@k8s//rbac.authorization.k8s.io/v1",
     "ClusterRole",
     "ClusterRoleBinding",
     "Role",
     "RoleBinding",
+    "Subject",
+    "SubjectDict",
 )
 
 # The chart joins these with ":" (`<name>:leaderelection`), which Kubernetes
@@ -35,13 +38,13 @@ def rule(
         "resourceNames": names or None,
     }
 
-def _subjects(ctx: Ctx, sa_name: str) -> list[dict[str, str]]:
+def _subjects(ctx: Ctx, sa_name: str) -> list[Subject]:
     return [
-        {
-            "kind": "ServiceAccount",
-            "name": sa_name,
-            "namespace": ctx.release.namespace,
-        },
+        Subject(
+            kind = "ServiceAccount",
+            name = sa_name,
+            namespace = ctx.release.namespace,
+        ),
     ]
 
 def cluster_role(name: str, labels: dict[str, str], rules: list[Any]) -> ClusterRole:
@@ -81,16 +84,16 @@ def role_and_binding(
         annotations: Mapping[str, str] | None = None) -> list[Any]:
     """A Role and a RoleBinding of the same name to sa_name, in namespace
     (default: the release namespace)."""
-    metadata = {
+    metadata: ObjectMetaDict = {
         "name": name,
         "namespace": namespace,
         "labels": labels,
         "annotations": annotations,
     }
     return [
-        Role(metadata = dict(metadata), rules = rules),
+        Role(metadata = metadata, rules = rules),
         RoleBinding(
-            metadata = dict(metadata),
+            metadata = metadata,
             roleRef = {"apiGroup": RBAC_API_GROUP, "kind": "Role", "name": name},
             subjects = _subjects(ctx, sa_name),
         ),

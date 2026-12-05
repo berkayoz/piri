@@ -8,8 +8,12 @@ package eval
 // schema), and Values, the type of ctx.values. In @std and library files,
 // which run with the ctx of whichever package calls them, Ctx is the
 // general ctx type, whose values and deps are Any; every package's Ctx is
-// assignable to it. Transforms and policy files have the ctx of
+// a subtype of it. Transforms and policy files have the ctx of
 // ExternalCtx under the same name.
+//
+// The types are records (types.Record). Shared records are package
+// variables; the records of a package scope (its Ctx, Values, Deps and
+// T) are built once per scope.
 
 import (
 	"strings"
@@ -23,135 +27,157 @@ import (
 	"piri.dev/piri/pkg/startype"
 )
 
-// ctxTag marks the Ctx records of packages; testTag the T records.
-type (
-	ctxTag  struct{}
-	testTag struct{}
-)
-
-// newTestType returns a T whose render takes values of type input.
-func newTestType(input types.Type) *startype.Record {
-	r := startype.NewRecord("T", "The test helper passed to test_* functions.", func(r *startype.Record) {
-		env := startype.Env(RenderResultType)
-		env["ValuesDict"] = types.WrapType("ValuesDict", input)
-		r.Define("render", startype.NewFunction("t.render", "(values: ValuesDict | None = ..., name: str | None = ..., namespace: str | None = ..., kube_version: str | None = ..., api_versions: Collection[str] | None = ..., transforms: Sequence[Mapping[str, Any]] | None = ...) -> RenderResult", env,
-			"Runs the full pure pipeline (values, evaluation, dependencies, transforms and normalize) and returns a RenderResult.",
-			"values", "Values for the render, validated against the package schema.",
-			"name", "Release name.",
-			"namespace", "Release namespace.",
-			"kube_version", "Kubernetes version of the profile.",
-			"api_versions", "API versions the profile serves besides its own.",
-			"transforms", "Transforms, in a Release file's `spec.transforms` shape."),
-			"Renders the package (values, evaluation, dependencies, normalize), as piri render does.")
-		r.Define("eq", startype.NewFunction("t.eq", "(a: Any, b: Any, msg: str = ...) -> None", nil, "Asserts `a == b`; on failure, prints a structural diff.", "msg", "Message on failure."), "Fails the test unless a == b.")
-		r.Define("ne", startype.NewFunction("t.ne", "(a: Any, b: Any, msg: str = ...) -> None", nil, "Asserts `a != b`.", "msg", "Message on failure."), "Fails the test if a == b.")
-		r.Define("true", startype.NewFunction("t.true", "(x: Any, msg: str = ...) -> None", nil, "Asserts x is true.", "msg", "Message on failure."), "Fails the test unless x is true.")
-		r.Define("contains", startype.NewFunction("t.contains", "(container: Any, item: Any, msg: str = ...) -> None", nil, "Asserts `item in container`.", "msg", "Message on failure."), "Fails the test unless item is in container.")
-		r.Define("fails", startype.NewFunction("t.fails", "(fn: Callable, substr: str, /) -> None", nil, "Asserts `fn()` fails with an error containing substr."), "Fails the test unless fn() fails with an error containing substr.")
-		r.Define("snapshot", startype.NewFunction("t.snapshot", "(name: str, value: Any, /) -> None", nil, "Compares value against `tests/snapshots/<file>/<name>.yaml`."), "Compares value (canonical YAML) with a snapshot.")
-		r.Define("policy", startype.NewFunction("t.policy", `(result: RenderResult, /) -> list[struct[{"rule": str, "level": str, "object": str, "message": str}]]`, env,
-			"Runs policy on a render result and returns the violations, to assert the package passes PIRI rules."),
-			"The policy violations of a t.render() result.")
-		r.Define("package", PackageInfoType, "The package's metadata, from piri.yaml.")
-	})
-	r.Tag = testTag{}
-	return r.Accept(func(t types.Type, _ types.Context) bool {
-		o, ok := t.(*startype.Record)
-		return ok && o.Tag == testTag{}
-	})
-}
-
-// dependencyType returns the type of ctx.deps.<alias> for an application
-// whose render takes values of type input.
-func dependencyType(what string, input types.Type) *startype.Record {
-	return startype.NewRecord("Dependency", "The application dependency "+what+".", func(r *startype.Record) {
-		env := startype.Env(RenderResultType)
-		env["ValuesDict"] = types.WrapType("ValuesDict", input)
-		r.Define("render", startype.NewFunction("render", "(values: ValuesDict | None = ..., name: str | None = ...) -> RenderResult", env,
-			"Renders the application dependency. The release name defaults to `<release>-<alias>`.",
-			"values", "Values for the dependency, validated against its schema.",
-			"name", "Release name of the dependency."),
-			"Renders the dependency with values; its release is <release>-<alias> unless name is given.")
-	})
+func record(name, doc string, fields func(r *types.Record)) *types.Record {
+	r := startype.NewRecord(name, doc)
+	if fields != nil {
+		fields(r)
+	}
+	return r
 }
 
 var (
-	ReleaseType = startype.NewRecord("Release", "The release being rendered.", func(r *startype.Record) {
-		r.Define("name", types.Str, "The release name.")
-		r.Define("namespace", types.Str, "The release namespace.")
+	ReleaseType = record("Release", "The release being rendered.", func(r *types.Record) {
+		startype.Field(r, "name", types.Str, "The release name.")
+		startype.Field(r, "namespace", types.Str, "The release namespace.")
 	})
-	PackageInfoType = startype.NewRecord("PackageInfo", "The package's metadata, from piri.yaml.", func(r *startype.Record) {
-		r.Define("name", types.Str, "metadata.name of piri.yaml.")
-		r.Define("version", types.Str, "metadata.version of piri.yaml.")
-		r.Define("app_version", types.Str, `spec.appVersion of piri.yaml ("" if unset).`)
+	PackageInfoType = record("PackageInfo", "The package's metadata, from piri.yaml.", func(r *types.Record) {
+		startype.Field(r, "name", types.Str, "metadata.name of piri.yaml.")
+		startype.Field(r, "version", types.Str, "metadata.version of piri.yaml.")
+		startype.Field(r, "app_version", types.Str, `spec.appVersion of piri.yaml ("" if unset).`)
 	})
-	KubeVersionType = startype.NewRecord("KubeVersion", "The Kubernetes version of the kube profile.", func(r *startype.Record) {
-		r.Define("major", types.Int, "The major version (1).")
-		r.Define("minor", types.Int, "The minor version.")
-		r.Define("patch", types.Int, "The patch version.")
-		r.Define("string", types.Str, `The version as a string ("1.34.0").`)
+	KubeVersionType = record("KubeVersion", "The Kubernetes version of the kube profile.", func(r *types.Record) {
+		startype.Field(r, "major", types.Int, "The major version (1).")
+		startype.Field(r, "minor", types.Int, "The minor version.")
+		startype.Field(r, "patch", types.Int, "The patch version.")
+		startype.Field(r, "string", types.Str, `The version as a string ("1.34.0").`)
 	})
-	KubeType = startype.NewRecord("Kube", "The target cluster, from the kube profile.", func(r *startype.Record) {
-		r.Define("version", KubeVersionType, "The Kubernetes version.")
-		r.Define("has", startype.Sig("(api: str, /) -> bool", nil),
-			`ctx.kube.has("group/version") or ctx.kube.has("group/version/Kind"): whether the profile's cluster serves the API.`)
+	KubeType = record("Kube", "The target cluster, from the kube profile.", func(r *types.Record) {
+		startype.Field(r, "version", KubeVersionType, "The Kubernetes version.")
+		startype.Method(r, "has", startype.NewFunction("has", "(api: str, /) -> bool", nil,
+			`Reports whether the profile's cluster serves an API: ctx.kube.has("group/version") or ctx.kube.has("group/version/Kind").`), "")
 	})
-	FilesType = startype.NewRecord("Files", "The package's files/ directory.", func(r *startype.Record) {
-		r.Define("read", startype.Sig("(path: str, /) -> str", nil), "Reads a file under files/ as a string.")
-		r.Define("read_bytes", startype.Sig("(path: str, /) -> bytes", nil), "Reads a file under files/ as bytes.")
-		r.Define("glob", startype.Sig("(pattern: str, /) -> list[str]", nil), "The sorted paths under files/ matching a pattern.")
+	FilesType = record("Files", "The package's files/ directory.", func(r *types.Record) {
+		startype.Method(r, "read", startype.NewFunction("read", "(path: str, /) -> str", nil, "Reads a file under files/ as a string."), "")
+		startype.Method(r, "read_bytes", startype.NewFunction("read_bytes", "(path: str, /) -> bytes", nil, "Reads a file under files/ as bytes."), "")
+		startype.Method(r, "glob", startype.NewFunction("glob", "(pattern: str, /) -> list[str]", nil, "The sorted paths under files/ matching a pattern."), "")
 	})
 	// PhaseType is the type of phase(...) values.
-	PhaseType = startype.NewRecord("Phase", "A lifecycle phase, made by phase() of @std//lifecycle.", nil)
-	// RenderResultType is the type of ctx.deps.<alias>.render() results.
-	RenderResultType = startype.NewRecord("RenderResult", "The objects and phases of a rendered dependency.", func(r *startype.Record) {
-		r.Define("notes", types.Str, "The dependency's notes(ctx), if it has one.")
-		r.Define("objects", startype.Sig("() -> list[Any]", nil), "Copies of the objects of every phase.")
-		r.Define("phases", startype.Sig(`() -> list[struct[{"name": str, "order": int, "when": list[str], "wait": str, "timeout": str, "cleanup": str, "on_failure": str, "objects": list[Any]}]]`, nil),
-			"The phases with their options and copies of their objects.")
-		r.Define("filter", startype.Sig("(fn: Callable, /) -> RenderResult", startype.Env(r)), "A result with the objects for which fn(obj) is true.")
-		r.Define("map", startype.Sig("(fn: Callable, /) -> RenderResult", startype.Env(r)), "A result with each object replaced by fn(obj) (an object, a list of objects, or None).")
-		r.Define("find", startype.Sig("(kind: str | None = ..., name: str | None = ..., namespace: str | None = ...) -> Any", nil), "A copy of the first object that matches, or None.")
+	PhaseType = record("Phase", "A lifecycle phase, made by phase() of @std//lifecycle.", nil)
+
+	// PhaseInfoType is the type of the phases of a RenderResult.
+	PhaseInfoType = record("PhaseInfo", "A phase of a rendered dependency, with its options and copies of its objects.", func(r *types.Record) {
+		startype.Field(r, "name", types.Str, "The phase name.")
+		startype.Field(r, "order", types.Int, "The phase order.")
+		startype.Field(r, "when", types.List(types.Str), "The operations the phase runs on.")
+		startype.Field(r, "wait", types.Str, "What the phase waits for.")
+		startype.Field(r, "timeout", types.Str, "The phase timeout.")
+		startype.Field(r, "cleanup", types.Str, "When the phase's objects are deleted.")
+		startype.Field(r, "on_failure", types.Str, "What happens when the phase fails.")
+		startype.Field(r, "objects", types.List(types.Any), "Copies of the phase's objects.")
 	})
-	// DependencyType is the type of ctx.deps.<alias> for an application
-	// whose values aren't known; dependencyType has the alias's.
-	DependencyType = dependencyType("a dependency", types.Mapping(types.Str, types.Any))
+	// PolicyViolationType is the type of t.policy results.
+	PolicyViolationType = record("PolicyViolation", "A policy violation of a rendered object.", func(r *types.Record) {
+		startype.Field(r, "rule", types.Str, "The rule.")
+		startype.Field(r, "level", types.Str, "The level: error or warning.")
+		startype.Field(r, "object", types.Str, "The object.")
+		startype.Field(r, "message", types.Str, "The message.")
+	})
+
+	// RenderResultType is the type of ctx.deps.<alias>.render() results.
+	RenderResultType = func() *types.Record {
+		r := startype.NewRecord("RenderResult", "The objects and phases of a rendered dependency.")
+		env := startype.Env(r, PhaseInfoType)
+		startype.Field(r, "notes", types.Str, "The dependency's notes(ctx), if it has one.")
+		startype.Method(r, "objects", startype.NewFunction("objects", "() -> list[Any]", nil, "Copies of the objects of every phase."), "")
+		startype.Method(r, "phases", startype.NewFunction("phases", "() -> list[PhaseInfo]", env, "The phases with their options and copies of their objects."), "")
+		startype.Method(r, "filter", startype.NewFunction("filter", "(fn: Callable, /) -> RenderResult", env, "A result with the objects for which fn(obj) is true."), "")
+		startype.Method(r, "map", startype.NewFunction("map", "(fn: Callable, /) -> RenderResult", env, "A result with each object replaced by fn(obj) (an object, a list of objects, or None)."), "")
+		startype.Method(r, "find", startype.NewFunction("find", "(kind: str | None = ..., name: str | None = ..., namespace: str | None = ...) -> Any", nil, "A copy of the first object that matches, or None."), "")
+		return r
+	}()
 
 	// TestType is the type of the t argument of test functions; T in a
-	// package's test files is a copy whose render takes the package's
+	// package's test files is a subtype whose render takes the package's
 	// values (scopeTypes.test).
-	TestType = newTestType(types.Mapping(types.Str, types.Any))
+	TestType = newTestType(nil, nil)
+
+	// DependencyType is the type of ctx.deps.<alias> for an application
+	// whose values aren't known; dependencyType has the alias's.
+	DependencyType = dependencyType("a dependency", nil)
 
 	// LibraryDependencyType is the type of ctx.deps.<alias> for a library.
-	LibraryDependencyType = startype.NewRecord("Library", "A library dependency: load() its files (@alias//lib.star).", nil)
+	LibraryDependencyType = record("Library", "A library dependency: load() its files (@alias//lib.star).", nil)
 
 	// GenericCtx is the type of ctx in @std and library files: the ctx of
 	// any package.
-	GenericCtx = startype.NewRecord("Ctx", "The render context of a package.", func(r *startype.Record) {
+	GenericCtx = record("Ctx", "The render context of a package.", func(r *types.Record) {
 		defineCtx(r, types.Any, types.Any)
-	}).Accept(func(t types.Type, _ types.Context) bool {
-		r, ok := t.(*startype.Record)
-		return ok && r.Tag == ctxTag{}
 	})
 )
 
-func defineCtx(r *startype.Record, values, deps types.Type) {
-	r.Define("values", values, "The validated, defaulted values (frozen).")
-	r.Define("release", ReleaseType, "The release being rendered.")
-	r.Define("package", PackageInfoType, "The package's metadata, from piri.yaml.")
-	r.Define("kube", KubeType, "The target cluster, from the kube profile.")
-	r.Define("files", FilesType, "Read-only access to files/.")
-	r.Define("deps", deps, "The package's dependencies, by alias.")
+// newTestType returns a T whose render takes values for the package
+// whose values root schema is sch (nil: any mapping). super is the
+// generic T, of which it is a subtype.
+func newTestType(sch *schema.Schema, super *types.Record) *types.Record {
+	r := startype.NewRecord("T", "The test helper passed to test_* functions.")
+	if super != nil {
+		r.SetSupertypes(super)
+	}
+	env := startype.Env(RenderResultType, PolicyViolationType)
+	env["ValuesInput"] = types.WrapType("ValuesInput", schema.RenderValuesType(sch))
+	startype.Method(r, "render", startype.NewFunction("render", "(values: ValuesInput = ..., name: str | None = ..., namespace: str | None = ..., kube_version: str | None = ..., api_versions: Collection[str] | None = ..., transforms: Sequence[Mapping[str, Any]] | None = ...) -> RenderResult", env,
+		"Runs the full pure pipeline (values, evaluation, dependencies, transforms and normalize) and returns a RenderResult.",
+		"values", "Values for the render, validated against the package schema.",
+		"name", "Release name.",
+		"namespace", "Release namespace.",
+		"kube_version", "Kubernetes version of the profile.",
+		"api_versions", "API versions the profile serves besides its own.",
+		"transforms", "Transforms, in a Release file's `spec.transforms` shape."), "")
+	if super != nil {
+		return r // the rest is inherited
+	}
+	startype.Method(r, "eq", startype.NewFunction("eq", "(a: Any, b: Any, msg: str = ...) -> None", nil, "Asserts `a == b`; on failure, prints a structural diff.", "msg", "Message on failure."), "")
+	startype.Method(r, "ne", startype.NewFunction("ne", "(a: Any, b: Any, msg: str = ...) -> None", nil, "Asserts `a != b`.", "msg", "Message on failure."), "")
+	startype.Method(r, "true", startype.NewFunction("true", "(x: Any, msg: str = ...) -> None", nil, "Asserts x is true.", "msg", "Message on failure."), "")
+	startype.Method(r, "contains", startype.NewFunction("contains", "(container: Any, item: Any, msg: str = ...) -> None", nil, "Asserts `item in container`.", "msg", "Message on failure."), "")
+	startype.Method(r, "fails", startype.NewFunction("fails", "(fn: Callable, substr: str, /) -> None", nil, "Asserts `fn()` fails with an error containing substr."), "")
+	startype.Method(r, "snapshot", startype.NewFunction("snapshot", "(name: str, value: Any, /) -> None", nil, "Compares value (canonical YAML) with `tests/snapshots/<file>/<name>.yaml`."), "")
+	startype.Method(r, "policy", startype.NewFunction("policy", "(result: RenderResult, /) -> list[PolicyViolation]", env,
+		"Runs policy on a render result and returns the violations, to assert the package passes PIRI rules."), "")
+	startype.Field(r, "package", PackageInfoType, "The package's metadata, from piri.yaml.")
+	return r
+}
+
+// dependencyType returns the type of ctx.deps.<alias> for an application
+// whose values root schema is sch (nil if unknown).
+func dependencyType(what string, sch *schema.Schema) *types.Record {
+	r := startype.NewRecord("Dependency", "The application dependency "+what+".")
+	env := startype.Env(RenderResultType)
+	env["ValuesInput"] = types.WrapType("ValuesInput", schema.RenderValuesType(sch))
+	startype.Method(r, "render", startype.NewFunction("render", "(values: ValuesInput = ..., name: str | None = ...) -> RenderResult", env,
+		"Renders the application dependency with values; its release is `<release>-<alias>` unless name is given.",
+		"values", "Values for the dependency, validated against its schema.",
+		"name", "Release name of the dependency."), "")
+	return r
+}
+
+func defineCtx(r *types.Record, values, deps types.Type) {
+	startype.Field(r, "values", values, "The validated, defaulted values (frozen).")
+	startype.Field(r, "release", ReleaseType, "The release being rendered.")
+	startype.Field(r, "package", PackageInfoType, "The package's metadata, from piri.yaml.")
+	startype.Field(r, "kube", KubeType, "The target cluster, from the kube profile.")
+	startype.Field(r, "files", FilesType, "Read-only access to files/.")
+	startype.Field(r, "deps", deps, "The package's dependencies, by alias.")
 }
 
 // scopeTypes are the static types of one package scope.
 type scopeTypes struct {
 	once     sync.Once
-	ctx      *startype.Record
+	ctx      *types.Record
 	values   types.Type
-	deps     *startype.Record
-	depTypes map[string]*startype.Record
-	test     *startype.Record
+	deps     *types.Record
+	depTypes map[string]*types.Record
+	test     *types.Record
 	predecl  starlark.StringDict
 	testDecl starlark.StringDict
 }
@@ -162,46 +188,63 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 	st := s.types
 	st.once.Do(func() {
 		st.values = types.Any
+		var sch *schema.Schema
 		if !s.Node.IsLibrary() {
-			if sch, _, err := e.Schema(s); err == nil && sch != nil {
+			if x, _, err := e.Schema(s); err == nil && x != nil {
+				sch = x
 				st.values = schema.ValuesTypeOf(sch)
 			}
 		}
-		st.depTypes = map[string]*startype.Record{}
+		st.depTypes = map[string]*types.Record{}
+		st.deps = startype.NewRecord("Deps", "The dependencies of "+s.Label+", by alias.")
 		for _, a := range s.Node.Aliases {
 			dep := s.deps[a]
 			switch {
 			case dep.Node.IsLibrary():
 				st.depTypes[a] = LibraryDependencyType
 			default:
-				var input types.Type = types.Mapping(types.Str, types.Any)
-				if sch, _, err := e.Schema(dep); err == nil && sch != nil {
-					input = schema.InputTypeOf(sch)
+				var depSch *schema.Schema
+				if x, _, err := e.Schema(dep); err == nil {
+					depSch = x
 				}
-				st.depTypes[a] = dependencyType(dep.Label, input)
+				st.depTypes[a] = dependencyType(dep.Label, depSch)
 			}
+			startype.Field(st.deps, a, st.depTypes[a], "Dependency "+dep.Label+".")
 		}
-		st.deps = startype.NewRecord("Deps", "The dependencies of "+s.Label+", by alias.", func(r *startype.Record) {
-			for _, a := range s.Node.Aliases {
-				r.Define(a, st.depTypes[a], "Dependency "+s.deps[a].Label+".")
-			}
-		})
-		var input types.Type = types.Mapping(types.Str, types.Any)
-		if !s.Node.IsLibrary() {
-			if sch, _, err := e.Schema(s); err == nil && sch != nil {
-				input = schema.InputTypeOf(sch)
-			}
-		}
-		st.test = newTestType(input)
-		st.ctx = startype.NewRecord("Ctx", "The render context of "+s.Label+".", func(r *startype.Record) {
-			defineCtx(r, st.values, st.deps)
-		})
-		st.ctx.Tag = ctxTag{}
+		st.test = newTestType(sch, TestType)
+		st.ctx = startype.NewRecord("Ctx", "The render context of "+s.Label+".", GenericCtx)
+		startype.Field(st.ctx, "values", st.values, "The validated, defaulted values (frozen).")
+		startype.Field(st.ctx, "deps", st.deps, "The package's dependencies, by alias.")
 		st.predecl = withTypes(e.predecl, st.ctx, st.values)
 		st.testDecl = withTypes(st.predecl, st.ctx, st.values)
 		st.testDecl["T"] = starlark.NewTypeValue(types.WrapType("T", st.test))
 	})
 	return st
+}
+
+// ScopeTypes are the static types of a package scope, for tools that
+// describe them (piri project).
+type ScopeTypes struct {
+	Ctx, Deps, Test *types.Record
+	// Values is the type of ctx.values: a record, or Any.
+	Values types.Type
+	// Dependencies are the types of ctx.deps.<alias>, by alias.
+	Dependencies map[string]*types.Record
+}
+
+// TypesOf returns the static types of a package scope.
+func (e *Evaluator) TypesOf(s *Scope) ScopeTypes {
+	st := e.typesOf(s)
+	return ScopeTypes{Ctx: st.ctx, Deps: st.deps, Test: st.test, Values: st.values, Dependencies: st.depTypes}
+}
+
+// TestType returns T, the type of the t argument of the tests of the
+// root package.
+func (e *Evaluator) TestType() types.Type {
+	if e.root == nil {
+		return TestType
+	}
+	return e.typesOf(e.root).test
 }
 
 // predeclFor returns the predeclared names of a package file. Library
@@ -272,16 +315,16 @@ func (e *Evaluator) recheckSchema(s *Scope, file string, sch *schema.Schema) err
 
 // externalCtxType is the type of the ctx of transforms and policies:
 // values of the root package, release and kube.
-func (e *Evaluator) externalCtxType() *startype.Record {
+func (e *Evaluator) externalCtxType() *types.Record {
 	e.extCtxOnce.Do(func() {
 		values := types.Type(types.Any)
 		if e.root != nil && !e.root.Node.IsLibrary() {
 			values = e.typesOf(e.root).values
 		}
-		e.extCtx = startype.NewRecord("Ctx", "The context of transforms and policy functions.", func(r *startype.Record) {
-			r.Define("values", values, "The root package's validated, defaulted values (None if it has none).")
-			r.Define("release", ReleaseType, "The release being rendered.")
-			r.Define("kube", KubeType, "The target cluster, from the kube profile.")
+		e.extCtx = record("Ctx", "The context of transforms and policy functions.", func(r *types.Record) {
+			startype.Field(r, "values", values, "The root package's validated, defaulted values (None if it has none).")
+			startype.Field(r, "release", ReleaseType, "The release being rendered.")
+			startype.Field(r, "kube", KubeType, "The target cluster, from the kube profile.")
 		})
 	})
 	return e.extCtx

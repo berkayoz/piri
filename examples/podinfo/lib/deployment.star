@@ -1,7 +1,7 @@
 """The podinfo Deployment."""
 
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container")
+load("@k8s//core/v1", "Container", "ContainerPort", "ProbeDict", "SecurityContextDict", "Volume", "VolumeMount")
 load("@std//images", image_ref = "format")
 load("@std//labels", "selector_labels", "standard_labels")
 load("@std//names", "fullname")
@@ -99,15 +99,15 @@ def _env(v: Values) -> list[Any]:
 def _container_port(
         name: str,
         port: int,
-        host_port: int | None = None) -> dict[str, Any]:
-    return {
-        "name": name,
-        "containerPort": port,
-        "hostPort": host_port,
-        "protocol": "TCP",
-    }
+        host_port: int | None = None) -> ContainerPort:
+    return ContainerPort(
+        name = name,
+        containerPort = port,
+        hostPort = host_port,
+        protocol = "TCP",
+    )
 
-def _ports(v: Values) -> list[dict[str, Any]]:
+def _ports(v: Values) -> list[ContainerPort]:
     ports = [_container_port(HTTP_PORT_NAME, v.service.httpPort, v.service.hostPort)]
     if v.tls.enabled:
         ports.append(_container_port(HTTPS_PORT_NAME, v.tls.port, v.tls.hostPort))
@@ -120,7 +120,7 @@ def _ports(v: Values) -> list[dict[str, Any]]:
 def _probe(
         ctx: Ctx,
         path: str,
-        probe: Values["probes.liveness"] | Values["probes.readiness"] | Values["probes.startup"]) -> dict[str, Any]:
+        probe: Values["probes.liveness"] | Values["probes.readiness"] | Values["probes.startup"]) -> ProbeDict:
     address = "localhost:%d%s" % (ctx.values.service.httpPort, http_path(ctx, path))
     return exec_probe(
         ["podcli", "check", "http", address],
@@ -131,7 +131,7 @@ def _probe(
         period = probe.periodSeconds,
     )
 
-def _security_context(v: Values) -> Mapping[str, Any] | None:
+def _security_context(v: Values) -> SecurityContextDict | None:
     if v.securityContext:
         return v.securityContext
     if v.service.hostPort or v.tls.hostPort:
@@ -142,39 +142,35 @@ def _security_context(v: Values) -> Mapping[str, Any] | None:
         }
     return None
 
-def _volume_mounts(v: Values) -> list[dict[str, Any]]:
-    mounts: list[dict[str, Any]] = [{"name": _DATA_VOLUME, "mountPath": "/data"}]
+def _volume_mounts(v: Values) -> list[VolumeMount]:
+    mounts = [VolumeMount(name = _DATA_VOLUME, mountPath = "/data")]
     if v.spiffe.enabled:
-        mount = {
-            "name": _SPIFFE_VOLUME,
-            "mountPath": _spiffe_socket_dir(v),
-            "readOnly": True,
-        }
-        mounts.append(mount)
+        mounts.append(VolumeMount(
+            name = _SPIFFE_VOLUME,
+            mountPath = _spiffe_socket_dir(v),
+            readOnly = True,
+        ))
     elif v.tls.enabled:
-        mount = {
-            "name": _TLS_VOLUME,
-            "mountPath": v.tls.certPath,
-            "readOnly": True,
-        }
-        mounts.append(mount)
+        mounts.append(VolumeMount(
+            name = _TLS_VOLUME,
+            mountPath = v.tls.certPath,
+            readOnly = True,
+        ))
     return mounts
 
-def _volumes(ctx: Ctx) -> list[dict[str, Any]]:
+def _volumes(ctx: Ctx) -> list[Volume]:
     v = ctx.values
-    volumes: list[dict[str, Any]] = [{"name": _DATA_VOLUME, "emptyDir": {}}]
+    volumes = [Volume(name = _DATA_VOLUME, emptyDir = {})]
     if v.spiffe.enabled:
-        volume = {
-            "name": _SPIFFE_VOLUME,
-            "csi": {"driver": v.spiffe.csiDriver, "readOnly": True},
-        }
-        volumes.append(volume)
+        volumes.append(Volume(
+            name = _SPIFFE_VOLUME,
+            csi = {"driver": v.spiffe.csiDriver, "readOnly": True},
+        ))
     elif v.tls.enabled:
-        volume = {
-            "name": _TLS_VOLUME,
-            "secret": {"secretName": tls_secret_name(ctx)},
-        }
-        volumes.append(volume)
+        volumes.append(Volume(
+            name = _TLS_VOLUME,
+            secret = {"secretName": tls_secret_name(ctx)},
+        ))
     return volumes
 
 def podinfo_container(ctx: Ctx, cache_server: str | None = None) -> Container:
@@ -200,10 +196,10 @@ def _topology_spread(ctx: Ctx, selector: dict[str, str]) -> list[Any]:
     """The constraints, with podinfo's selector where a constraint has none."""
     constraints: list[Any] = []
     for constraint in ctx.values.topologySpreadConstraints:
-        constraint = dict(constraint)
-        if "labelSelector" not in constraint:
-            constraint["labelSelector"] = {"matchLabels": selector}
-        constraints.append(constraint)
+        c = dict(constraint)
+        if "labelSelector" not in c:
+            c["labelSelector"] = {"matchLabels": selector}
+        constraints.append(c)
     return constraints
 
 def deployment(ctx: Ctx, cache_server: str | None = None) -> Deployment:

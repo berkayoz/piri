@@ -4,9 +4,11 @@ load(
     "@k8s//admissionregistration.k8s.io/v1",
     "MutatingWebhookConfiguration",
     "ValidatingWebhookConfiguration",
+    "WebhookClientConfigDict",
 )
 load("@k8s//apps/v1", "Deployment")
-load("@k8s//core/v1", "Container", "Service")
+load("@k8s//core/v1", "Container", "ProbeDict", "Service")
+load("@k8s//meta/v1", "ObjectMetaDict")
 load(
     "//lib/component.star",
     "CONFIG_DIR",
@@ -94,7 +96,7 @@ def _args(ctx: Ctx) -> list[str]:
 
 def _probe(
         path: str,
-        probe: Values["webhook.livenessProbe"] | Values["webhook.readinessProbe"]) -> dict[str, Any]:
+        probe: Values["webhook.livenessProbe"] | Values["webhook.readinessProbe"]) -> ProbeDict:
     return {
         "httpGet": {"path": path, "port": HEALTHZ_PORT_NAME, "scheme": "HTTP"},
         "initialDelaySeconds": probe.initialDelaySeconds,
@@ -184,7 +186,7 @@ def _service(ctx: Ctx) -> Service:
         },
     )
 
-def _client_config(ctx: Ctx, path: str) -> dict[str, Any]:
+def _client_config(ctx: Ctx, path: str) -> WebhookClientConfigDict:
     host = ctx.values.webhook.url.host
     if host:
         return {"url": "https://%s%s" % (host, path)}
@@ -196,7 +198,7 @@ def _client_config(ctx: Ctx, path: str) -> dict[str, Any]:
         },
     }
 
-def _metadata(ctx: Ctx, extra_annotations: Mapping[str, str]) -> dict[str, Any]:
+def _metadata(ctx: Ctx, extra_annotations: Mapping[str, str]) -> ObjectMetaDict:
     ca_secret = "%s/%s" % (ctx.release.namespace, ca_secret_name(ctx))
     inject = {"cert-manager.io/inject-ca-from-secret": ca_secret}
     annotations = inject | extra_annotations
@@ -210,7 +212,8 @@ def _webhook(
         ctx: Ctx,
         path: str,
         namespace_selector: Mapping[str, Any],
-        rules: list[Any]) -> dict[str, Any]:
+        rules: list[Any]) -> Any:
+    # A MutatingWebhookDict or a ValidatingWebhookDict: they have these keys.
     return {
         "name": "webhook.cert-manager.io",
         "rules": rules,

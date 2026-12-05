@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"go.starlark.net/starlark"
-	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/types"
 
 	"piri.dev/piri/pkg/eval"
@@ -26,6 +25,7 @@ import (
 type tValue struct {
 	run     *testRun
 	members starlark.StringDict
+	typ     types.Type // the package's T
 }
 
 // testRun is one test function at one Kubernetes version.
@@ -42,8 +42,8 @@ type assertionError struct{ msg string }
 
 func (e *assertionError) Error() string { return e.msg }
 
-func newT(run *testRun, m *manifest.Manifest) *tValue {
-	t := &tValue{run: run}
+func newT(run *testRun, m *manifest.Manifest, typ types.Type) *tValue {
+	t := &tValue{run: run, typ: typ}
 	b := func(name string, fn func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error)) *starlark.Builtin {
 		return starlark.NewBuiltin("t."+name, fn)
 	}
@@ -70,7 +70,7 @@ func (t *tValue) String() string { return "t(" + t.run.test + ")" }
 func (t *tValue) Type() string   { return "test" }
 
 // StarlarkType reports T.
-func (t *tValue) StarlarkType() types.Type { return eval.TestType }
+func (t *tValue) StarlarkType() types.Type { return t.typ }
 func (t *tValue) Freeze()                  {}
 func (t *tValue) Truth() starlark.Bool     { return starlark.True }
 func (t *tValue) Hash() (uint32, error)    { return 0, fmt.Errorf("unhashable type: test") }
@@ -327,7 +327,7 @@ func (t *tValue) policy(_ *starlark.Thread, b *starlark.Builtin, args starlark.T
 	objs := r.Result.Objects()
 	out := make([]starlark.Value, len(vs))
 	for i, v := range vs {
-		out[i] = starlarkstruct.FromStringDict(starlark.String("violation"), starlark.StringDict{
+		out[i] = startype.NewResultValue(eval.PolicyViolationType, "violation", starlark.StringDict{
 			"rule":    starlark.String(v.Rule),
 			"level":   starlark.String(string(v.Level)),
 			"object":  starlark.String(objs[v.Object].Ref()),

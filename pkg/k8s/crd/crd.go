@@ -5,7 +5,10 @@ package crd
 
 import (
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"piri.dev/piri/pkg/k8s/types"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -19,8 +22,12 @@ const objectMetaRef = "io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta"
 // CRD is one CustomResourceDefinition shipped by a package
 // (spec.crds.install or spec.crds.typesOnly in piri.yaml).
 type CRD struct {
-	File    string
-	Index   int // document index within File
+	File  string
+	Index int // document index within File
+	// Line is the line of File at which the CRD's document starts, and
+	// Path the file's absolute name, if the package is a directory.
+	Line    int
+	Path    string
 	Object  map[string]any
 	Install bool
 
@@ -35,6 +42,19 @@ type CRD struct {
 type Version struct {
 	Name   string
 	Schema map[string]any // openAPIV3Schema; nil if absent
+}
+
+// sourceDoc says in Markdown where the CRD is defined, with a link to
+// its document if the file is on disk.
+func (c *CRD) sourceDoc() string {
+	if c.Path == "" {
+		return "Defined by the CRD in `" + c.Source() + "`."
+	}
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(c.Path), Fragment: fmt.Sprintf("L%d", max(c.Line, 1))}
+	if !strings.HasPrefix(u.Path, "/") {
+		u.Path = "/" + u.Path
+	}
+	return fmt.Sprintf("Defined by the CRD in [%s](%s).", c.Source(), u.String())
 }
 
 // Source is "file" or "file#n" for the n-th document.
@@ -89,6 +109,7 @@ func readFile(pkg *pkgsrc.Package, file string, install bool) ([]*CRD, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", file, err)
 	}
+	starts := docStarts(data)
 	var out []*CRD
 	for i, d := range docs {
 		if d == nil {
@@ -103,9 +124,32 @@ func readFile(pkg *pkgsrc.Package, file string, install bool) ([]*CRD, error) {
 			return nil, fmt.Errorf("%s: document %d: %v", file, i+1, err)
 		}
 		c.File, c.Index, c.Install = file, i, install
+		if i < len(starts) {
+			c.Line = starts[i]
+		}
+		if pkg.Dir != "" {
+			c.Path = filepath.Join(pkg.Dir, filepath.FromSlash(file))
+		}
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+// docStarts returns the first line (1-based) of each document of a YAML
+// stream: the line after each "---" separator, and line 1 for the first
+// document unless the stream starts with a separator.
+func docStarts(data []byte) []int {
+	var starts []int
+	for i, l := range strings.Split(string(data), "\n") {
+		sep := l == "---" || strings.HasPrefix(l, "--- ") || strings.HasPrefix(l, "---\t") || strings.HasPrefix(l, "---#")
+		switch {
+		case sep:
+			starts = append(starts, i+2)
+		case i == 0:
+			starts = append(starts, 1)
+		}
+	}
+	return starts
 }
 
 // Parse reads the group, kind, scope and served versions of a CRD object.
@@ -162,6 +206,10 @@ func (c *CRD) TypeDef(v Version) *types.TypeDef {
 		td = types.ObjectFromOpenAPI(v.Schema, nil)
 	}
 	td.Name, td.Module, td.GVK = c.Kind, c.Group+"/"+v.Name, gvk
+	if v.Schema != nil {
+		td.Docs = types.DocsFromOpenAPI(v.Schema)
+	}
+	td.Source = c.sourceDoc()
 	if td.Fields == nil {
 		td.Fields = map[string]*types.Field{}
 	}
