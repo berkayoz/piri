@@ -51,7 +51,7 @@ func copyExamples(t *testing.T) string {
 // knownGaps are the errors of the language server on piri's examples
 // that wait for the starlark-go fork: the label @alias for
 // @alias//lib.star, and methods of CRD kinds (Kind.type(path)).
-var knownGaps = regexp.MustCompile(`invalid label "@[a-z-]+": want @name//path|of type 'type\[[A-Za-z]+\]' does not have field 'type'`)
+var knownGaps = regexp.MustCompile(`of type 'type\[[A-Za-z]+\]' does not have field 'type'`)
 
 // The language server's check command, reading the files piri project
 // writes, reports what piri reports for the examples: no errors, apart

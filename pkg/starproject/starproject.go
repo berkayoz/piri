@@ -753,6 +753,9 @@ func (g *generator) schemas() error {
 	return nil
 }
 
+// libFile is the file that the label @alias loads (see eval's load).
+const libFile = "lib.star"
+
 // dialect is piri's dialect (eval.FileOptions).
 func dialect() *project.Dialect {
 	t := true
@@ -803,6 +806,7 @@ func (g *generator) projectFile(scopes []*eval.Scope, command []string) {
 			Name:        name,
 			Root:        g.rel(dir),
 			Labels:      labels,
+			RepoDefault: libFile,
 			Predeclared: envs,
 			Dialect:     dialect(),
 		})
@@ -825,11 +829,12 @@ func (g *generator) watch(scopes []*eval.Scope) []string {
 		if dir == "" {
 			continue // a registry package: it changes only with piri.lock
 		}
-		prefix := g.rel(dir)
-		if filepath.IsAbs(filepath.FromSlash(prefix)) || strings.HasPrefix(prefix, "/") {
-			// Outside the package: watch globs can't reach it yet.
-			continue
+		// Relative to the project file, perhaps with "../" segments.
+		prefix, err := filepath.Rel(g.root, dir)
+		if err != nil {
+			prefix = dir
 		}
+		prefix = filepath.ToSlash(prefix)
 		if prefix == "." {
 			prefix = ""
 		} else {
