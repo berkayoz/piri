@@ -88,6 +88,7 @@ func newLintCmd(g *globals) *cobra.Command {
 		f       renderFlags
 		strict  bool
 		against string
+		output  string
 	)
 	cmd := &cobra.Command{
 		Use:   "lint [package-dir]",
@@ -100,15 +101,24 @@ against each bundled Kubernetes version within spec.kube.versions.`,
 			if len(args) == 1 {
 				dir = args[0]
 			}
+			if output != "text" && output != "sarif" {
+				return fmt.Errorf("--output must be text or sarif, got %q", output)
+			}
 			r := lintPackage(g, &f, dir)
 			if against != "" {
 				checkAgainst(cmd.Context(), g, dir, against, r)
 			}
 			r.errors, r.warnings = groupByVersion(r.errors), groupByVersion(r.warnings)
-			for _, d := range append(r.errors, r.warnings...) {
-				fmt.Fprintln(g.out, d.Format())
+			if output == "sarif" {
+				if err := writeSARIF(g.out, dir, r); err != nil {
+					return err
+				}
+			} else {
+				for _, d := range append(r.errors, r.warnings...) {
+					fmt.Fprintln(g.out, d.Format())
+				}
+				fmt.Fprintf(g.out, "lint: %d error(s), %d warning(s)\n", len(r.errors), len(r.warnings))
 			}
-			fmt.Fprintf(g.out, "lint: %d error(s), %d warning(s)\n", len(r.errors), len(r.warnings))
 			if len(r.errors) > 0 || (strict && len(r.warnings) > 0) {
 				return &exitError{code: ExitError, err: fmt.Errorf("lint failed")}
 			}
@@ -117,6 +127,7 @@ against each bundled Kubernetes version within spec.kube.versions.`,
 	}
 	f.register(cmd.Flags(), false)
 	cmd.Flags().BoolVar(&strict, "strict", false, "treat warnings as errors")
+	cmd.Flags().StringVarP(&output, "output", "o", "text", "text, or sarif (SARIF 2.1.0, for editors and code scanning)")
 	cmd.Flags().StringVar(&against, "against", "", "a previous release of the package (oci://... or a path); report schema changes its version bump doesn't allow")
 	return cmd
 }

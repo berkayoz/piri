@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -245,5 +247,83 @@ func TestFormatTypeStrings(t *testing.T) {
 	}
 	if string(out) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+// lint -o sarif reports the findings as SARIF 2.1.0, located in the
+// package's files.
+func TestLintSARIF(t *testing.T) {
+	lib := filepath.Join(t.TempDir(), "lib")
+	run(t, "init", lib, "--library")
+	os.WriteFile(filepath.Join(lib, "lib.star"), []byte("def hello(name: str) -> str:\n    return name\n\ndef bad() -> str:\n    return hello(1)\n"), 0o644)
+	os.Remove(filepath.Join(lib, "README.md"))
+	out, _, code := run(t, "lint", "-o", "sarif", lib)
+	if code == 0 {
+		t.Fatalf("lint passed:\n%s", out)
+	}
+	var log struct {
+		Version string
+		Runs    []struct {
+			Tool struct {
+				Driver struct {
+					Name  string
+					Rules []struct{ ID string }
+				}
+			}
+			OriginalURIBaseIDs map[string]struct{ URI string } `json:"originalUriBaseIds"`
+			Results            []struct {
+				RuleID    string
+				Level     string
+				Message   struct{ Text string }
+				Locations []struct {
+					PhysicalLocation struct {
+						ArtifactLocation struct {
+							URI       string
+							URIBaseID string `json:"uriBaseId"`
+						}
+						Region *struct{ StartLine, StartColumn, EndColumn int }
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &log); err != nil {
+		t.Fatalf("%v:\n%s", err, out)
+	}
+	if log.Version != "2.1.0" || len(log.Runs) != 1 || log.Runs[0].Tool.Driver.Name != "piri" {
+		t.Fatalf("log:\n%s", out)
+	}
+	r := log.Runs[0]
+	if base := r.OriginalURIBaseIDs["PKGROOT"].URI; !strings.HasPrefix(base, "file:///") || !strings.HasSuffix(base, "/lib/") {
+		t.Errorf("base = %q", base)
+	}
+	var sawType, sawReadme bool
+	for _, res := range r.Results {
+		switch {
+		case res.RuleID == "types" && strings.Contains(res.Message.Text, "parameter 'name' got value of type 'int'"):
+			sawType = true
+			if res.Level != "error" || len(res.Locations) != 1 {
+				t.Fatalf("type error: %+v", res)
+			}
+			pl := res.Locations[0].PhysicalLocation
+			if pl.ArtifactLocation.URI != "lib.star" || pl.ArtifactLocation.URIBaseID != "PKGROOT" || pl.Region == nil || pl.Region.StartLine != 5 || pl.Region.StartColumn == 0 {
+				t.Errorf("type error location: %+v", pl)
+			}
+		case strings.Contains(res.Message.Text, "README.md is missing"):
+			sawReadme = true
+			if res.Level != "warning" || res.RuleID != "lint" {
+				t.Errorf("README warning: %+v", res)
+			}
+		}
+	}
+	if !sawType || !sawReadme {
+		t.Errorf("results:\n%s", out)
+	}
+	var ids []string
+	for _, rule := range r.Tool.Driver.Rules {
+		ids = append(ids, rule.ID)
+	}
+	if !slices.Contains(ids, "types") || !slices.Contains(ids, "lint") {
+		t.Errorf("rules = %v", ids)
 	}
 }
