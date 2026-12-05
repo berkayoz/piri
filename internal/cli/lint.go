@@ -23,7 +23,7 @@ import (
 type lintReport struct {
 	errors, warnings []*diag.Diagnostic
 	// files names the package file a finding without a source location
-	// is about (for the language server).
+	// is about (for SARIF output).
 	files map[*diag.Diagnostic]string
 	// static holds the static (types) errors reported so far: a file's
 	// type errors fail every render that loads it, but are reported once.
