@@ -4,6 +4,7 @@ package schema
 // schema describes (ctx.values) have types derived from the schema.
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -337,16 +338,26 @@ func valuesRecord(s *Schema, path string, n *namer) *st.Record {
 	r := startype.NewRecord(n.name(path), s.Doc, st.Mapping(st.Str, st.Any))
 	for _, k := range fieldOrder(s) {
 		f := s.Fields[k]
-		doc := f.Doc
-		if f.Deprecated != "" {
-			doc = strings.TrimSpace(doc + "\n\nDeprecated: " + f.Deprecated)
-		}
-		startype.Field(r, k, fieldType(f, joinValuesPath(path, k), n), doc)
+		startype.Field(r, k, fieldType(f, joinValuesPath(path, k), n), fieldDoc(f))
 	}
 	if _, ok := s.Fields["to_dict"]; !ok {
 		startype.Method(r, "to_dict", toDictType, "Returns the values as a plain dict.")
 	}
 	return r
+}
+
+// fieldDoc documents a values field: its doc, default and deprecation.
+func fieldDoc(f *Schema) string {
+	doc := f.Doc
+	if f.HasDefault && f.Kind != Object {
+		if b, err := json.Marshal(f.Default); err == nil && len(b) <= 200 {
+			doc = strings.TrimSpace(doc + "\n\nDefault: `" + string(b) + "`.")
+		}
+	}
+	if f.Deprecated != "" {
+		doc = strings.TrimSpace(doc + "\n\nDeprecated: " + f.Deprecated)
+	}
+	return doc
 }
 
 var toDictType = startype.Sig("() -> dict[str, Any]", nil)
