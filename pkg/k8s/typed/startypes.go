@@ -317,6 +317,13 @@ func (b *builder) fill(r *st.Record, def *types.TypeDef, path string, docs *type
 			Method: true,
 		})
 	}
+	if def.Open {
+		// x-kubernetes-preserve-unknown-fields: other fields hold any
+		// value (setField converts them as KindAny), and read as None
+		// when unset.
+		r.SetExtraFields(st.Any, st.Any)
+		shape.SetExtraItems(st.Any)
+	}
 	if path == "" && def.GVK != nil && b.byPath != nil && def.Fields["type"] == nil {
 		// A CRD kind: Kind.type(path).
 		r.AddClassField(st.RecordField{Name: "type", Type: kindTypeMethod, Doc: kindTypeMethod.Doc()})

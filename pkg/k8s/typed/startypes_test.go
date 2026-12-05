@@ -21,7 +21,7 @@ func TestCRDRecords(t *testing.T) {
 	}
 	widget := func() *types.TypeDef {
 		item := &types.TypeDef{Fields: map[string]*types.Field{"name": {Kind: types.KindString}}}
-		spec := &types.TypeDef{Fields: map[string]*types.Field{
+		spec := &types.TypeDef{Open: true, Fields: map[string]*types.Field{
 			"items": {Kind: types.KindArray, Items: &types.Field{Kind: types.KindObject, Obj: item}},
 		}}
 		return &types.TypeDef{
@@ -41,6 +41,19 @@ func TestCRDRecords(t *testing.T) {
 	}
 	if got := spec.SetFieldType("items", nil).String(); got != "Sequence[WidgetSpecItems | WidgetSpecItemsDict] | None" {
 		t.Errorf("items accepts %s", got)
+	}
+	// spec preserves unknown fields: it is open, like its dict shape.
+	if got := spec.Field("other", nil); got != st.Any {
+		t.Errorf("an unknown field of spec is %v", got)
+	}
+	if _, assign := spec.ExtraFields(); assign != st.Any {
+		t.Errorf("an unknown field of spec accepts %v", assign)
+	}
+	if got := spec.DictShape().ExtraItems(); got != st.Any {
+		t.Errorf("WidgetSpecDict's extra items are %v", got)
+	}
+	if got := w.Field("other", nil); got != nil {
+		t.Errorf("Widget, which is closed, has the field other: %v", got)
 	}
 	if p, err := st.PathType(w, "spec.items[]", nil); err != nil || p.String() != "WidgetSpecItems" {
 		t.Errorf("path type %v, %v", p, err)
