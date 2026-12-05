@@ -104,31 +104,46 @@ res, err := r.Render(ctx, piri.RenderRequest{
 piri doesn't contain a language server. Starlark editing comes from
 `starlark-lsp`, the language server of the
 [starlark-go fork](https://github.com/berkayoz/starlark-go) piri is built
-on, which piri configures with files it generates:
+on, which asks piri to describe each package. Register piri with it once:
 
 ```sh
-piri project            # in a package: writes starlark-project.json and .piri/
+piri starlark-host install   # writes ~/.config/starlark/hosts/piri.json
 ```
 
-- `starlark-project.json` tells `starlark-lsp` how the package's `load()`
-  labels resolve (`//`, `@k8s`, `@std`, `@crd` and dependencies) and which
-  names each file has predeclared (`ctx`, `Ctx`, `Values`, `T`, ...).
-  `starlark-lsp` runs `piri project` again when `piri.yaml`, `piri.lock`,
-  the schema or the CRDs change.
-- Interface files (`.stari`) declare piri's types: `@k8s` and `@crd`
+- For a file in a package (a directory with a `piri.yaml`), `starlark-lsp`
+  runs `piri starlark-host`, which tells it how the package's `load()`
+  labels resolve (`//`, `@k8s`, `@std`, `@crd` and dependencies), which
+  names each file has predeclared (`ctx`, `Ctx`, `Values`, `T`, ...), and
+  which interface files (`.stari`) declare piri's types: `@k8s` and `@crd`
   objects and their dict forms (`ContainerDict`), with the Kubernetes
-  field docs, the package's `Values`, and `ctx`.
-- `.piri/schema/` holds the values JSON Schemas. Values files use them
-  through [yaml-language-server](https://github.com/redhat-developer/yaml-language-server)
+  field docs, the package's `Values`, and `ctx`. `starlark-lsp` asks again
+  when `piri.yaml`, `piri.lock`, the schema or the CRDs change.
+- Nothing is written into the package: the interface files go to
+  `editor/` in piri's cache directory (`$XDG_CACHE_HOME/piri/editor`, or
+  under `--cache-dir`), named by a hash of their content. It only grows
+  as piri, Kubernetes versions and package types change; deleting it is
+  safe at any time, and the next query writes what it needs.
+- `piri starlark-host` never contacts a registry. A dependency that isn't
+  in the cache is reported on `piri.yaml`; `piri deps build` fetches it.
+  Problems in `piri.yaml`, `piri.lock` or the schema are reported on those
+  files, and the rest of the package still gets editor support.
+- `piri starlark-host install --dir DIR` writes the registration elsewhere
+  (`starlark-lsp` also reads `$STARLARK_HOSTS_PATH` and
+  `/etc/xdg/starlark/hosts`); `piri starlark-host uninstall` removes it.
+  Run `install` again after moving the `piri` binary.
+- `piri schema write` writes the values JSON Schemas into `.piri/schema/`
+  (or `-d DIR`). Values files use them through
+  [yaml-language-server](https://github.com/redhat-developer/yaml-language-server)
   with a modeline, as the scaffold's `tests/values/*.yaml` do:
   `# yaml-language-server: $schema=../../.piri/schema/values.schema.json`.
   Use `values.partial.schema.json` for layers and `release.schema.json` for
-  Release files.
+  Release files. Run it again when the schema changes.
 - `piri lint -o sarif` reports lint findings as SARIF, for editors' linter
   integrations and code scanning.
 
 `starlark-lsp check` reports type errors from the command line, like
-`piri lint`'s.
+`piri lint`'s; `starlark-lsp hosts examples/webapp` shows what piri tells
+it.
 
 ## Examples
 

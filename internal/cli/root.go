@@ -95,7 +95,7 @@ func ExecuteIO(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root.AddCommand(newRenderCmd(g), newLintCmd(g), newTestCmd(g), newFmtCmd(g), newInitCmd(g),
 		newPackageCmd(g), newPushCmd(g), newPullCmd(g), newShowCmd(g), newDepsCmd(g), newLoginCmd(g), newLogoutCmd(g),
 		newVersionCmd(g))
-	root.AddCommand(newSchemaCmd(g), newProjectCmd(g))
+	root.AddCommand(newSchemaCmd(g), newStarlarkHostCmd(g))
 	root.AddCommand(newApplyCmd(g), newDiffCmd(g), newRollbackCmd(g), newUninstallCmd(g), newListCmd(g), newStatusCmd(g),
 		newHistoryCmd(g), newGetCmd(g), newUnlockCmd(g), newKubeProfileCmd(g))
 

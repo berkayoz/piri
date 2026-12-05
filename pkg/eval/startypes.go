@@ -223,7 +223,7 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 }
 
 // ScopeTypes are the static types of a package scope, for tools that
-// describe them (piri project).
+// describe them (piri starlark-host).
 type ScopeTypes struct {
 	Ctx, Deps, Test *types.Record
 	// Values is the type of ctx.values: a record, or Any.

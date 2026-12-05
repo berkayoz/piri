@@ -54,8 +54,9 @@ type Archive struct {
 	Files  []string // package-relative paths, sorted
 }
 
-// ProjectFile is the starlark-project.json piri project writes for
-// editors; it describes the files on one machine, so it isn't packaged.
+// ProjectFile is the starlark-project.json that earlier versions of piri
+// wrote for editors; it describes the files on one machine, so it isn't
+// packaged.
 const ProjectFile = "starlark-project.json"
 
 // Files lists the files Build puts into the archive: every package file

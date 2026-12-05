@@ -2,8 +2,8 @@ github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAw
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/bazel-contrib/buildtools/v10 v10.2.0 h1:HG22nQ6qcfwV5KeRijcDK82k7hHweiqQRT4dwYWoevo=
 github.com/bazel-contrib/buildtools/v10 v10.2.0/go.mod h1:jQ4f8kMxhzCybtyL+MO3UL85evhlO+gekiVwablwqzY=
-github.com/berkayoz/starlark-go v0.0.0-20261205150601-599585e667fb h1:qiOip2vV5zL7coBvIUo5oUOkSqbjecrvLpVuT1WyHwo=
-github.com/berkayoz/starlark-go v0.0.0-20261205150601-599585e667fb/go.mod h1:YnKdgB5VMi7amt+9zKM6QGYACGBf8Tk0WtoiJkKhNLE=
+github.com/berkayoz/starlark-go v0.0.0-20261205203528-3962ddc9fae1 h1:d43Iro2bC8BqnHPInkbONdX5x9dDsCX3y1phUF+9dSU=
+github.com/berkayoz/starlark-go v0.0.0-20261205203528-3962ddc9fae1/go.mod h1:YnKdgB5VMi7amt+9zKM6QGYACGBf8Tk0WtoiJkKhNLE=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

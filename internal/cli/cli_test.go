@@ -3,11 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"go.starlark.net/hostapi"
 
 	"piri.dev/piri/pkg/archive"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -331,24 +334,138 @@ func TestLintSARIF(t *testing.T) {
 	}
 }
 
-// piri project writes the project file and the generated files of a new
-// package, which packaging leaves out.
-func TestProject(t *testing.T) {
+// piri starlark-host describes a new package to starlark-lsp without
+// writing into it, and install and uninstall register it.
+func TestStarlarkHost(t *testing.T) {
+	isolate(t)
 	app := filepath.Join(t.TempDir(), "app")
 	run(t, "init", app)
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	out, errOut, code := run(t, "project", app)
-	if code != 0 {
-		t.Fatalf("project: %s %s", out, errOut)
+	before := treeOf(t, app)
+	cache := t.TempDir()
+	req := `{"version": 1, "root": "` + filepath.ToSlash(app) + `", "marker": "piri.yaml", "interfaceVersions": [1]}`
+	var out, errb bytes.Buffer
+	if code := ExecuteIO([]string{"--cache-dir", cache, "starlark-host"}, strings.NewReader(req), &out, &errb); code != 0 {
+		t.Fatalf("starlark-host: exit %d: %s", code, errb.String())
 	}
-	for _, f := range []string{"starlark-project.json", ".piri/types/env/root/package.stari", ".piri/schema/values.schema.json"} {
-		if _, err := os.Stat(filepath.Join(app, f)); err != nil {
+	resp, err := hostapi.ParseResponse(out.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Diagnostics) > 0 {
+		t.Errorf("diagnostics: %+v", resp.Diagnostics)
+	}
+	var root *hostapi.Package
+	for _, p := range resp.Packages {
+		if p.Name == "//" {
+			root = p
+		}
+	}
+	if root == nil || root.Root != "." || len(root.Predeclared) != 3 || root.Predeclared[1].Files != "schema.star" {
+		t.Errorf("packages: %s", out.String())
+	}
+	if !strings.HasPrefix(root.Predeclared[0].Interface, filepath.ToSlash(filepath.Join(cache, "editor", "pkg"))+"/") {
+		t.Errorf("interface %s is not in the cache", root.Predeclared[0].Interface)
+	}
+	if after := treeOf(t, app); !slices.Equal(before, after) {
+		t.Errorf("starlark-host changed the package: %v -> %v", before, after)
+	}
+
+	// A bad request fails.
+	out.Reset()
+	errb.Reset()
+	if code := ExecuteIO([]string{"starlark-host"}, strings.NewReader(`{"version": 2}`), &out, &errb); code != 1 || out.Len() > 0 || !strings.Contains(errb.String(), "unsupported version") {
+		t.Errorf("bad request: exit %d: %q %q", code, out.String(), errb.String())
+	}
+
+	hosts := filepath.Join(t.TempDir(), "hosts")
+	stdout, stderr, code := run(t, "--cache-dir", cache, "starlark-host", "install", "--dir", hosts)
+	if code != 0 {
+		t.Fatalf("install: %s", stderr)
+	}
+	name := filepath.Join(hosts, "piri.json")
+	if stdout != "wrote "+name+"\n" {
+		t.Errorf("install printed %q", stdout)
+	}
+	ms, errs := hostapi.LoadManifests([]string{hosts})
+	if len(errs) > 0 || len(ms) != 1 {
+		t.Fatalf("manifests: %v %v", ms, errs)
+	}
+	exe, _ := os.Executable()
+	if m := ms[0]; m.Name != "piri" || !slices.Equal(m.Markers, []string{"piri.yaml"}) ||
+		!slices.Equal(m.Command, []string{exe, "--cache-dir", cache, "starlark-host"}) {
+		t.Errorf("manifest: %+v", m)
+	}
+	if stdout, _, code := run(t, "starlark-host", "uninstall", "--dir", hosts); code != 0 || stdout != "removed "+name+"\n" {
+		t.Errorf("uninstall: %d %q", code, stdout)
+	}
+	if _, err := os.Stat(name); err == nil {
+		t.Errorf("uninstall left %s", name)
+	}
+
+	// The default directory is the user's.
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if _, stderr, code := run(t, "starlark-host", "install"); code != 0 {
+		t.Fatalf("install: %s", stderr)
+	}
+	dir, _ := hostapi.UserManifestDir()
+	if _, err := os.Stat(filepath.Join(dir, "piri.json")); err != nil {
+		t.Error(err)
+	}
+}
+
+// isolate points the user's directories at temporary ones.
+func isolate(t *testing.T) {
+	for _, v := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "STARLARK_HOSTS_PATH"} {
+		t.Setenv(v, t.TempDir())
+	}
+}
+
+// treeOf lists the files of a directory, with their sizes.
+func treeOf(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, p)
+		out = append(out, fmt.Sprintf("%s %v %d", rel, d.IsDir(), info.Size()))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// piri schema write writes the values schemas where the scaffold's
+// modelines expect them, and packaging leaves them out.
+func TestSchemaWrite(t *testing.T) {
+	isolate(t)
+	app := filepath.Join(t.TempDir(), "app")
+	run(t, "init", app)
+	if _, errOut, code := run(t, "schema", "write", app); code != 0 {
+		t.Fatalf("schema write: %s", errOut)
+	}
+	modeline, _ := os.ReadFile(filepath.Join(app, "tests", "values", "default.yaml"))
+	if !strings.Contains(string(modeline), "$schema=../../.piri/schema/values.schema.json") {
+		t.Errorf("modeline:\n%s", modeline)
+	}
+	for _, f := range []string{"values.schema.json", "values.partial.schema.json", "release.schema.json"} {
+		if _, err := os.Stat(filepath.Join(app, ".piri", "schema", f)); err != nil {
 			t.Error(err)
 		}
 	}
-	data, _ := os.ReadFile(filepath.Join(app, "starlark-project.json"))
-	if !strings.Contains(string(data), `"--quiet"`) || !strings.Contains(string(data), `"schema.star"`) {
-		t.Errorf("project file:\n%s", data)
+	other := t.TempDir()
+	if _, errOut, code := run(t, "schema", "write", app, "-d", other); code != 0 {
+		t.Fatalf("schema write -d: %s", errOut)
+	}
+	if _, err := os.Stat(filepath.Join(other, "values.schema.json")); err != nil {
+		t.Error(err)
 	}
 	pkg, err := pkgsrc.Open(app)
 	if err != nil {
@@ -359,7 +476,7 @@ func TestProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if f == "starlark-project.json" || strings.HasPrefix(f, ".piri/") {
+		if strings.HasPrefix(f, ".piri/") {
 			t.Errorf("packaged %s", f)
 		}
 	}

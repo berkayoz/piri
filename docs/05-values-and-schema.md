@@ -137,7 +137,7 @@ Every value keeps **provenance**: which file and line, or which flag, set it. Er
 
 ## JSON Schema export
 
-`piri schema export` (and `piri push`, implicitly) compiles the schema to JSON Schema 2020-12. The result is stored as its own layer in the OCI artifact ([03](03-packages.md#oci-artifact-format)), so registries can render forms, editors get validation and autocomplete for `values.yaml` (through a `# yaml-language-server: $schema=` modeline that `piri show values` emits), and dependency resolution can embed `s.dep` schemas without running the dependency's Starlark.
+`piri schema export` (and `piri push`, implicitly) compiles the schema to JSON Schema 2020-12. The result is stored as its own layer in the OCI artifact ([03](03-packages.md#oci-artifact-format)), so registries can render forms, editors get validation and autocomplete for `values.yaml` (through a `# yaml-language-server: $schema=` modeline that `piri show values` emits, or one naming the files `piri schema write` writes), and dependency resolution can embed `s.dep` schemas without running the dependency's Starlark.
 
 Packages can ship `values.schema.json` instead of `schema.star`. In that case the JSON Schema is used directly, `default` keywords supply defaults, and there's no `validate()` hook.
 

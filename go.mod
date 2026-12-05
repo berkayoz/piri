@@ -70,4 +70,4 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace go.starlark.net => github.com/berkayoz/starlark-go v0.0.0-20261205150601-599585e667fb
+replace go.starlark.net => github.com/berkayoz/starlark-go v0.0.0-20261205203528-3962ddc9fae1

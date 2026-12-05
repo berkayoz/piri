@@ -229,9 +229,14 @@ func (c *Client) PushManifest(ctx context.Context, r Ref, mediaType string, mani
 	return md, wrap(r, err)
 }
 
+// ErrNotCached is wrapped by the errors of a Store without a client (an
+// offline store) for blobs that aren't in its cache.
+var ErrNotCached = errors.New("not in the package cache")
+
 // Store fetches packages through the blob cache: a blob that's cached is
 // never fetched again, and every blob is verified against its digest when
-// it's read from the registry and from the cache.
+// it's read from the registry and from the cache. A Store with no Client
+// reads only the cache.
 type Store struct {
 	Client *Client
 	Cache  *cache.Cache
@@ -264,7 +269,7 @@ func (s *Store) blob(ctx context.Context, r Ref, d ocispec.Descriptor, isManifes
 		return nil, err
 	}
 	if s.Client == nil {
-		return nil, fmt.Errorf("%s: blob %s is not cached and no registry is configured", r, d.Digest)
+		return nil, fmt.Errorf("%s: blob %s is %w, and no registry is configured", r, d.Digest, ErrNotCached)
 	}
 	if isManifest {
 		data, err = s.Client.FetchManifest(ctx, r, d)
@@ -286,6 +291,9 @@ func (s *Store) Pin(ctx context.Context, r Ref) (Ref, error) {
 	if r.Digest != "" {
 		return r, nil
 	}
+	if s.Client == nil {
+		return Ref{}, fmt.Errorf("%s: can't resolve a tag without a registry", r)
+	}
 	d, err := s.Client.Resolve(ctx, r)
 	if err != nil {
 		return Ref{}, err
@@ -300,6 +308,9 @@ func (s *Store) ResolveVersion(ctx context.Context, r Ref, constraint string) (R
 	c, err := semver.NewConstraint(constraint)
 	if err != nil {
 		return Ref{}, "", fmt.Errorf("version %q: %v", constraint, err)
+	}
+	if s.Client == nil {
+		return Ref{}, "", fmt.Errorf("%s: can't resolve a version without a registry", r)
 	}
 	tags, err := s.Client.Tags(ctx, r)
 	if err != nil {
@@ -360,7 +371,7 @@ func (s *Store) blobManifest(ctx context.Context, r Ref, d ocispec.Descriptor) (
 		return nil, err
 	}
 	if s.Client == nil {
-		return nil, fmt.Errorf("%s is not cached and no registry is configured", r)
+		return nil, fmt.Errorf("%s is %w, and no registry is configured", r, ErrNotCached)
 	}
 	rd, err := s.Client.Resolve(ctx, Ref{Registry: r.Registry, Repository: r.Repository, Digest: r.Digest})
 	if err != nil {

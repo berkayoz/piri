@@ -11,7 +11,7 @@ The CLI binary is `piri`. Commands are grouped by whether they're pure (no clust
 | `-o, --output` | `text` (default), `yaml`, `json` where applicable |
 | `--debug` | Verbose logs and Starlark `print()` output on stderr |
 | `--no-color` | Disable color (also respects `NO_COLOR`) |
-| `--cache-dir` | Default `$XDG_CACHE_HOME/piri` |
+| `--cache-dir` | Default `$XDG_CACHE_HOME/piri`. Holds fetched packages (`blobs/`) and the editor's interface files (`editor/`, safe to delete at any time) |
 | `--registry-config` | Default: Docker config / credential helpers |
 
 ## Package authoring (pure)
@@ -24,6 +24,9 @@ The CLI binary is `piri`. Commands are grouped by whether they're pure (no clust
 | `piri test [pkg]` | Run `tests/*_test.star` and `tests/values/*.yaml` snapshot cases ([10](10-testing.md)). `--update-snapshots`, `--run <regex>`, `--kube-versions` |
 | `piri fmt [paths]` | Format Starlark (buildifier rules) and `piri.yaml` |
 | `piri schema export [pkg]` | Print the JSON Schema for values |
+| `piri schema write [pkg] [-d dir]` | Write the values JSON Schemas for editors (`values.schema.json`, `values.partial.schema.json`, `release.schema.json`) into `.piri/schema/` or `dir` |
+| `piri starlark-host install [--dir dir]` / `uninstall` | Register piri with the Starlark language server, `starlark-lsp` (see the README's "Editor support") |
+| `piri starlark-host` | The driver `starlark-lsp` runs: reads a request on stdin, writes the package's description on stdout. Writes interface files into `editor/` in the cache, never into the package, and never contacts a registry |
 | `piri images [pkg]` | List every container image in the rendered output (for mirroring and scanning) |
 
 ## Dependencies & distribution

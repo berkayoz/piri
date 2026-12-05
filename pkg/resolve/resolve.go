@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"piri.dev/piri/pkg/archive"
+	"piri.dev/piri/pkg/cache"
 	"piri.dev/piri/pkg/lock"
 	"piri.dev/piri/pkg/manifest"
 	"piri.dev/piri/pkg/pkgsrc"
@@ -99,6 +100,19 @@ type Resolver struct {
 	// Verify, if set, is called for every package that came from a
 	// registry, before its code is used (signature verification).
 	Verify func(ctx context.Context, n *Node, p *registry.Package) error
+	// Offline, if set, keeps the resolver from contacting registries: it
+	// reads registry packages from the cache only, and one that isn't
+	// cached is an error wrapping registry.ErrNotCached. It applies when
+	// the resolver creates its store (Store is nil).
+	Offline bool
+	// Unavailable, if set, is called instead of failing when a
+	// dependency can't be opened: a registry package that can't be
+	// fetched (or, Offline, isn't cached), or a path: dependency whose
+	// directory or piri.yaml can't be read. The dependency is left out
+	// of the tree: its parent's Deps and Aliases don't have it. Tools
+	// that describe a package as well as they can (piri starlark-host)
+	// set it; commands that use the tree don't.
+	Unavailable func(parent *Node, dep manifest.Dependency, err error)
 
 	once     sync.Once
 	storeErr error
@@ -107,7 +121,14 @@ type Resolver struct {
 // store returns the registry store, creating it on first use.
 func (r *Resolver) store() (*registry.Store, error) {
 	r.once.Do(func() {
-		if r.Store == nil {
+		switch {
+		case r.Store != nil:
+		case r.Offline:
+			var c *cache.Cache
+			if c, r.storeErr = cache.New(r.CacheDir); r.storeErr == nil {
+				r.Store = &registry.Store{Cache: c}
+			}
+		default:
 			r.Store, r.storeErr = registry.NewStore(r.CacheDir, r.Registry)
 		}
 	})
@@ -373,6 +394,10 @@ func (r *Resolver) resolveDeps(ctx context.Context, n *Node, lf *lock.File, stac
 			}
 			c, _, err := r.fetchPinned(ctx, pr)
 			if err != nil {
+				if r.Unavailable != nil {
+					r.Unavailable(n, d, fmt.Errorf("%s: %w", field, err))
+					continue
+				}
 				return fmt.Errorf("%s: %v", field, err)
 			}
 			child = c
@@ -396,6 +421,10 @@ func (r *Resolver) resolveDeps(ctx context.Context, n *Node, lf *lock.File, stac
 			}
 			pkg, err := pkgsrc.Open(id)
 			if err != nil {
+				if r.Unavailable != nil {
+					r.Unavailable(n, d, fmt.Errorf("%s: %w", field, err))
+					continue
+				}
 				return fmt.Errorf("%s: %v", field, err)
 			}
 			child = &Node{Pkg: pkg, Deps: map[string]*Node{}}
