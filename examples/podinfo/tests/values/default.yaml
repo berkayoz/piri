@@ -1,1 +1,2 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Defaults: what `helm template podinfo` renders.

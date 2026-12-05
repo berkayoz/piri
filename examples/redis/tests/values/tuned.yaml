@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # piri:test release=cache namespace=apps
 image:
   repository: registry.example.com/mirror/redis

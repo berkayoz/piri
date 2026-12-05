@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Installed outside kube-system: the auth-reader RoleBinding stays in
 # kube-system (spec.multiNamespace), everything namespaced follows the release.
 # piri:test release=ms namespace=monitoring

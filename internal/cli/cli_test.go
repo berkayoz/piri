@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"piri.dev/piri/pkg/archive"
+	"piri.dev/piri/pkg/pkgsrc"
 )
 
 func run(t *testing.T, args ...string) (stdout, stderr string, code int) {
@@ -325,5 +328,39 @@ func TestLintSARIF(t *testing.T) {
 	}
 	if !slices.Contains(ids, "types") || !slices.Contains(ids, "lint") {
 		t.Errorf("rules = %v", ids)
+	}
+}
+
+// piri project writes the project file and the generated files of a new
+// package, which packaging leaves out.
+func TestProject(t *testing.T) {
+	app := filepath.Join(t.TempDir(), "app")
+	run(t, "init", app)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	out, errOut, code := run(t, "project", app)
+	if code != 0 {
+		t.Fatalf("project: %s %s", out, errOut)
+	}
+	for _, f := range []string{"starlark-project.json", ".piri/types/env/root/package.stari", ".piri/schema/values.schema.json"} {
+		if _, err := os.Stat(filepath.Join(app, f)); err != nil {
+			t.Error(err)
+		}
+	}
+	data, _ := os.ReadFile(filepath.Join(app, "starlark-project.json"))
+	if !strings.Contains(string(data), `"--quiet"`) || !strings.Contains(string(data), `"schema.star"`) {
+		t.Errorf("project file:\n%s", data)
+	}
+	pkg, err := pkgsrc.Open(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := archive.Files(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if f == "starlark-project.json" || strings.HasPrefix(f, ".piri/") {
+			t.Errorf("packaged %s", f)
+		}
 	}
 }

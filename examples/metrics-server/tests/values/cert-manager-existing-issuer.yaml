@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # cert-manager with a ClusterIssuer that already exists: no Issuer is rendered.
 # piri:test namespace=kube-system
 tls:

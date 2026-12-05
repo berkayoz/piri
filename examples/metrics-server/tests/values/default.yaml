@@ -1,2 +1,3 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Defaults, installed in kube-system as upstream recommends.
 # piri:test namespace=kube-system

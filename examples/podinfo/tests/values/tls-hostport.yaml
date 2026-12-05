@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # TLS from a Secret, bound to host ports (adds NET_BIND_SERVICE), LoadBalancer Service.
 tls:
   enabled: true

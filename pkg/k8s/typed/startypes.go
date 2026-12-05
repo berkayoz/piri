@@ -269,6 +269,8 @@ func (b *builder) fill(r *st.Record, def *types.TypeDef, path string, docs *type
 	for _, n := range def.Required {
 		required[n] = true
 	}
+	var keys []st.ShapeKey
+	allIdents := true
 	for _, name := range sortedFields(def) {
 		f := def.Fields[name]
 		fdocs := docs.Field(name)
@@ -291,7 +293,18 @@ func (b *builder) fill(r *st.Record, def *types.TypeDef, path string, docs *type
 			rf.AssignType = assign
 		}
 		r.AddField(rf)
-		shape.AddKey(st.ShapeKey{Name: name, Type: assign, Doc: fdoc})
+		keys = append(keys, st.ShapeKey{Name: name, Type: assign, Doc: fdoc})
+		if !st.IsIdentifier(name) {
+			allIdents = false
+		}
+	}
+	for _, k := range keys {
+		if !allIdents {
+			// Interface files declare such a shape in the functional
+			// form of TypedDict, which has no docs for its keys.
+			k.Doc = ""
+		}
+		shape.AddKey(k)
 	}
 	for _, m := range objectMethodTypes {
 		if _, isField := def.Fields[m.name]; isField {

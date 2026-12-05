@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Most values changed at once; compared with `helm template` of the chart (see README).
 # Leader election moves into the release namespace.
 # piri:test release=cert-manager namespace=cert-manager

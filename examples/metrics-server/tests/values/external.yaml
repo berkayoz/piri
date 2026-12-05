@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # No ServiceAccount, RBAC or APIService: they are managed elsewhere.
 # piri:test namespace=kube-system
 serviceAccount:

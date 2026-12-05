@@ -50,14 +50,15 @@ func inputDigest(tree *resolve.Node, vals map[string]any, rel eval.Release, prof
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// hashFiles hashes a package's files, except tests/.
+// hashFiles hashes a package's files, except tests/ and the project file
+// piri project writes.
 func hashFiles(h io.Writer, pkg *pkgsrc.Package) error {
 	files, err := pkg.Walk()
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		if strings.HasPrefix(f, "tests/") {
+		if strings.HasPrefix(f, "tests/") || f == "starlark-project.json" {
 			continue
 		}
 		fh := sha256.New()

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # The bundled Redis cache, running as podinfo's ServiceAccount.
 redis:
   enabled: true

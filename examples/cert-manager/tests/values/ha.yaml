@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Highly available: several replicas, PodDisruptionBudgets, spread over zones.
 # piri:test release=cert-manager namespace=cert-manager
 resources:

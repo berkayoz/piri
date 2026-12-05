@@ -442,9 +442,19 @@ func shapeInput(s *Schema, path string, used map[string]bool) st.Type {
 		} else {
 			shape.SetDoc(s.Doc)
 		}
+		allIdents := true
+		for k := range s.Fields {
+			allIdents = allIdents && st.IsIdentifier(k)
+		}
 		for _, k := range fieldOrder(s) {
 			f := s.Fields[k]
-			shape.AddKey(st.ShapeKey{Name: k, Type: st.Union(inputType(f, joinValuesPath(path, k), used), st.None), Doc: f.Doc})
+			doc := f.Doc
+			if !allIdents {
+				// Interface files declare such a shape in the functional
+				// form of TypedDict, which has no docs for its keys.
+				doc = ""
+			}
+			shape.AddKey(st.ShapeKey{Name: k, Type: st.Union(inputType(f, joinValuesPath(path, k), used), st.None), Doc: doc})
 		}
 		return shape
 	case OneOf:

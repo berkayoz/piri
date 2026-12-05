@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # piri:test release=shop namespace=web
 ingress:
   enabled: true

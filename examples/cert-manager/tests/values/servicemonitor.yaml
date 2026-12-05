@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # The cluster serves the ServiceMonitor API, so the ServiceMonitor is rendered
 # and the pods drop their prometheus.io scrape annotations.
 # piri:test release=cert-manager namespace=cert-manager

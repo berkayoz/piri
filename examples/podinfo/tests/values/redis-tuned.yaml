@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # piri:test release=demo namespace=apps
 # Redis values are forwarded to the redis package.
 redis:

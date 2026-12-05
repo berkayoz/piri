@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # piri:test release=frontend namespace=web
 # HPA, PDB, Ingress with TLS, scheduling constraints and a hardened pod.
 replicaCount: 2

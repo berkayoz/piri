@@ -103,7 +103,7 @@ var (
 
 	// DependencyType is the type of ctx.deps.<alias> for an application
 	// whose values aren't known; dependencyType has the alias's.
-	DependencyType = dependencyType("a dependency", nil)
+	DependencyType = dependencyType("Dependency", "a dependency", nil)
 
 	// LibraryDependencyType is the type of ctx.deps.<alias> for a library.
 	LibraryDependencyType = record("Library", "A library dependency: load() its files (@alias//lib.star).", nil)
@@ -149,9 +149,9 @@ func newTestType(sch *schema.Schema, super *types.Record) *types.Record {
 }
 
 // dependencyType returns the type of ctx.deps.<alias> for an application
-// whose values root schema is sch (nil if unknown).
-func dependencyType(what string, sch *schema.Schema) *types.Record {
-	r := startype.NewRecord("Dependency", "The application dependency "+what+".")
+// whose values root schema is sch (nil if unknown), named name.
+func dependencyType(name, what string, sch *schema.Schema) *types.Record {
+	r := startype.NewRecord(name, "The application dependency "+what+".")
 	env := startype.Env(RenderResultType)
 	env["ValuesInput"] = types.WrapType("ValuesInput", schema.RenderValuesType(sch))
 	startype.Method(r, "render", startype.NewFunction("render", "(values: ValuesInput = ..., name: str | None = ...) -> RenderResult", env,
@@ -207,7 +207,7 @@ func (e *Evaluator) typesOf(s *Scope) *scopeTypes {
 				if x, _, err := e.Schema(dep); err == nil {
 					depSch = x
 				}
-				st.depTypes[a] = dependencyType(dep.Label, depSch)
+				st.depTypes[a] = dependencyType(typeName(a)+"Dependency", dep.Label, depSch)
 			}
 			startype.Field(st.deps, a, st.depTypes[a], "Dependency "+dep.Label+".")
 		}
@@ -236,6 +236,58 @@ type ScopeTypes struct {
 func (e *Evaluator) TypesOf(s *Scope) ScopeTypes {
 	st := e.typesOf(s)
 	return ScopeTypes{Ctx: st.ctx, Deps: st.deps, Test: st.test, Values: st.values, Dependencies: st.depTypes}
+}
+
+// typeName turns an alias such as "cert-manager" into a type name
+// prefix, CertManager.
+func typeName(alias string) string {
+	var sb strings.Builder
+	upper := true
+	for _, r := range alias {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9':
+			if upper && r >= 'a' && r <= 'z' {
+				r -= 'a' - 'A'
+			}
+			upper = false
+			sb.WriteRune(r)
+		default:
+			upper = true
+		}
+	}
+	return sb.String()
+}
+
+// File roles, for PredeclaredFor.
+const (
+	RolePackage = "package" // files of an application, other than below
+	RoleTest    = "test"    // tests/*_test.star
+	RoleSchema  = "schema"  // the schema file
+	RoleLibrary = "library" // files of a library, other than tests
+)
+
+// PredeclaredFor returns the names predeclared in the files of scope s
+// that have the given role, as they are checked: the schema file sees
+// the values type its schema defines (see recheckSchema). s nil means
+// @std files.
+func (e *Evaluator) PredeclaredFor(s *Scope, role string) starlark.StringDict {
+	if s == nil {
+		return e.stdDecl
+	}
+	switch role {
+	case RoleSchema:
+		if !s.Node.IsLibrary() {
+			if sch, _, err := e.Schema(s); err == nil && sch != nil {
+				return withTypes(e.genericDecl, GenericCtx, schema.ValuesTypeOf(sch))
+			}
+		}
+		return e.schemaDecl
+	case RoleLibrary:
+		return e.genericDecl
+	case RoleTest:
+		return e.typesOf(s).testDecl
+	}
+	return e.typesOf(s).predecl
 }
 
 // TestType returns T, the type of the t argument of the tests of the

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Serving certificate from cert-manager; cainjector fills the APIService caBundle.
 # piri:test namespace=kube-system
 tls:

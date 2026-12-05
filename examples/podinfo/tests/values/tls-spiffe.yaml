@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # TLS served with SPIFFE mTLS, a NodePort Service and a path prefix.
 prefix: /api/
 tls:

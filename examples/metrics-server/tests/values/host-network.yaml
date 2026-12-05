@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # hostNetwork for overlays the API server can't reach (e.g. Weave on EKS).
 # Policy PIRI003 warns about hostNetwork; that is expected here.
 # piri:test namespace=kube-system

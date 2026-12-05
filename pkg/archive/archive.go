@@ -54,8 +54,13 @@ type Archive struct {
 	Files  []string // package-relative paths, sorted
 }
 
+// ProjectFile is the starlark-project.json piri project writes for
+// editors; it describes the files on one machine, so it isn't packaged.
+const ProjectFile = "starlark-project.json"
+
 // Files lists the files Build puts into the archive: every package file
-// except tests/, dot-directories (.git/), the .piriignore file itself,
+// except tests/, dot-directories (.git/ and .piri/), the .piriignore file
+// itself, starlark-project.json,
 // package archives at the top level (piri package's output) and everything
 // .piriignore excludes. Dependencies are never included; they're
 // referenced by digest in piri.lock.
@@ -77,7 +82,7 @@ func Files(pkg *pkgsrc.Package) ([]string, error) {
 	var out []string
 	for _, f := range all {
 		switch {
-		case strings.HasPrefix(f, "tests/"), f == IgnoreFile:
+		case strings.HasPrefix(f, "tests/"), f == IgnoreFile, f == ProjectFile:
 			continue
 		case !strings.Contains(f, "/") && strings.HasSuffix(f, Extension):
 			continue

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../.piri/schema/values.schema.json
 # Two replicas spread over nodes, with a PodDisruptionBudget and tuned flags.
 # piri:test namespace=kube-system
 replicas: 2
