@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -48,14 +47,8 @@ func copyExamples(t *testing.T) string {
 	return dst
 }
 
-// knownGaps are the errors of the language server on piri's examples
-// that wait for the starlark-go fork: the label @alias for
-// @alias//lib.star, and methods of CRD kinds (Kind.type(path)).
-var knownGaps = regexp.MustCompile(`of type 'type\[[A-Za-z]+\]' does not have field 'type'`)
-
 // The language server's check command, reading the files piri project
-// writes, reports what piri reports for the examples: no errors, apart
-// from the known gaps.
+// writes, reports what piri reports for the examples: no errors.
 func TestExamplesCheck(t *testing.T) {
 	ex := copyExamples(t)
 	cache := t.TempDir()
@@ -81,9 +74,7 @@ func TestExamplesCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, e := range errs {
-				if !knownGaps.MatchString(e.Msg) {
-					t.Errorf("%s", e)
-				}
+				t.Errorf("%s", e)
 			}
 		})
 	}

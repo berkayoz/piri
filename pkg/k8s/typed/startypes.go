@@ -317,6 +317,10 @@ func (b *builder) fill(r *st.Record, def *types.TypeDef, path string, docs *type
 			Method: true,
 		})
 	}
+	if path == "" && def.GVK != nil && b.byPath != nil && def.Fields["type"] == nil {
+		// A CRD kind: Kind.type(path).
+		r.AddClassField(st.RecordField{Name: "type", Type: kindTypeMethod, Doc: kindTypeMethod.Doc()})
+	}
 	r.SetDictShape(shape)
 }
 
@@ -444,47 +448,12 @@ func (c *Converter) FieldType(f *types.Field) st.Type {
 // besides None.
 func InputType(t st.Type) st.Type { return inputType(t) }
 
-// kindClass is the static type of a CRD kind constructor: the record's
-// constructor, with the method type(path).
-type kindClass struct {
-	st.Base
-	r *st.Record
-}
-
-var (
-	_ st.HasFields     = kindClass{}
-	_ st.HasFieldNames = kindClass{}
-	_ st.HasSupertypes = kindClass{}
-)
-
+// kindTypeMethod is the type of KindConstructor.type (kind.go), a class
+// field of the records of CRD kinds.
 var kindTypeMethod = st.Document(startype.Sig("(path: str, /) -> Callable", nil), st.CallableDoc{
 	Name: "type",
 	Doc:  `Returns the constructor of the nested object at a field path, such as "spec.endpoints[]" ("[]" selects list items and map values).`,
 })
-
-func (k kindClass) String() string                  { return "type[" + k.r.Name() + "]" }
-func (k kindClass) Supertypes(st.Context) []st.Type { return []st.Type{k.r.ConstructorType()} }
-func (k kindClass) FieldNames() []string            { return []string{"type"} }
-func (k kindClass) Field(name string, _ st.Context) st.Type {
-	if name == "type" {
-		return kindTypeMethod
-	}
-	return nil
-}
-
-var kindClasses sync.Map // *st.Record -> kindClass
-
-func kindClassOf(r *st.Record) st.Type {
-	if k, ok := kindClasses.Load(r); ok {
-		return k.(kindClass)
-	}
-	k, _ := kindClasses.LoadOrStore(r, kindClass{r: r})
-	return k.(kindClass)
-}
-
-// KindClass returns the static type of the constructor of a CRD kind of
-// record type r: its class, with the method type(path).
-func KindClass(r *st.Record) st.Type { return kindClassOf(r) }
 
 // Static types of the values.
 
@@ -530,7 +499,7 @@ func (c *Constructor) TypeConstructor() st.Constructor { return c.typ }
 func (c *Constructor) Record() *st.Record { return c.typ }
 
 // StarlarkType is the kind constructor's type: callable, with type(path).
-func (k *KindConstructor) StarlarkType() st.Type { return kindClassOf(k.conv.Record(k.def)) }
+func (k *KindConstructor) StarlarkType() st.Type { return k.conv.Record(k.def).Class() }
 
 // TypeConstructor makes the kind name a type.
 func (k *KindConstructor) TypeConstructor() st.Constructor { return k.conv.Record(k.def) }
