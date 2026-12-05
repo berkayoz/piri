@@ -640,17 +640,7 @@ func (g *generator) env(s *eval.Scope, role string) error {
 	return g.write(repoLocal, localFile(envFile(s, role)), m)
 }
 
-// structStandIn is the type of the struct function in interface files,
-// which can't yet declare the struct type constructor.
-var structStandIn = types.Document(startype.Sig("(**kwargs: Any) -> Any", nil), types.CallableDoc{
-	Name: "struct",
-	Doc:  "An immutable record (from `starlarkstruct`). Fields are read with `x.field`.",
-})
-
 func (g *generator) envEntry(name string, v starlark.Value) (stubgen.Entry, bool) {
-	if name == "struct" {
-		return stubgen.ValueEntry(name, structStandIn), true
-	}
 	if tv, ok := v.(*starlark.TypeValue); ok {
 		t, err := tv.TypeConstructor().Apply(nil)
 		if err != nil {

@@ -28,7 +28,7 @@ import (
 // see docs/11-security.md#sandbox-guarantees. eval_test.go pins this list.
 func (e *Evaluator) universe() starlark.StringDict {
 	return starlark.StringDict{
-		"struct":   structFunc{startype.Builtin(structType, starlarkstruct.Make)},
+		"struct":   structFunc{starlark.NewTypedBuiltin("struct", starlarkstruct.Make, types.StructFunction)},
 		"json":     jsonModule,
 		"yaml":     yamlModule,
 		"base64":   base64Module,
@@ -84,8 +84,6 @@ var VersionType = func() *types.Record {
 
 var (
 	sigEnv     = startype.Env(VersionType)
-	structType = startype.NewFunction("struct", "(**kwargs: Any) -> struct", nil,
-		"An immutable record (from `starlarkstruct`). Fields are read with `x.field`; `struct` is also the struct type: `struct[{\"name\": str}]`.")
 	warnType = startype.NewFunction("warn", "(msg: str, /) -> None", nil,
 		"Adds a render warning. It is shown, but doesn't fail the render.")
 )

@@ -228,7 +228,8 @@ def suffix(ctx: Ctx) -> str | None:
 		"def f(i: Values[\"imag\"]) -> None:\n    pass\n":                                                                                     "type 'Values' has no field \"imag\" in path \"imag\"\n --> m.star:1:10\n  |\n1 | def f(i: Values[\"imag\"]) -> None:\n  |          ^^^^^^\n  = hint: did you mean \"image\"?",
 		"def f(ctx: Ctx) -> bool:\n    return ctx.kube.has(1)\n":                                                                              "parameter 'api' got value of type 'int', want 'str'",
 		"x = semver.parse(\"1.2.3\").majr\n":                                                                                                  "does not have field 'majr'",
-		"x = struct(a = 1)\n\ny: struct[{\"a\": str}] = x\n":                                                                                  "",
+		"x = struct(a = 1)\n\ny: struct[{\"a\": str}] = x\n":                                                                                  "cannot assign type 'struct[{\"a\": int}]' to 'y' of type 'struct[{\"a\": str}]'",
+		"x = struct(a = 1)\n\ny: struct[{\"a\": int}] = x\n":                                                                                  "",
 	} {
 		files["m.star"] = src
 		e, _ := newEval(t, files)

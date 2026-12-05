@@ -143,5 +143,5 @@ func TestInterfacesMatchTypes(t *testing.T) {
 
 // standIn reports whether a difference is that of a stand-in.
 func standIn(d stubgen.Difference) bool {
-	return strings.Contains(d.String(), "Quantity") || strings.HasPrefix(d.Path, "struct")
+	return strings.Contains(d.String(), "Quantity")
 }
