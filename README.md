@@ -101,27 +101,34 @@ res, err := r.Render(ctx, piri.RenderRequest{
 
 ## Editor support
 
-`piri-lsp` is a language server for piri packages, a separate binary from
-the CLI. Install it with `make install-lsp` and configure your editor to run
-`piri-lsp` over stdio for `*.star` and YAML files. It offers:
+piri doesn't contain a language server. Starlark editing comes from
+`starlark-lsp`, the language server of the
+[starlark-go fork](https://github.com/berkayoz/starlark-go) piri is built
+on, which piri configures with files it generates:
 
-- completion and hover docs for `@k8s` and `@crd` constructors and fields,
-  `ctx`, the schema DSL, `@std` and `load()` labels;
-- completion, hover and validation of values files against the package's
-  schema: `tests/values/*.yaml`, `values*.yaml` in a package, Release files
-  with a local `spec.package` and the files they list in `spec.valuesFiles`;
-- go to definition, including from a values key or `ctx.values.x` to its
-  entry in `schema.star`, and from `@k8s` types and fields to generated,
-  documented stubs, and go to type definition (e.g. from `spec` to
-  `IngressSpec`);
-- syntax errors and undefined names while you type, and `piri lint`
-  findings when a file is opened or saved.
-- formatting (as `piri fmt`), signature help, auto-import (completion adds
-  the `load()`), quick fixes, organize loads, and document and workspace
-  symbols;
-- find references, rename, highlights and call hierarchy, for names across
-  files and for values fields across `schema.star`, `ctx.values` uses,
-  tests and values files.
+```sh
+piri project            # in a package: writes starlark-project.json and .piri/
+```
+
+- `starlark-project.json` tells `starlark-lsp` how the package's `load()`
+  labels resolve (`//`, `@k8s`, `@std`, `@crd` and dependencies) and which
+  names each file has predeclared (`ctx`, `Ctx`, `Values`, `T`, ...).
+  `starlark-lsp` runs `piri project` again when `piri.yaml`, `piri.lock`,
+  the schema or the CRDs change.
+- Interface files (`.stari`) declare piri's types: `@k8s` and `@crd`
+  objects and their dict forms (`ContainerDict`), with the Kubernetes
+  field docs, the package's `Values`, and `ctx`.
+- `.piri/schema/` holds the values JSON Schemas. Values files use them
+  through [yaml-language-server](https://github.com/redhat-developer/yaml-language-server)
+  with a modeline, as the scaffold's `tests/values/*.yaml` do:
+  `# yaml-language-server: $schema=../../.piri/schema/values.schema.json`.
+  Use `values.partial.schema.json` for layers and `release.schema.json` for
+  Release files.
+- `piri lint -o sarif` reports lint findings as SARIF, for editors' linter
+  integrations and code scanning.
+
+`starlark-lsp check` reports type errors from the command line, like
+`piri lint`'s.
 
 ## Examples
 
