@@ -3,10 +3,11 @@ package cli
 import (
 	"path/filepath"
 
-	"github.com/bazelbuild/buildtools/build"
 	"github.com/spf13/pflag"
+	"go.starlark.net/syntax/format"
 
 	"piri.dev/piri/pkg/diag"
+	"piri.dev/piri/pkg/eval"
 )
 
 // LintFinding is one finding of Lint. File names the package file a
@@ -38,20 +39,17 @@ func Lint(dir string) []LintFinding {
 }
 
 // Format formats a package file the way `piri fmt` does: piri.yaml with
-// its key order, .star files with buildtools. It reports false when the
-// file is of neither kind.
+// its key order, .star files as buildifier formats .bzl files (with the
+// formatter of the starlark-go fork, which keeps the string literals of
+// type expressions). It reports false when the file is of neither kind.
 func Format(path string, data []byte) ([]byte, bool, error) {
 	switch {
 	case filepath.Base(path) == "piri.yaml":
 		out, err := formatManifest(data)
 		return out, true, err
 	case filepath.Ext(path) == ".star":
-		hidden, strs := hideTypeStrings(path, data)
-		f, err := build.ParseDefault(path, hidden)
-		if err != nil {
-			return nil, true, err
-		}
-		return restoreTypeStrings(build.Format(f), strs), true, nil
+		out, err := format.Source(path, data, eval.FileOptions)
+		return out, true, err
 	}
 	return nil, false, nil
 }
