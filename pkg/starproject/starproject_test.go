@@ -66,8 +66,15 @@ func TestExamplesCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat(res.ProjectFile); err != nil {
+			proj, err := project.Load(res.ProjectFile)
+			if err != nil {
 				t.Fatal(err)
+			}
+			// Package files see only the labels piri's runtime has.
+			for _, p := range proj.Packages {
+				if _, ok := p.Labels[repoPiri]; ok && p.Name != "@piri-types" {
+					t.Errorf("package %s has the label %s", p.Name, repoPiri)
+				}
 			}
 			errs, err := lsp.Check([]string{dir}, nil)
 			if err != nil {

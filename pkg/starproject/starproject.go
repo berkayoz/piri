@@ -310,7 +310,11 @@ func (g *generator) resolver(repo, rel string) stubgen.Resolver {
 		if !ok || o.repo == repo && o.file == rel {
 			return "", "", false
 		}
-		if o.repo == repoLocal || o.repo == repo && sharedRepos[repo] != "" {
+		if o.repo == repoLocal {
+			// .piri/types is a package of its own (see projectFile).
+			return "//" + strings.TrimPrefix(o.file, localFile("")), o.name, true
+		}
+		if o.repo == repo && sharedRepos[repo] != "" {
 			// Within a package, "//" is its root.
 			return "//" + o.file, o.name, true
 		}
@@ -749,6 +753,16 @@ func (g *generator) projectFile(scopes []*eval.Scope, command []string) {
 	for repo, dir := range sharedRepos {
 		shared[repo] = filepath.ToSlash(filepath.Join(g.sharedDir, dir))
 	}
+	// The generated interface files are a package of their own: only
+	// they load piri's common types, @piri, which piri's runtime
+	// doesn't have, so package files don't see that label.
+	g.project.Packages = append(g.project.Packages, &project.Package{
+		Name:    "@piri-types",
+		Root:    g.rel(g.typesDir()),
+		Labels:  maps.Clone(shared),
+		Dialect: dialect(),
+	})
+	delete(shared, repoPiri)
 	for _, s := range scopes {
 		dir := g.scopeDir(s)
 		labels := maps.Clone(shared)
