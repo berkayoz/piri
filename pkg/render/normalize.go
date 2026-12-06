@@ -79,26 +79,6 @@ func normalize(res *Result, prof *profile.Profile, crds *crd.Set, strictKinds bo
 	vd := &typed.Validator{Bundle: prof.Bundle, CheckRequired: true}
 	seen := map[string]*Object{}
 
-	// CRDs in the output give their kinds a scope (a Helm chart's
-	// templates may render CRDs together with their custom resources).
-	for _, ph := range res.Phases {
-		for _, o := range ph.Objects {
-			if o.Kind() != "CustomResourceDefinition" || o.Group() != "apiextensions.k8s.io" {
-				continue
-			}
-			c, err := crd.Parse(o.Data)
-			if err != nil {
-				continue // reported by validation below
-			}
-			for _, v := range c.Versions {
-				av := c.Group + "/" + v.Name
-				if _, known := prof.Scope(av, c.Kind); !known {
-					prof.AddScope(av, c.Kind, c.Namespaced)
-				}
-			}
-		}
-	}
-
 	for _, ph := range res.Phases {
 		for _, o := range ph.Objects {
 			where := o.Ref()
