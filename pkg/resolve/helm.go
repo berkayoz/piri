@@ -3,7 +3,6 @@ package resolve
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"path"
 	"testing/fstest"
 
@@ -15,20 +14,6 @@ import (
 	"piri.dev/piri/pkg/registry"
 	"piri.dev/piri/pkg/render/canon"
 )
-
-// ChartAlias is the dependency alias of the chart in the package piri
-// wraps around a directly installed Helm chart (docs/08 "Installing a Helm
-// chart directly").
-const ChartAlias = "chart"
-
-// wrapperMain is the entrypoint of that package, as docs/08 shows it.
-// notes() renders again with the same arguments, which is memoized.
-const wrapperMain = `def main(ctx):
-    return ctx.deps.chart.render(values = ctx.values.to_dict(), name = ctx.release.name)
-
-def notes(ctx):
-    return ctx.deps.chart.render(values = ctx.values.to_dict(), name = ctx.release.name).notes
-`
 
 // Fetcher returns the Helm chart fetcher (created on first use).
 func (r *Resolver) Fetcher() (*helmcompat.Fetcher, error) {
@@ -108,59 +93,6 @@ func allCRDs(data []byte) bool {
 	return n > 0
 }
 
-// wrapChart builds the package piri wraps around a directly installed
-// chart, with the chart already resolved as its one dependency, so the
-// rest of the pipeline treats it like any package. There's no lockfile:
-// the chart is pinned by the reference that was resolved.
-func wrapChart(ch *helmcompat.Chart, src helmcompat.Source, pin helmcompat.Pin, allowNondeterministic bool) (*Node, *lock.File, error) {
-	dep := &manifest.HelmDep{Repo: src.Repo, Chart: src.Chart, AllowNondeterministic: allowNondeterministic}
-	m := &manifest.Manifest{
-		APIVersion: manifest.APIVersion, Kind: manifest.Kind,
-		Metadata: manifest.Metadata{Name: ch.Name, Version: ch.Version, Description: ch.Description},
-		Spec: manifest.Spec{
-			Type: manifest.TypeApplication, AppVersion: ch.AppVersion, Entrypoint: "main.star",
-			// A chart decides itself where its objects go.
-			MultiNamespace: true,
-			Dependencies:   []manifest.Dependency{{Name: ChartAlias, Helm: dep, Version: pin.Version}},
-		},
-	}
-	files := fstest.MapFS{"main.star": &fstest.MapFile{Data: []byte(wrapperMain), Mode: 0o644}}
-	pkg := pkgsrc.FromManifest(m, fs.FS(files), "Helm chart "+src.String(), pin.Digest)
-	root := &Node{Pkg: pkg, Deps: map[string]*Node{}, Digest: pin.Digest}
-	root.setRef(pin.Ref)
-	child, err := chartNode(ch, dep, pin)
-	if err != nil {
-		return nil, nil, err
-	}
-	child.Alias, child.Path, child.Parent, child.Depth = ChartAlias, ChartAlias, root, 1
-	root.Deps[ChartAlias] = child
-	root.Aliases = []string{ChartAlias}
-	return root, nil, nil
-}
-
-// openChartRoot resolves a direct chart reference: an oci:// chart, or a
-// chart repository reference (https://charts.example.com/name[:version]).
-func (r *Resolver) openChartRoot(ctx context.Context, src helmcompat.Source, constraint string) (*Node, *lock.File, error) {
-	f, err := r.Fetcher()
-	if err != nil {
-		return nil, nil, err
-	}
-	if constraint == "" {
-		constraint = "*" // the highest stable version, as helm does
-	}
-	ch, pin, err := f.Resolve(ctx, src, constraint)
-	if err != nil {
-		return nil, nil, err
-	}
-	if r.Resolved != nil {
-		r.Resolved(src.String()+" "+constraint, pin.Ref)
-	}
-	if err := r.verifyChart(ctx, pin); err != nil {
-		return nil, nil, err
-	}
-	return wrapChart(ch, src, pin, r.AllowNondeterministic)
-}
-
 // verifyChart runs the verifier on a chart from an OCI registry.
 func (r *Resolver) verifyChart(ctx context.Context, pin helmcompat.Pin) error {
 	if r.Verify == nil || !registry.IsRef(pin.Ref) {
@@ -227,16 +159,6 @@ func (r *Resolver) lockChart(ctx context.Context, field, p string, d manifest.De
 	}
 	lf.Packages[p] = &lock.Entry{Helm: &manifest.HelmDep{Repo: src.Repo, Chart: src.Chart}, Version: pin.Version, Digest: pin.Digest}
 	return nil
-}
-
-// wrapLocal wraps a chart directory or .tgz archive given as the root.
-func (r *Resolver) wrapLocal(ch *helmcompat.Chart, ref string) (*Node, *lock.File, error) {
-	root, lf, err := wrapChart(ch, helmcompat.Source{Chart: ch.Name}, helmcompat.Pin{Version: ch.Version, Digest: ch.Digest}, r.AllowNondeterministic)
-	if err != nil {
-		return nil, nil, err
-	}
-	root.Pkg.Source = "Helm chart " + ref
-	return root, lf, nil
 }
 
 func lastSegment(repo string) string { return path.Base(repo) }

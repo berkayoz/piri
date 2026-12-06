@@ -196,29 +196,8 @@ def main(ctx):
 	}
 }
 
-func TestDirectChart(t *testing.T) {
-	res, err := Render(Request{Package: demoChart, ReleaseName: "db", Namespace: "data"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Package.Metadata.Name != "demo" || phaseByName(res, "chart-pre") == nil {
-		t.Fatalf("direct chart: %s %v", res.Package.Metadata.Name, res.Phases)
-	}
-	d := objectNamed(res, "Deployment", "db-demo")
-	if d == nil || d.meta()["annotations"].(map[string]any)[AnnotationSource] != "chart@0.1.0" || d.AliasPath != "chart" {
-		t.Fatalf("the chart is the wrapper's dependency %q: %+v", resolve.ChartAlias, d)
-	}
-	if !strings.HasPrefix(res.Notes, "demo 0.1.0 is installed as db in data") {
-		t.Errorf("notes: %q", res.Notes)
-	}
-	res, err = Render(Request{Package: demoChart, ReleaseName: "db", Sets: []SetArg{{Arg: "replicas=4"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r := objectNamed(res, "Deployment", "db-demo").Data["spec"].(map[string]any)["replicas"]; r != int64(4) {
-		t.Errorf("replicas %v", r)
-	}
-	if _, err := Render(Request{Package: demoChart, Sets: []SetArg{{Arg: "replicas=-1"}}}); err == nil || !strings.Contains(err.Error(), "values.schema.json") {
-		t.Errorf("schema: %v", err)
+func TestChartIsNotAPackage(t *testing.T) {
+	if _, err := Render(Request{Package: demoChart, ReleaseName: "db", Namespace: "data"}); err == nil || !strings.Contains(err.Error(), "use it as a helm: dependency") {
+		t.Fatalf("err = %v", err)
 	}
 }

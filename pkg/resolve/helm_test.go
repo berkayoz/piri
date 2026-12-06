@@ -80,31 +80,17 @@ func TestHelmDependencyFromOCI(t *testing.T) {
 	}
 }
 
-func TestDirectChartRoot(t *testing.T) {
+func TestChartRootRejected(t *testing.T) {
 	ch, err := helmcompat.LoadPath("../helmcompat/testdata/demo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ch, _ = helmcompat.Load(ch.Archive)
 	repo := helmtest.Repo(t, ch)
-	var resolved []string
-	rs := &resolve.Resolver{CacheDir: t.TempDir(), Resolved: func(from, to string) { resolved = append(resolved, from+" -> "+to) }}
-	tree, err := rs.Resolve(context.Background(), repo+"/demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tree.Close()
-	if tree.RepoRef != repo+"/demo:0.1.0" || tree.Digest != ch.Digest || tree.PinnedRef() != tree.RepoRef {
-		t.Errorf("root %+v", tree)
-	}
-	if c := tree.Deps[resolve.ChartAlias]; c == nil || !c.IsChart() {
-		t.Fatalf("the wrapper's chart dependency: %+v", tree.Deps)
-	}
-	if len(resolved) != 1 || !strings.Contains(resolved[0], "demo from "+repo+" *") {
-		t.Errorf("resolution log: %q", resolved)
-	}
-	rs.Version = "0.1.0"
-	if _, err := rs.Resolve(context.Background(), repo+"/demo:0.1.0"); err == nil {
-		t.Error("a version in the reference and --version together must fail")
+	rs := &resolve.Resolver{CacheDir: t.TempDir()}
+	for _, ref := range []string{repo + "/demo", repo + "/demo:0.1.0", "../helmcompat/testdata/demo"} {
+		if _, err := rs.Resolve(context.Background(), ref); err == nil || !strings.Contains(err.Error(), "use it as a helm: dependency") {
+			t.Errorf("%s: err = %v", ref, err)
+		}
 	}
 }
